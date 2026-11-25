@@ -24,11 +24,6 @@ namespace harmony {
 
 namespace {
 
-// Arch 14 (Harmony 600, 650, 665, 700). Источник: таблица 3.1 [../key-names.md], которую
-// сверили 20.11.2026 с harmony-explorations `reference/remotes/harmony-650/keys.md` (MIT) и
-// afterglow `docs/harmony_650_700/gspm.md`, раздел «Pages» (GPL-3.0). Четыре клавиши у угла
-// экрана и центральная названы по измерениям 650; коды 0x37…0x3F в arch 14 нет — они
-// подтверждены на 885 (arch 8), а не здесь.
 constexpr std::array<KeyScan, 54> kArch14 = {{
     {0x01, "WatchMovie"},     {0x02, "SoftRight1"},     {0x03, "Help"},            {0x04, "MoreActivities"},
     {0x05, "WatchTV"},        {0x06, "Off"},            {0x07, "ListenMusic"},     {0x08, "SoftLeft1"},
@@ -139,10 +134,7 @@ constexpr std::array<KeyScan, 53> kArch16_350 = {{
     {0x37, "ChannelUp"},
 }};
 
-// Arch 18 (Harmony 800). Источник: afterglow
-// `src/afterglow/backends/harmony_800/keys.py` (GPL-3.0) — 35 кода, названные tester's 800
-// на клавишном тесте 2026-10-15. Цифровых клавиш у 800 нет: `Numbers` открывает цифровую
-// панель на экране, поэтому в словаре это служебное имя, а не цифра.
+// Arch 18 (Harmony 800). 
 constexpr std::array<KeyScan, 35> kArch18 = {{
     {0x01, "Back"},            {0x02, "Record"},         {0x03, "SkipBack"},        {0x04, "Rewind"},
     {0x05, "Exit"},            {0x06, "Guide"},          {0x07, "VolumeMute"},      {0x08, "Home"},

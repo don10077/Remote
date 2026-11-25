@@ -6,7 +6,7 @@
 class QWidget;
 
 namespace harmony::app::windowsUsb {
-/// Состояние USBLAN Harmony 900/1000/1100 независимо от выбранного профиля и TCP.
+/// Состояние USBLAN пультов с USB-сетью независимо от выбранного профиля и TCP.
 enum class State { Absent, DriverMissing, Disabled, NoAddress, Ready, DeviceError, Multiple, Unknown };
 struct Status {
     State state = State::Unknown;

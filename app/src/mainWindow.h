@@ -281,7 +281,7 @@ private:
     void exportRemoteResources();
     /// Открыть выбранную папку ресурсов в файловом менеджере.
     void openRemoteResourcesFolder();
-    /// Сохраняет диагностический HID-дамп, не передавая его парсеру Harmony 900.
+    /// Сохраняет диагностический HID-дамп как есть, не передавая его разборщикам конфигурации.
     void saveCapture(const QByteArray& backup, const QString& modelId, const QString& check);
 
     /// Прочитанное с пульта: открывается в редакторе то, что может читатель таблицы (I4).

@@ -129,11 +129,11 @@ public:
     void showSoftPage(int position);
 
     /** перетаскивание: кнопка пульта (данные: id кнопки) */
-    static constexpr const char* MIME_KEY = "application/x-h900-key";
+    static constexpr const char* MIME_KEY = "application/x-harmony-key";
     /** перетаскивание: экранная кнопка (данные: позиция) */
-    static constexpr const char* MIME_SOFT = "application/x-h900-soft";
+    static constexpr const char* MIME_SOFT = "application/x-harmony-soft";
     /** перетаскивание: команда устройства (данные: "<id устройства>\n<команда>") */
-    static constexpr const char* MIME_COMMAND = "application/x-h900-command";
+    static constexpr const char* MIME_COMMAND = "application/x-harmony-command";
     /** данные для MIME_COMMAND */
     static QByteArray commandPayload(const QString& deviceId, const QString& command);
     /** разобрать MIME_COMMAND, false = не команда */
@@ -239,7 +239,7 @@ private:
     void paintScreen(QPainter& p);
     /**
      * Единая схема для всех пультов: спрайт экрана целиком (compose), иначе фон и плитки
-     * как у 900 по зонам экрана из profile.json пульта. Имена раскладок не используются.
+     * по зонам экрана из profile.json пульта. Имена раскладок не используются.
      */
     void paintModernScreen(QPainter& p);
     /**

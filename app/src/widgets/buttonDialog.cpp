@@ -162,7 +162,8 @@ ButtonDialog::ButtonDialog(const model::RemoteConfig& config, std::string target
             form->addRow(tr("Icon:"), new QLabel(tr("This family has no icon names; its screen buttons draw text."), this));
         } else {
             icon_->setToolTip(targetRemote_.empty()
-                ? tr("Icon names are not verified for this model; the list is the Harmony 900 firmware list.")
+                ? tr("Icon names are not verified for this model; the list is the dictionary of the "
+                     "family where they were collected.")
                 : tr("The icon replaces the label on the remote's screen"));
             form->addRow(tr("Icon:"), icon_);
         }

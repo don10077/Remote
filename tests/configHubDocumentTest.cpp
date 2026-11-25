@@ -4,6 +4,7 @@
  */
 
 #include "harmony/core/configDocument.h"
+#include "harmony/core/activityDraft.h"
 #include "harmony/core/configCheck.h"
 #include "harmony/core/formats/hubConfig.h"
 #include "harmony/core/ir/irSignal.h"
@@ -372,6 +373,7 @@ TEST(ConfigBackend, CapabilitiesDescribeXmlFormat) {
     EXPECT_FALSE(caps.importedApproximation);
     EXPECT_TRUE(caps.powerStateKnown);
     EXPECT_TRUE(caps.commandCodesEditable);
+    EXPECT_TRUE(caps.deviceTypesFromUserXml) << "словарь типов — знание формата UserXml";
     EXPECT_EQ(document->backend()->canWriteToRemote(), caps.writeToRemote);
 }
 
@@ -385,6 +387,7 @@ TEST(ConfigBackend, CapabilitiesDescribeHubFormat) {
     EXPECT_TRUE(caps.powerStateKnown);
     EXPECT_TRUE(caps.commandCodesEditable);
     EXPECT_FALSE(caps.identityKnown); // файл хаба не хранит архитектуру и skin
+    EXPECT_FALSE(caps.deviceTypesFromUserXml) << "JSON хаба не хранит словаря типов";
 }
 
 TEST(ConfigBackend, CapabilitiesDescribeBinaryImport) {
@@ -397,6 +400,7 @@ TEST(ConfigBackend, CapabilitiesDescribeBinaryImport) {
     EXPECT_TRUE(caps.importedApproximation);
     EXPECT_FALSE(caps.powerStateKnown);
     EXPECT_TRUE(caps.commandCodesEditable);
+    EXPECT_FALSE(caps.deviceTypesFromUserXml) << "импорт: словарь типов — только знание UserXml";
 }
 
 TEST(ConfigBackend, BinaryImportCapabilitiesSurviveSavedProject) {
@@ -471,4 +475,20 @@ TEST(ConfigHubDocument, HubCheckDoesNotWarnAboutTheDefaultSkin) {
     EXPECT_TRUE(std::ranges::none_of(problems, [](const harmony::Problem& problem) {
         return problem.what.format.find("belongs to model") != std::string::npos;
     }));
+}
+
+// Словарь имён типов активностей — знание формата UserXml (U7). ActivityList.json имени типа
+// не присылает, и словаря хаба программа не знает: утверждать, что такого типа нет, не может.
+TEST(ConfigHubDocument, HubActivityTypeIsNotClaimedUnknown) {
+    auto document = hubDocument();
+    // Id и имя копируются: любая правка пересобирает модель из XML (`detail::commit`), поэтому
+    // ссылка на активность после `updateActivity()` не действительна.
+    const std::string id = document.model().activities.front().id;
+    const std::string type = document.model().activities.front().type;
+    EXPECT_TRUE(type.empty()) << "ActivityList.json не присылает имени типа";
+
+    const harmony::ActivityDraft draft = harmony::draftOf(document.model().activities.front());
+    const auto result = document.updateActivity(id, draft, false);
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_TRUE(document.model().findActivity(id)->type.empty());
 }

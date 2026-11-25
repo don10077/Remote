@@ -146,7 +146,7 @@ void ZoneEditorDialog::refreshScreens() {
                             ? background.value(QStringLiteral("glass")).toBool()
                             : !background.contains(QStringLiteral("image")) && !hasZones);
     if (glass)
-        hints.append(tr("Without a background picture the screen has the Harmony 900 header and footer: "
+        hints.append(tr("Without a background picture the screen keeps the default header and footer: "
                         "the title, page, clock and battery are always drawn there."));
     if (screen.value(QStringLiteral("compose")).toBool()) {
         hints.append(tr("This screen is built from pictures: its background, panels and buttons are drawn on them, "

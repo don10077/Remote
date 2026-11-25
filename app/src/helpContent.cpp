@@ -9,6 +9,7 @@
  */
 
 #include "help.h"
+#include "labels.h"
 
 #include "harmony/transport/remoteLink.h"
 
@@ -109,7 +110,7 @@ QString HelpText::body(Topic topic) {
 }
 
 QString HelpText::start() {
-    return para(tr("Harmony edits the configuration of a Logitech Harmony 900 remote without Logitech's "
+    return para(tr("Harmony edits the configuration of a Logitech Harmony remote without Logitech's "
                    "software and cloud. You change the configuration on the computer and write it to the "
                    "remote when it is ready.")) +
            heading(tr("Where to begin")) +
@@ -138,10 +139,11 @@ QString HelpText::start() {
 }
 
 QString HelpText::connect() {
-    return para(tr("The Harmony 900 connects by USB and shows up as a network adapter. The program finds "
-                   "the remote at %1 by itself; the state is shown at the top right. Its menu has “Test "
-                   "connection” and the other remote commands.")
-                    .arg(QString::fromLatin1(transport::kDefaultRemoteHost))) +
+    return para(tr("Remotes with a USB network (%1) connect by USB and show up as a network adapter. "
+                   "The program finds the remote at %2 by itself; the state is shown at the top right. "
+                   "Its menu has “Test connection” and the other remote commands.")
+                    .arg(labels::modelListForLink(LinkKind::UsbNet),
+                         QString::fromLatin1(transport::kDefaultRemoteHost))) +
            heading(tr("Windows")) +
            para(tr("You need the USB driver from Logitech Harmony Remote Software 7.8. Logitech's servers "
                    "are closed; the installer is available in archives, for example on archive.org. You "
@@ -249,7 +251,7 @@ QString HelpText::buttons() {
                    "different devices of the activity one after another, with pauses between them.")) +
            heading(tr("Icons on screen buttons")) +
            para(tr("A screen button can show an icon from the remote's own graphics instead of a label. "
-                   "Only icons built into the Harmony 900 firmware are offered: the remote cannot draw "
+                   "Only icons that the firmware of the model's family has are offered: the remote cannot draw "
                    "others.")) +
            heading(tr("Copying")) +
            para(tr("“Copy to activities…” copies the selected button or the whole layout to other "

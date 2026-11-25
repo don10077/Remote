@@ -638,6 +638,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>&lt;b&gt;Пульт&lt;/b&gt;: адрес пульта, проверка связи каждые 10 секунд и сколько ждать сигнала при обучении, папка резервных копий.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>&lt;b&gt;Remotes with a USB network (%1) connect via USB and show up as a network adapter.&lt;/b&gt;</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>&lt;b&gt;Replace&lt;/b&gt;: a new TV instead of the old one. Power, roles, inputs, buttons and macro steps move to the new device; commands are matched by name.</source>
       <translation>&lt;b&gt;Заменить&lt;/b&gt;: новый телевизор вместо старого. Питание, роли, входы, кнопки и шаги макросов переходят на новое устройство; команды сопоставляются по названиям.</translation>
@@ -646,11 +651,6 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>&lt;b&gt;Screen button…&lt;/b&gt;: a button on the remote's screen with a label or an icon.</source>
       <translation>&lt;b&gt;Кнопка на экран…&lt;/b&gt;: кнопка на экране пульта с подписью или значком.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowMenus.cpp" />
-      <source>&lt;b&gt;The Harmony 900/1100 connects via USB and shows up as a network adapter.&lt;/b&gt;</source>
-      <translation>&lt;b&gt;Harmony 900/1100 подключается по USB и определяется как сетевая карта.&lt;/b&gt;</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -795,8 +795,8 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
-      <source>A screen button can show an icon from the remote's own graphics instead of a label. Only icons built into the Harmony 900 firmware are offered: the remote cannot draw others.</source>
-      <translation>Кнопка на экране может показывать вместо подписи значок из графики самого пульта. Предлагаются только значки, встроенные в прошивку Harmony 900: других пульт нарисовать не может.</translation>
+      <source>A screen button can show an icon from the remote's own graphics instead of a label. Only icons that the firmware of the model's family has are offered: the remote cannot draw others.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -3246,8 +3246,8 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/linuxUsbSetup.cpp" />
-      <source>Done. Harmony 600/650/665/700 can be read right away. Reconnect a Harmony 900: from now on the computer gives it an address by itself every time it is plugged in.</source>
-      <translation>Готово. Harmony 600/650/665/700 можно читать сразу. Harmony 900 переподключите: теперь компьютер сам выдаёт ему адрес при каждом подключении.</translation>
+      <source>Done. Remotes that are read over USB HID can be read right away. Reconnect a remote with a USB network (%1): from now on the computer gives it an address by itself every time it is plugged in.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -3868,8 +3868,8 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
-      <source>Harmony edits the configuration of a Logitech Harmony 900 remote without Logitech's software and cloud. You change the configuration on the computer and write it to the remote when it is ready.</source>
-      <translation>Harmony редактирует конфигурацию пульта Logitech Harmony 900 без программ и облака Logitech. Вы меняете конфигурацию на компьютере и записываете её на пульт, когда она готова.</translation>
+      <source>Harmony edits the configuration of a Logitech Harmony remote without Logitech's software and cloud. You change the configuration on the computer and write it to the remote when it is ready.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
@@ -4217,7 +4217,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
-      <source>Icon names are not verified for this model; the list is the Harmony 900 firmware list.</source>
+      <source>Icon names are not verified for this model; the list is the dictionary of the family where they were collected.</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -5789,8 +5789,8 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
-      <source>Over USB the Harmony 900 appears as a network adapter at 169.254.1.2, port 3074. Change this only if the remote is reachable differently.</source>
-      <translation>Harmony 900 по USB виден как сетевая карта с адресом 169.254.1.2, порт 3074. Менять стоит, только если пульт доступен иначе.</translation>
+      <source>Over USB, a remote with a USB network (%1) appears as a network adapter at %2, port %3. Change this only if the remote is reachable differently.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/modern/remotePanel.cpp" />
@@ -6796,6 +6796,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>Remote: %1</source>
       <translation>Пульт: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>Remotes with a USB network (%1) connect by USB and show up as a network adapter. The program finds the remote at %2 by itself; the state is shown at the top right. Its menu has “Test connection” and the other remote commands.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -8262,11 +8267,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>собранный протокол портится при записи в IrProto.bin</translation>
     </message>
     <message>
-      <location filename="../../../app/src/helpContent.cpp" />
-      <source>The Harmony 900 connects by USB and shows up as a network adapter. The program finds the remote at %1 by itself; the state is shown at the top right. Its menu has “Test connection” and the other remote commands.</source>
-      <translation>Harmony 900 подключается по USB и видна как сетевой адаптер. Программа сама находит пульт по адресу %1; состояние показано справа вверху. В его меню есть «Проверить связь» и другие команды пульта.</translation>
-    </message>
-    <message>
       <location filename="../../../core/src/formats/hubConfig.cpp" />
       <location filename="../../../transport/src/hubConfigReader.cpp" />
       <source>the Harmony Hub configuration file has no configuration</source>
@@ -9643,7 +9643,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>USB HID (One, 600–700)</source>
+      <source>USB HID</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -9658,7 +9658,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>USB network (900, 1000, 1100)</source>
+      <source>USB network</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -9912,8 +9912,8 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Without a background picture the screen has the Harmony 900 header and footer: the title, page, clock and battery are always drawn there.</source>
-      <translation>Без картинки фона у экрана шапка и подвал как у Harmony 900: заголовок, страница, часы и батарея всегда рисуются там.</translation>
+      <source>Without a background picture the screen keeps the default header and footer: the title, page, clock and battery are always drawn there.</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../core/src/ir/irSignal.cpp" />

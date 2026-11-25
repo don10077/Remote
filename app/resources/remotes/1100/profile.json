@@ -247,7 +247,7 @@
     "kind": "Key"
    },
    {
-    "id": "PageLeft",
+    "id": "UpArrow",
     "rect": [
      510,
      324,
@@ -258,7 +258,7 @@
     "kind": "PagePrev"
    },
    {
-    "id": "PageRight",
+    "id": "DownArrow",
     "rect": [
      591,
      324,

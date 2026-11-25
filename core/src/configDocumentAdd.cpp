@@ -334,15 +334,20 @@ namespace {
 
 /**
  * @brief Проверяет черновик активности и дополняет его: управление по умолчанию — первое устройство.
+ * @param config Конфигурация (устройства и их команды).
+ * @param draft Черновик.
+ * @param typesFromUserXml словарь имён типов — знание формата UserXml. false — словаря этого
+ *        документа нет, и программа не может утверждать, что имени типа нет (U7).
  */
-Result<ActivityDraft> checkDraft(const model::RemoteConfig& config, ActivityDraft draft) {
+Result<ActivityDraft> checkDraft(const model::RemoteConfig& config, ActivityDraft draft,
+                                 bool typesFromUserXml) {
     if (draft.label.empty()) {
         return makeError(ErrorCode::Format, "the activity must have a name");
     }
     if (draft.devices.empty()) {
         return makeError(ErrorCode::Format, "an activity must include at least one device");
     }
-    if (std::ranges::find(activityTypes(), draft.type) == activityTypes().end()) {
+    if (typesFromUserXml && std::ranges::find(activityTypes(), draft.type) == activityTypes().end()) {
         return makeError(ErrorCode::Format, "unknown activity type “%1”", {draft.type});
     }
     for (const auto& id : draft.devices) {
@@ -452,7 +457,7 @@ std::string buttonDevice(pugi::xml_node button) {
 
 Result<std::string> ConfigDocument::addActivity(const ActivityDraft& request) {
     const model::RemoteConfig& config = impl_->model;
-    auto checked = checkDraft(config, request);
+    auto checked = checkDraft(config, request, backend()->capabilities().deviceTypesFromUserXml);
     if (!checked) {
         return std::unexpected(std::move(checked.error()));
     }
@@ -506,7 +511,7 @@ Result<void> ConfigDocument::updateActivity(const std::string& activityId, const
     if (current->isPowerOff()) {
         return makeError(ErrorCode::Unsupported, "the remote itself defines the “turn everything off” setup");
     }
-    auto checked = checkDraft(config, request);
+    auto checked = checkDraft(config, request, backend()->capabilities().deviceTypesFromUserXml);
     if (!checked) {
         return std::unexpected(std::move(checked.error()));
     }

@@ -58,7 +58,7 @@ void setupConsole() {
  */
 void printUsage(std::ostream& out) {
     out << "harmony-cli " << harmony::kVersion << "\n"
-        << "Tool for the Logitech Harmony 900 remote configuration.\n\n"
+        << "Tool for configuring Logitech Harmony remotes.\n\n"
         << "Usage:\n"
         << "  harmony-cli models              all physical remote models and transfer capabilities\n"
         << "  harmony-cli transfer-info <model-id>\n"

@@ -332,7 +332,8 @@ void MainWindow::writeToRemote() {
     }
     // Читаем пульт (это и резервная копия), показываем, что изменится, и только потом пишем.
     startRemoteProgress(tr("Write to remote"), tr("Writing to the remote failed"));
-    remote_->prepareWrite(library::newBackupFile());
+    // Имя копии — по модели документа (U10 п. 2).
+    remote_->prepareWrite(library::newBackupFile(selectedRemote_));
 }
 
 void MainWindow::backupSaved(const QByteArray& ezhex, const QString& backupFile) {

@@ -35,7 +35,7 @@ namespace {
 
 /** mime type of a dragged sidebar row, one per section */
 QString navMime(const QString& section) {
-    return QStringLiteral("application/x-h900edit-nav-") + section;
+    return QStringLiteral("application/x-harmonyedit-nav-") + section;
 }
 
 /**

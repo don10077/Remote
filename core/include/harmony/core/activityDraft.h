@@ -51,7 +51,13 @@ struct HardButtonAssignment {
  */
 [[nodiscard]] int buttonsLostBy(const model::Activity& activity, const ActivityDraft& draft);
 
-/// @return Поддерживаемые типы активностей в порядке показа (первый — по умолчанию).
+/**
+ * @return Поддерживаемые типы активностей в порядке показа (первый — по умолчанию).
+ *
+ * Словарь — знание формата UserXml (arch 11/15; собран по настоящим конфигурациям Harmony 900).
+ * Документы других форматов по нему не проверяются: словаря JSON хаба и бинарного импорта нет
+ * (`BackendCapabilities.deviceTypesFromUserXml`, U7).
+ */
 [[nodiscard]] const std::vector<std::string>& activityTypes();
 
 /**

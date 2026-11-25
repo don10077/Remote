@@ -56,6 +56,10 @@ const RemoteModel* hubModel();
 LinkKind modelLink(std::string_view modelId);
 /// @return true, если модель подключается по USB-сети.
 bool usesUsbNet(std::string_view modelId);
+/// @return Id моделей каталога с этим способом связи, в порядке каталога (U10 п. 1).
+/// Список — знание каталога: `connection.driver` файла пользователя его не меняет (W3),
+/// поэтому модель вне каталога в общих текстах про связь не называется.
+std::vector<std::string_view> catalogModelIdsWithLink(LinkKind link);
 /// @return Нормализованный id: нижний регистр; `1100I` → `1100i`. Только для сравнения.
 std::string normalizedModelId(std::string_view id);
 /// @brief Выбирает имя модели для показа независимо от наличия оформления.

@@ -119,7 +119,9 @@ int buttonsLostBy(const model::Activity& activity, const ActivityDraft& draft) {
 }
 
 const std::vector<std::string>& activityTypes() {
-    // Все типы, которые знает Harmony 900 (по софту Logitech); частые — первыми.
+    // Типы формата UserXml (arch 11/15), собранные по софту Logitech на 900; частые — первыми.
+    // Словарь относится к формату, а не к модели: документ другого формата по нему не
+    // проверяется (BackendCapabilities::deviceTypesFromUserXml, U7).
     static const std::vector<std::string> types = {
         "VirtualTelevisionN",      "VirtualDvd",          "VirtualCdMulti",
         "VirtualRadioSimple",      "VirtualGameConsole",  "VirtualPvr",
@@ -154,7 +156,8 @@ std::vector<HardButtonAssignment> planHardButtons(const model::RemoteConfig& con
 namespace detail {
 
 const std::vector<std::pair<std::string, std::string>>& activityProperties(const std::string& type) {
-    // Свойства, которые пульт пишет активностям каждого типа (значения по умолчанию).
+    // Свойства формата UserXml (arch 11/15, собрано на 900), которые пульт пишет активностям
+    // каждого типа (значения по умолчанию).
     static const std::vector<std::pair<std::string, std::string>> television = {
         {"HideModeControl", "False"},          {"HideSurfAllShows", "False"},
         {"HideSurfFavoriteChannels", "False"}, {"ScrollChannelsByPage", "True"},

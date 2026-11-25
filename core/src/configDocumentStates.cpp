@@ -385,6 +385,9 @@ DeviceStates guessDeviceStates(const std::vector<std::string>& commands,
         }
         return {};
     };
+    // Список «медленных» типов — знание формата UserXml (arch 11/15; собрано на 900), а не модели
+    // (U7). Документ другого формата называет тип своими словами, и в импорте типа нет
+    // («Unknown»): здесь ничего не утверждается.
     const bool slow = deviceType == "Television" || deviceType == "Projector" ||
                       deviceType == "TvDvd" || deviceType == "TvDvdVcr" || deviceType == "TvHdd" ||
                       deviceType == "TvVcr";

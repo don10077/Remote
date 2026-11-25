@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QHash>
 #include <QLocale>
+#include <QStringList>
 
 namespace harmony::app::labels {
 
@@ -114,6 +115,7 @@ QString deviceType(const std::string& type) {
 }
 
 const std::vector<std::string>& deviceTypes() {
+    // Словарь формата UserXml (arch 11/15; собрано на 900), а не модели (U7).
     static const std::vector<std::string> types = {"Television", "Projector", "Receiver", "Amplifier",
                                                    "SetTopBox", "Pvr", "DvdCd", "DvdCdGame", "Cd",
                                                    "Computer", "MediaCenter", "Vcr", "Lighting"};
@@ -302,6 +304,13 @@ QString writeVerdict(WriteVerdict verdict) {
             return QCoreApplication::translate("labels", "No target model, or it is not in the catalog");
     }
     return {};
+}
+
+QString modelListForLink(LinkKind link) {
+    QStringList names;
+    for (const auto& id : catalogModelIdsWithLink(link))
+        names << QString::fromStdString(modelDisplayName(id));
+    return names.join(QStringLiteral(", "));
 }
 
 QString shortcut(QKeySequence::StandardKey key) {

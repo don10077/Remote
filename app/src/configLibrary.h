@@ -49,10 +49,12 @@ QString lastDialogDir();
 QString backupFolder();
 
 /**
- * @brief Новый файл резервной копии: «harmony900-20261026-2015.EZHex» в папке копий.
- * @param prefix Начало имени (модель пульта).
+ * @brief Новый файл резервной копии: «backup-<модель>-<дата>.EZHex» в папке копий (U10 п. 2).
+ * @param modelId Id модели документа; пусто — нейтральное начало имени: имени модели в коде
+ *                нет (правило 6). Старые файлы с прежним началом имени в программе не
+ *                ищутся — их находит пользователь в папке копий.
  */
-QString newBackupFile(const QString& prefix = QStringLiteral("harmony900"));
+QString newBackupFile(const QString& modelId = QString());
 
 /// Запоминает папку последнего диалога.
 void setLastDialogDir(const QString& dir);

@@ -115,7 +115,6 @@ private:
     Bytes bytes_;
 };
 
-// --- Программы протоколов (afterglow ir_emit.py) -------------------------------------
 
 /// NEC и Samsung: элемент данных (32 символа) и элемент повтора.
 Bytes necBody(bool samsungLeader, bool fullFrameRepeat) {

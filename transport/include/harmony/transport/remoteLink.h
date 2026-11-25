@@ -23,11 +23,13 @@ namespace harmony::transport {
 
 /// Адрес пульта в USB-сети по умолчанию.
 inline constexpr const char* kDefaultRemoteHost = "169.254.1.2";
+/// Порт протокола по умолчанию — то же число, что в `Endpoint::port`.
+inline constexpr std::uint16_t kDefaultRemotePort = 3074;
 
 /// Параметры подключения к пульту.
 struct Endpoint {
     std::string host = kDefaultRemoteHost; ///< IP-адрес пульта
-    std::uint16_t port = 3074;             ///< Порт протокола
+    std::uint16_t port = kDefaultRemotePort; ///< Порт протокола
 };
 
 /// Сведения о подключённом пульте.

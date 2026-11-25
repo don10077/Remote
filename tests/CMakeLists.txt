@@ -138,6 +138,7 @@ if(HARMONY_BUILD_APP)
         zoneEditingDictionaryTest.cpp
         ../app/src/widgets/newConfigDialog.cpp
         ../app/src/widgets/newConfigDialog.h
+        configLibraryTest.cpp
         ../app/src/configLibrary.cpp
         ../app/src/assignmentGate.cpp
         ../app/src/assignmentGate.h

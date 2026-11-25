@@ -552,8 +552,9 @@ void MainWindow::showConnectionHelp() {
             box.setInformativeText(tr("On Linux press “Set up USB” once (administrator password needed)."));
         }
     } else {
-        box.setText(tr("<b>The Harmony 900/1100 connects via USB and shows up as a network "
-                       "adapter.</b>"));
+        box.setText(tr("<b>Remotes with a USB network (%1) connect via USB and show up as a network "
+                       "adapter.</b>")
+                        .arg(labels::modelListForLink(LinkKind::UsbNet)));
         box.setInformativeText(
             tr("The program finds the remote at %1 by itself — the state is shown at "
                "the top right.<br><br><b>Windows:</b> you need the driver from "

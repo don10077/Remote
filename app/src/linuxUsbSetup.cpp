@@ -1,11 +1,12 @@
 /**
  * @file linuxUsbSetup.cpp
- * @brief Linux: установка правила udev для Harmony 900 через pkexec.
+ * @brief Linux: установка правил udev для связи с пультом через pkexec.
  */
 
 #include "linuxUsbSetup.h"
 
 #include "journal.h"
+#include "labels.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -147,9 +148,10 @@ void install(QWidget* parent, bool uninstall) {
             journal::info(uninstall ? QObject::tr("USB connection setup removed") : QObject::tr("USB connection set up"));
             QMessageBox::information(parent, title,
                 uninstall ? QObject::tr("The USB connection setup is removed.")
-                          : QObject::tr("Done. Harmony 600/650/665/700 can be read right away. Reconnect a "
-                                        "Harmony 900: from now on the computer gives it an address by itself "
-                                        "every time it is plugged in."));
+                          : QObject::tr("Done. Remotes that are read over USB HID can be read right away. "
+                                        "Reconnect a remote with a USB network (%1): from now on the computer "
+                                        "gives it an address by itself every time it is plugged in.")
+                                .arg(labels::modelListForLink(LinkKind::UsbNet)));
             return;
         }
         if (code == 126) return; // в окне pkexec нажали «Отмена»

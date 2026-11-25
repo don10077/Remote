@@ -83,7 +83,8 @@ public:
     void cancel() { cancelled_ = true; }
 
 signals:
-    /// Пульт найден или пропал; @p text — «Harmony 900 · прошивка 5.9» или «Пульт не подключён».
+    /// Пульт найден или пропал; @p text — имя модели из каталога с версией прошивки
+    /// (например, «Harmony Touch · прошивка 3.1») или «Пульт не подключён».
     void stateChanged(bool connected, const QString& text);
     /// Ход операции: этап и выполнено из всего.
     void progress(harmony::transport::Stage stage, qint64 done, qint64 total);

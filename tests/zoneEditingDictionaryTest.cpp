@@ -31,6 +31,9 @@
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 namespace ze = harmony::app::zoneEditing;
 
 namespace {
@@ -152,6 +155,44 @@ TEST_F(ZoneDictionaryTest, BuiltInProfilesHaveNoNameWarnings) {
         }
     }
     EXPECT_GT(checked, 0) << "зон в встроенных профилях нет — тест ничего не проверяет";
+}
+
+// 6.1 Профили 1000-й серии называют клавиши листания подтверждённым именем модели
+// (`hard_keys` 1100 и словарь arch 15 у afterglow), а не печатным именем другого семейства.
+TEST_F(ZoneDictionaryTest, ProfilesOfThe1000SeriesNameThePageKeysByTheirConfirmedSource) {
+    const std::vector<std::pair<std::string, std::string>> pageKeys = {
+        {"UpArrow", "PagePrev"}, {"DownArrow", "PageNext"}};
+
+    for (const char* model : {"1000", "1100"}) {
+        const auto hardware = resources::remote(model).value("hardware").toObject();
+        ASSERT_FALSE(hardware.isEmpty()) << model << ": оформление не попало в снимок";
+        const auto size = hardware.value("size").toArray();
+        const QSizeF photo(size[0].toDouble(), size[1].toDouble());
+
+        int found = 0;
+        for (const auto& entry : hardware.value("zones").toArray()) {
+            const auto body = entry.toObject();
+            const std::string name = body.value("id").toString().toStdString();
+            const std::string kind = body.value("kind").toString().toStdString();
+
+            const std::pair<std::string, std::string>* expected = nullptr;
+            for (const auto& page : pageKeys) {
+                if (page.first == name) {
+                    expected = &page;
+                    break;
+                }
+            }
+            if (expected == nullptr) continue;
+            ++found;
+
+            EXPECT_EQ(kind, expected->second) << model << ": " << name << " — вид зоны";
+            const auto issues = ze::checkBody(QJsonArray{entry}, photo, std::nullopt);
+            const auto warnings = warningsFor(issues, 0);
+            EXPECT_TRUE(warnings.isEmpty()) << model << ": " << name
+                << (warnings.isEmpty() ? "" : " — " + warnings.front().text.toStdString());
+        }
+        EXPECT_EQ(found, 2) << model << ": клавиш листания по имени модели в профиле нет";
+    }
 }
 
 // 6. Правила словаря проверяют только зоны корпуса (`hardware.zones`). Имена ячеек экрана

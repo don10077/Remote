@@ -140,6 +140,26 @@ TEST(RemoteCatalog, MissingArchitectureMeansUnknown) {
     EXPECT_FALSE(unknown.configWriteTested);
 }
 
+// U10 п. 1: общий текст про связь называет модели каталога с этим способом связи, а не
+// список имён, написанный в коде. Красное на этапе А: на заглушке список пуст.
+TEST(RemoteCatalog, ModelListForGeneralTextComesFromCatalogRows) {
+    const auto usbNet = catalogModelIdsWithLink(LinkKind::UsbNet);
+    ASSERT_FALSE(usbNet.empty()) << "текст про USB-сеть должен называть модели каталога";
+
+    // Каждое имя — строка каталога с этим способом связи, в порядке каталога.
+    std::vector<std::string_view> expected;
+    for (const auto& model : remoteCatalog())
+        if (model.link == LinkKind::UsbNet) expected.push_back(model.id);
+    EXPECT_EQ(usbNet, expected);
+
+    // Файл пользователя список не меняет (W3): модель вне каталога со значением
+    // `connection.driver == usb-net` в общем тексте про связь не называется.
+    const auto saved = remoteProfiles;
+    remoteProfiles.push_back({"my-remote", "My remote", "", "usb-net"});
+    EXPECT_EQ(catalogModelIdsWithLink(LinkKind::UsbNet), expected);
+    remoteProfiles = saved;
+}
+
 TEST(RemoteCatalog, DisplayNameComesFromCatalogThenProfile) {
     EXPECT_EQ(modelDisplayName("525"), "Harmony 525");
     EXPECT_EQ(modelDisplayName("900"), "Harmony 900");

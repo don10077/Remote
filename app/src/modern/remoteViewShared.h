@@ -26,7 +26,7 @@ inline QRectF readRect(const QJsonValue& value) {
     return {a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()};
 }
 
-/// Цвет плиток и фона экрана по умолчанию (классический экран 900), если в profile.json цвет не задан.
+/// Цвет плиток и фона экрана по умолчанию, если в profile.json цвет не задан.
 inline const QColor DEFAULT_TILE_COLOUR("#0b3442");
 
 /** pill with the look of the Harmony LCD buttons */

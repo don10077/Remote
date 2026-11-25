@@ -77,10 +77,26 @@ TEST(KeyVocabulary, ScreenSoftAllowsScreenKeysButNotTransportKeys) {
     EXPECT_FALSE(contains(names, "Play"));
 }
 
-TEST(KeyVocabulary, PagePrevAllowsExactlyPageLeft) {
-    const auto names = keyNamesForKind(PhysicalKind::PagePrev);
-    ASSERT_EQ(names.size(), 1u);
-    EXPECT_EQ(names[0], "PageLeft");
+TEST(KeyVocabulary, PageKindAllowsThePrintedNameAndTheConfirmedNamesOfThe1000Series) {
+    // Печатные имена остальных семейств остаются канонами; для 1000-й серии подтверждённое
+    // имя модели — `UpArrow`/`DownArrow` (hard_keys 1100, словарь arch 15 у afterglow), и это
+    // клавиши листания, поэтому вид PagePrev/PageNext им разрешён (правило 18: два источника
+    // названы, сильнейший — словарь по модели).
+    const auto prev = keyNamesForKind(PhysicalKind::PagePrev);
+    const auto next = keyNamesForKind(PhysicalKind::PageNext);
+    EXPECT_TRUE(contains(prev, "PageLeft"));
+    EXPECT_TRUE(contains(prev, "UpArrow")) << "вид PagePrev должен разрешать имя модели";
+    EXPECT_TRUE(contains(next, "PageRight"));
+    EXPECT_TRUE(contains(next, "DownArrow")) << "вид PageNext должен разрешать имя модели";
+}
+
+TEST(KeyVocabulary, PageUpAndPageDownAreAliasesOfTheConfirmedNames) {
+    // Печатные имена 1000-й серии — алиасы: импорт и миграция принимают их, редактор
+    // показывает имя модели из hard_keys. Самими именами словаря они не становятся.
+    EXPECT_EQ(canonicalKeyName("PageUp"), std::optional<std::string_view>("UpArrow"));
+    EXPECT_EQ(canonicalKeyName("PageDown"), std::optional<std::string_view>("DownArrow"));
+    EXPECT_EQ(keyInfo("PageUp"), nullptr) << "алиас — не имя словаря";
+    EXPECT_EQ(keyInfo("PageDown"), nullptr) << "алиас — не имя словаря";
 }
 
 TEST(KeyVocabulary, ScreenCommandsAreNotDictionaryNames) {

@@ -116,8 +116,8 @@ constexpr const char* kDefaultBorder = "#ffffff";
 
 /// Название способа подключения (`connection.driver`).
 QString driverTitle(const QString& id) {
-    if (id == QLatin1String("usb-net")) return QCoreApplication::translate("ZoneEditorDialog", "USB network (900, 1000, 1100)");
-    if (id == QLatin1String("usb-hid")) return QCoreApplication::translate("ZoneEditorDialog", "USB HID (One, 600–700)");
+    if (id == QLatin1String("usb-net")) return QCoreApplication::translate("ZoneEditorDialog", "USB network");
+    if (id == QLatin1String("usb-hid")) return QCoreApplication::translate("ZoneEditorDialog", "USB HID");
     if (id == QLatin1String("hub")) return QCoreApplication::translate("ZoneEditorDialog", "Harmony Hub over the network");
     if (id == QLatin1String("mh")) return QCoreApplication::translate("ZoneEditorDialog", "MyHarmony over the network");
     if (id == QLatin1String("none")) return QCoreApplication::translate("ZoneEditorDialog", "No connection");

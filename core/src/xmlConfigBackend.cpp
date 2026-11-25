@@ -47,6 +47,7 @@ public:
             // XML правится целиком и сохраняется в исходный .EZHex/ZIP.
             caps.writeToRemote = true;
             caps.saveToSource = true;
+            caps.deviceTypesFromUserXml = true;   // словарь имён типов собран по этому формату
             break;
         case ConfigFormat::Hub:
             // Хаб правится и сохраняется в папку или .EZHex, но на пульт не пишется.

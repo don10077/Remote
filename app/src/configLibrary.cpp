@@ -71,8 +71,11 @@ QString backupFolder() {
     return folder;
 }
 
-QString newBackupFile(const QString& prefix) {
+QString newBackupFile(const QString& modelId) {
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    // Начало имени — общее слово, дальше id модели документа (U10 п. 2). Без модели — без имени
+    // модели в коде (правило 6).
+    const QString prefix = modelId.isEmpty() ? QStringLiteral("backup") : QStringLiteral("backup-%1").arg(modelId);
     return QDir(backupFolder()).filePath(prefix + "-" + stamp + ".EZHex");
 }
 

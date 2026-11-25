@@ -350,6 +350,31 @@ TEST(AddActivity, RejectsBadDrafts) {
     EXPECT_EQ(document.toXml(), before);
 }
 
+// Словарь имён типов активностей — знание формата UserXml (U7): он собран по настоящим
+// конфигурациям этого формата. Документ другого формата по нему не проверяется: словаря
+// бинарного импорта нет, и утверждать, что имени нет, программа не может.
+TEST(AddActivity, TypeDictionaryAppliesOnlyToTheUserXmlFormat) {
+    auto xml = openSample();
+    ActivityDraft draft;
+    draft.label = "X";
+    draft.type = "Generic";            // имени нет в словаре UserXml
+    draft.devices = {kTv};
+    EXPECT_EQ(xml.addActivity(draft).error().code, ErrorCode::Format);
+
+    auto document = ConfigDocument::fromEzHex(harmony::test::minimalEzHex(14, 75), "imported");
+    ASSERT_TRUE(document) << document.error().message;
+    ASSERT_EQ(document->backend()->format(), harmony::ConfigFormat::BinaryHid);
+    ASSERT_FALSE(document->model().devices.empty());
+
+    ActivityDraft imported;
+    imported.label = "Импорт";
+    imported.type = "Generic";         // имя, которое дал наш импорт (binaryHid.cpp)
+    imported.devices = {document->model().devices.front().id};
+    auto id = document->addActivity(imported);
+    ASSERT_TRUE(id) << id.error().message;
+    EXPECT_EQ(document->model().findActivity(*id)->type, "Generic");
+}
+
 TEST(AddActivity, WorksInNewConfigAfterImport) {
     TempDir temp;
     const ConfigDocument source = openSample();

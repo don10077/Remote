@@ -76,8 +76,15 @@ constexpr std::array<KeyNameInfo, 87> kDictionary = {{
     {"Back", KeyCategory::Navigation, static_cast<unsigned>(PhysicalKind::Key), NameSource::LogitechMap},
     {"Home", KeyCategory::Navigation, static_cast<unsigned>(PhysicalKind::Key), NameSource::LogitechMap},
     {"PIP", KeyCategory::Navigation, static_cast<unsigned>(PhysicalKind::Key), NameSource::LogitechMap},
-    {"UpArrow", KeyCategory::Navigation, static_cast<unsigned>(PhysicalKind::Key), NameSource::Config},
-    {"DownArrow", KeyCategory::Navigation, static_cast<unsigned>(PhysicalKind::Key), NameSource::Config},
+    // Листание 1000-й серии: `UpArrow` и `DownArrow` — подтверждённые имена по модели
+    // (`hard_keys` 1100 и словарь arch 15 у afterglow, сверено 25.11.2026); печатные
+    // `PageUp`/`PageDown` — алиасы к ним (раздел 2.1), поэтому вид PagePrev/PageNext этим
+    // именам разрешён наряду с `Key`. Печатные имена `PageLeft`/`PageRight` остаются
+    // канонами для семейств, где они напечатаны (900, 650/700, One, 885).
+    {"UpArrow", KeyCategory::Navigation,
+     static_cast<unsigned>(PhysicalKind::Key) | static_cast<unsigned>(PhysicalKind::PagePrev), NameSource::Config},
+    {"DownArrow", KeyCategory::Navigation,
+     static_cast<unsigned>(PhysicalKind::Key) | static_cast<unsigned>(PhysicalKind::PageNext), NameSource::Config},
 
     // D-pad, громкость, каналы, транспорт, цифры и цвета — имена фактической конфигурации 900
     // (группа `HardButtons` в `app/resources/demo/UserConfiguration.xml`).
@@ -148,7 +155,7 @@ constexpr std::array<KeyNameInfo, 87> kDictionary = {{
 
 // Алиасы (раздел 2.1 [../key-names.md]): импорт и миграция принимают алиас, редактор
 // показывает каноническое имя. Порядок — порядок таблицы документа.
-constexpr std::array<KeyAlias, 20> kAliases = {{
+constexpr std::array<KeyAlias, 22> kAliases = {{
     {"AllOff", "Off"},
     {"Enter", "NumberEnter"},
     {"Clear", "NumberPlus"},
@@ -159,6 +166,8 @@ constexpr std::array<KeyAlias, 20> kAliases = {{
     {"WatchAMovie", "WatchMovie"},
     {"ScreenPrev", "PageLeft"},
     {"ScreenNext", "PageRight"},
+    {"PageUp", "UpArrow"},
+    {"PageDown", "DownArrow"},
     {"ScreenLeft1", "SoftLeft1"},
     {"ScreenLeft2", "SoftLeft2"},
     {"ScreenLeft3", "SoftLeft3"},

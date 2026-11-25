@@ -82,6 +82,15 @@ LinkKind modelLink(std::string_view modelId) {
 
 bool usesUsbNet(std::string_view modelId) { return modelLink(modelId) == LinkKind::UsbNet; }
 
+// U10 п. 1: список для общих текстов строится из строк каталога — имён моделей в коде нет.
+// Файл пользователя (`connection.driver`) список не меняет: текст говорит о знании каталога (W3).
+std::vector<std::string_view> catalogModelIdsWithLink(LinkKind link) {
+    std::vector<std::string_view> ids;
+    for (const auto& model : remoteCatalog())
+        if (model.link == link) ids.push_back(model.id);
+    return ids;
+}
+
 std::string normalizedModelId(std::string_view id) {
     std::string result(id);
     std::ranges::transform(result, result.begin(),

@@ -14,7 +14,8 @@
  * (иначе конфигурация противоречит сама себе, и пульт берёт значение из файла).
  *
  * Значения и границы — из прошивки (SysService.lua, GeneralOptions.as) по данным
- * проекта afterglow (GPL-3.0) и harmony900tools.
+ * проекта afterglow (GPL-3.0) и harmony900tools. Это знания формата UserXml
+ * (arch 11/15; собрано на 900), а не модели (U7).
  */
 
 #include "harmony/core/error.h"

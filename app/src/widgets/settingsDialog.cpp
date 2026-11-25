@@ -6,6 +6,7 @@
 #include "settingsDialog.h"
 
 #include "../journal.h"
+#include "../labels.h"
 #include "../theme.h"
 
 #include "../appSettings.h"
@@ -162,8 +163,11 @@ SettingsDialog::SettingsDialog(IrDatabaseService* irDatabase, QWidget* parent) :
     address->addWidget(port_);
     remote->addRow(tr("Remote address:"), address);
     remote->addRow({},
-                   hint(tr("Over USB the Harmony 900 appears as a network adapter at 169.254.1.2, "
-                           "port 3074. Change this only if the remote is reachable differently."),
+                   hint(tr("Over USB, a remote with a USB network (%1) appears as a network adapter "
+                           "at %2, port %3. Change this only if the remote is reachable differently.")
+                            .arg(labels::modelListForLink(LinkKind::UsbNet),
+                                 QString::fromLatin1(transport::kDefaultRemoteHost),
+                                 QString::number(transport::kDefaultRemotePort)),
                         this));
     autoProbe_ = new QCheckBox(tr("Check the remote connection every 10 seconds"), this);
     remote->addRow({}, autoProbe_);

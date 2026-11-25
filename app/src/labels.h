@@ -13,6 +13,7 @@
 
 #include "harmony/core/error.h"
 #include "harmony/core/ir/irSignal.h"
+#include "harmony/core/remoteCatalog.h"
 #include "harmony/core/writePolicy.h"
 
 #include <QKeySequence>
@@ -30,6 +31,8 @@ QString signalDetails(const ir::IrSignal& signal);
 QString deviceType(const std::string& type);
 
 /// @return Типы устройств для выбора (ключи из файла пульта) в порядке показа.
+/// Словарь — знание формата UserXml (arch 11/15; собрано на 900), а не модели: документа других
+/// форматов по нему нет (U7).
 const std::vector<std::string>& deviceTypes();
 
 /// @return Русское название типа активности («VirtualDvd» → «Фильм»).
@@ -92,6 +95,16 @@ QString errorText(const Error& error);
  * @return Текст на языке интерфейса.
  */
 QString writeVerdict(WriteVerdict verdict);
+
+/**
+ * @brief Имена моделей каталога с этим способом связи — для общих текстов про связь (U10 п. 1).
+ *
+ * Список строится из строк каталога, имён моделей в коде нет. Значение `connection.driver`
+ * файла пользователя список не меняет: текст говорит о знании каталога (W3).
+ * @param link Способ связи.
+ * @return Имена через «, » в порядке каталога; пусто — каталог таких моделей не знает.
+ */
+QString modelListForLink(LinkKind link);
 
 /// @return Сочетание клавиш стандартного действия, как его пишет система («Ctrl+Z», на macOS «⌘Z»).
 QString shortcut(QKeySequence::StandardKey key);
