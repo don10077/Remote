@@ -1,4 +1,5 @@
 #include "remoteResources.h"
+#include "remoteSchema.h"
 #include "harmony/core/remoteCatalog.h"
 #include "harmony/core/remoteProfile.h"
 
@@ -117,6 +118,21 @@ ScreenZones screenZones(const QJsonObject& screen) {
     zones.footer = QRectF(0, h - footH, w, footH);
     zones.headerColor = color(header);
     zones.footerColor = color(footer);
+    return zones;
+}
+
+ScreenZones screenZones(const QJsonObject& screen, const QJsonObject& remote) {
+    const auto regions = remoteSchema::screenRegions(screen, remote);
+
+    ScreenZones zones;
+    zones.header = regions.header;
+    zones.body = regions.body;
+    zones.footer = regions.footer;
+    zones.headerColor = regions.headerColor;
+    zones.footerColor = regions.footerColor;
+    // Есть хотя бы один регион — то же, что решала v1 по background.
+    zones.any = !regions.header.isEmpty() || !regions.footer.isEmpty()
+             || !regions.left.isEmpty() || !regions.right.isEmpty();
     return zones;
 }
 

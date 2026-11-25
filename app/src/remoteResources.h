@@ -81,6 +81,13 @@ struct ScreenZones {
  * @return `any == false`, если зон нет или высоты не помещаются в экран (шапка + подвал ≥ высота).
  */
 ScreenZones screenZones(const QJsonObject& screen);
+/**
+ * @brief Зоны экрана как обёртка над `screenRegions()` (шаг `zoneEditor:D1`).
+ * @param screen Экран из профиля пульта.
+ * @param remote Профиль пульта — дефолты `display.regions` и `hardware.zones`.
+ * @return Те же три зоны, что и у модели регионов; `any` — когда хотя бы одна из них не пустая.
+ */
+ScreenZones screenZones(const QJsonObject& screen, const QJsonObject& remote);
 
 /// Прочитать ресурс по штатному пути :/res/... из последнего корректного снимка.
 QByteArray data(const QString& path);

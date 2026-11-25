@@ -13,6 +13,8 @@
 #include <QPen>
 #include <QRectF>
 
+#include "../remoteSchema.h"
+
 #include <algorithm>
 
 namespace harmony::app::remoteViewDetail {
@@ -27,15 +29,18 @@ inline QRectF readRect(const QJsonValue& value) {
 }
 
 /// Цвет плиток и фона экрана по умолчанию, если в profile.json цвет не задан.
-inline const QColor DEFAULT_TILE_COLOUR("#0b3442");
+/// Значения перенесены в `remoteSchema.h` (шаг U8), здесь они только называются.
+inline const QColor DEFAULT_TILE_COLOUR = remoteSchema::kDefaultTileColour;
+/// Рамка плитки по умолчанию (`border` не задан).
+inline const QColor DEFAULT_BORDER_COLOUR = remoteSchema::kDefaultBorderColour;
 
 /** pill with the look of the Harmony LCD buttons */
 inline void paintPill(QPainter& p, const QRectF& r, bool selected, bool hover,
-               const QColor& base = DEFAULT_TILE_COLOUR, const QColor& border = QColor("#ffffff")) {
+               const QColor& base = DEFAULT_TILE_COLOUR, const QColor& border = DEFAULT_BORDER_COLOUR) {
     // Цвета по умолчанию (из profile.json) дают классический вид пульта; другой цвет плитки
     // и рамки перекрашивает плитку, сохраняя объём (светлый верх, тёмный низ).
     const bool customFill = base.isValid() && base != DEFAULT_TILE_COLOUR;
-    const bool customBorder = border.isValid() && border != QColor("#ffffff");
+    const bool customBorder = border.isValid() && border != DEFAULT_BORDER_COLOUR;
     QLinearGradient fill(r.topLeft(), r.bottomLeft());
     fill.setColorAt(0.0, customFill ? base.lighter(190) : QColor("#1f5a6c"));
     fill.setColorAt(1.0, customFill ? base.darker(120) : QColor("#0a2631"));

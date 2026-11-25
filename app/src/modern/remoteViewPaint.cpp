@@ -650,7 +650,7 @@ QString RemoteView::serviceText(const QString& id, const QJsonObject& layout) co
 
 void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
     // Единый рендерер экранов profile.json: фон — картинка или заливка цветом,
-    // плитки — картинка или «таблетка» цветом с рамкой (по умолчанию DEFAULT_TILE_COLOUR и белая).
+    // плитки — картинка или «таблетка» цветом с рамкой (дефолт каскада — remoteSchema.h).
     const auto ref = layout.value("ref").toArray();
     const qreal refW = ref[0].toDouble();
     const qreal refH = ref[1].toDouble();
@@ -659,7 +659,7 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
     const auto cellStyle = tileStyle(layout, tiles);
     const QColor bgColor(background.value("color").toString(DEFAULT_TILE_COLOUR.name()));
     const QColor cellColor(cellStyle.value("color").toString(DEFAULT_TILE_COLOUR.name()));
-    const QColor borderColor(cellStyle.value("border").toString("#ffffff"));
+    const QColor borderColor(cellStyle.value("border").toString(DEFAULT_BORDER_COLOUR.name()));
     const auto loadImage = [](const QString& file) {
         return file.isEmpty() ? QImage() : QImage::fromData(resources::data(":/res/" + file));
     };

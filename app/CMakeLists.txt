@@ -129,6 +129,8 @@ qt_add_executable(harmony_app
     src/modern/remotePanel.h
     src/remoteResources.cpp
     src/remoteResources.h
+    src/remoteSchema.cpp
+    src/remoteSchema.h
     src/zoneEditing.cpp
     src/zoneEditing.h
     src/widgets/zoneCanvas.cpp

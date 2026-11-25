@@ -1,0 +1,657 @@
+/**
+ * @file remoteSchema.cpp
+ * @brief Каскад стиля ячейки экрана (`zoneEditor:C3`): значения берутся по уровням
+ *        cell → `cell` экрана → `tiles` пульта → встроенный дефолт.
+ *
+ * Шрифт подписи решается той же очередью уровней, но источником может быть именованная
+ * группа `fonts` (решение владельца 25.11: `header`, `clock`, `footer`, `tiles`). Прямой
+ * ключ уровня (`textSize`, `textWeight`) главнее группы этого же уровня.
+ *
+ * Уровень, где значения нет, пропускается: пустая строка, `null`, некорректный цвет,
+ * число как строка и слово не из списка разрешённых значений — не значение. Встроенный
+ * дефолт — значения, которые раньше были зашиты в `remoteViewPaint.cpp` (шаг U8).
+ */
+
+#include "remoteSchema.h"
+
+#include "harmony/core/keyVocabulary.h"
+
+#include <array>
+#include <initializer_list>
+#include <map>
+#include <optional>
+#include <ranges>
+
+namespace harmony::app::remoteSchema {
+
+namespace {
+
+using Levels = std::array<const QJsonObject*, 3>;
+
+/// Значение ключа на уровне. Пустая строка и null — не значение.
+std::optional<QString> word(const QJsonObject& level, const QString& key) {
+    const auto value = level.value(key);
+    if (!value.isString()) return std::nullopt;
+    const QString text = value.toString();
+    if (text.isEmpty()) return std::nullopt;
+    return text;
+}
+
+/// Слово только из списка разрешённых значений; другое слово — не значение.
+std::optional<QString> wordFrom(const QJsonObject& level, const QString& key,
+                                const std::initializer_list<QString>& allowed) {
+    const auto text = word(level, key);
+    if (!text || std::ranges::find(allowed, *text) == allowed.end()) return std::nullopt;
+    return text;
+}
+
+/// Цвет; некорректное значение — не значение.
+std::optional<QColor> colour(const QJsonObject& level, const QString& key) {
+    const auto text = word(level, key);
+    if (!text) return std::nullopt;
+    const QColor value(*text);
+    if (!value.isValid()) return std::nullopt;
+    return value;
+}
+
+/// Число; строка с числом — не значение.
+std::optional<qreal> number(const QJsonObject& level, const QString& key) {
+    const auto value = level.value(key);
+    if (!value.isDouble()) return std::nullopt;
+    return value.toDouble();
+}
+
+std::optional<int> integer(const QJsonObject& level, const QString& key) {
+    const auto value = number(level, key);
+    if (!value) return std::nullopt;
+    return static_cast<int>(std::lround(*value));
+}
+
+std::optional<bool> flag(const QJsonObject& level, const QString& key) {
+    const auto value = level.value(key);
+    if (!value.isBool()) return std::nullopt;
+    return value.toBool();
+}
+
+std::optional<int> alignment(const QJsonObject& level, const QString& key) {
+    const auto text = wordFrom(level, key, {kAlignLeft, kAlignCenter, kAlignRight});
+    if (!text) return std::nullopt;
+    if (*text == kAlignLeft) return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
+    if (*text == kAlignRight) return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
+    return static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter);
+}
+
+std::optional<QString> imageFitValue(const QJsonObject& level, const QString& key) {
+    return wordFrom(level, key, {kDefaultImageFit, QStringLiteral("contain"), QStringLiteral("cover")});
+}
+
+std::optional<QString> weightValue(const QJsonObject& level, const QString& key) {
+    return wordFrom(level, key, {kWeightNormal, kWeightBold});
+}
+
+/// `text` — имя той же подписи в схеме v1: читается, когда `textColor` нет на этом уровне.
+std::optional<QColor> textColour(const QJsonObject& level, const QString& key) {
+    const auto value = colour(level, key);
+    if (value) return value;
+    return colour(level, "text");
+}
+
+/// Первое значение по уровням каскада; нигде нет — встроенный дефолт.
+template <typename T>
+T firstOf(const Levels& levels, const QString& key,
+          std::optional<T> (*read)(const QJsonObject&, const QString&), const T& fallback) {
+    for (const auto* level : levels) {
+        const auto value = read(*level, key);
+        if (value) return *value;
+    }
+    return fallback;
+}
+
+// ── шрифт ────────────────────────────────────────────────────────────────────
+
+/// Имя группы по виду и id ячейки — только подтверждённые факты сегодняшнего рендера.
+QString groupForCell(const QJsonObject& cell) {
+    const QString kind = cell.value("kind").toString();
+    const QString id = cell.value("id").toString();
+
+    if (kind == "ScreenSlot" || kind == "ScreenKey") return kFontTiles;
+    if (kind == "ScreenLabel") {
+        if (id == "Title" || id == "Caption") return kFontHeader;
+        // Заголовок вопроса (`Heading`) сегодня рисуется тем же шрифтом, что и заголовок, но
+        // подтверждённого значения для него нет — имени нет.
+        if (id == "Clock" || id == "Page" || id == "PageLabel") return kFontClock;
+        return QString();                       // батарея — значок, шрифта нет
+    }
+    if (kind == "ScreenSide" && (id == "Options" || id == "Devices")) return kFontFooter;
+    return QString();
+}
+
+/// Группа шрифта уровня: значение `fonts[имя]`; если имени нет, берётся группа по виду ячейки.
+QJsonObject groupEntry(const QJsonObject& group, const QString& name, const QString& fallback) {
+    if (group.isEmpty()) return {};
+    if (!name.isEmpty() && group.value(name).isObject()) return group.value(name).toObject();
+    if (!fallback.isEmpty() && group.value(fallback).isObject()) return group.value(fallback).toObject();
+    return {};
+}
+
+/// Размер шрифта уровня: прямой ключ уровня главнее именованной группы того же уровня.
+std::optional<int> levelSize(const QJsonObject& level, const QJsonObject& group) {
+    const auto direct = integer(level, "textSize");
+    if (direct) return direct;
+    if (!group.isEmpty()) return integer(group, "size");
+    return std::nullopt;
+}
+
+std::optional<bool> levelWeight(const QJsonObject& level, const QJsonObject& group) {
+    const auto direct = weightValue(level, "textWeight");
+    if (direct) return *direct == kWeightBold;
+    if (!group.isEmpty()) {
+        const auto value = wordFrom(group, "weight", {kWeightNormal, kWeightBold});
+        if (value) return *value == kWeightBold;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+QString fontGroup(const QJsonObject& cell) {
+    const auto name = word(cell, "font");
+    if (name) return *name;
+    return groupForCell(cell);
+}
+
+Font resolveFont(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote) {
+    const QJsonObject screenCell = screen.value("cell").toObject();
+    const QJsonObject tiles = remote.value("tiles").toObject();
+    const QString name = fontGroup(cell);
+    const QString fallback = groupForCell(cell);
+
+    // Группа шрифта на уровне ячейки — только сам объект `cell.font`; строка `cell.font` — имя.
+    const QJsonObject cellGroup = cell.value("font").isObject() ? cell.value("font").toObject() : QJsonObject();
+    const Levels styleLevels = {&cell, &screenCell, &tiles};
+    const std::array<QJsonObject, 3> groupLevels = {
+        cellGroup,
+        groupEntry(screen.value("fonts").toObject(), name, fallback),
+        groupEntry(remote.value("fonts").toObject(), name, fallback)};
+
+    Font font;
+    for (std::size_t level = 0; level < styleLevels.size(); ++level) {
+        const auto size = levelSize(*styleLevels[level], groupLevels[level]);
+        if (size) {
+            font.size = *size;
+            break;
+        }
+    }
+    for (std::size_t level = 0; level < styleLevels.size(); ++level) {
+        const auto weight = levelWeight(*styleLevels[level], groupLevels[level]);
+        if (weight) {
+            font.bold = *weight;
+            break;
+        }
+    }
+    return font;
+}
+
+CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
+                           const QJsonObject& remote) {
+    const QJsonObject screenCell = screen.value("cell").toObject();
+    const QJsonObject tiles = remote.value("tiles").toObject();
+    const Levels levels = {&cell, &screenCell, &tiles};
+
+    CellStyle style;
+    style.color = firstOf(levels, "color", colour, kDefaultTileColour);
+    style.border = firstOf(levels, "border", colour, kDefaultBorderColour);
+    style.textColor = firstOf(levels, "textColor", textColour, kDefaultTextColour);
+    style.image = firstOf(levels, "image", word, QString());
+    style.imageFit = firstOf(levels, "imageFit", imageFitValue, kDefaultImageFit);
+    style.radius = firstOf(levels, "radius", number, kDefaultRadius);
+    style.shadow = firstOf(levels, "shadow", flag, false);
+    style.align = firstOf(levels, "align", alignment,
+                          static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter));
+
+    // Шрифт подписи: прямые ключи по уровням, затем именованная группа, затем дефолт.
+    // Встроенного размера нет: отсутствие числа — решение «подобрать по rect» (правило 9).
+    const Font font = resolveFont(cell, screen, remote);
+    style.textSize = font.size;
+    style.bold = font.bold;
+    return style;
+}
+
+// ── миграция v1 → v2 (`zoneEditor:C5`) ───────────────────────────────────────
+namespace {
+
+inline const QString kScreenNone = QStringLiteral("none");
+inline const QString kScreenLcd = QStringLiteral("lcd");
+inline const QString kScreenTouch = QStringLiteral("touch");
+inline const QString kNavPages = QStringLiteral("pages");
+inline const QString kNavUnknown = QStringLiteral("unknown");
+
+/// Правило C5: чем экран может показать список — по данным, а не по модели.
+bool deriveScreenCapability(QJsonObject& remote) {
+    QJsonObject capabilities = remote.value("capabilities").toObject();
+    if (capabilities.contains("screen")) return false;
+
+    const bool hasScreens = !remote.value("screens").toArray().isEmpty();
+    const bool hasDisplay = remote.value("display").toObject().contains("rect");
+    const QString value = capabilities.value("touch").toBool() ? kScreenTouch
+                          : (hasScreens || hasDisplay ? kScreenLcd : kScreenNone);
+
+    capabilities.insert("screen", value);
+    remote.insert("capabilities", capabilities);
+    return true;
+}
+
+/// Правило C5: pages — если листание есть в данных, иначе unknown (значений по модели нет).
+bool deriveNavigation(QJsonObject& remote) {
+    QJsonObject capabilities = remote.value("capabilities").toObject();
+    if (capabilities.contains("navigation")) return false;
+
+    bool paging = false;
+    for (const auto& zone : remote.value("hardware").toObject().value("zones").toArray()) {
+        const QString kind = zone.toObject().value("kind").toString();
+        if (kind == QStringLiteral("PagePrev") || kind == QStringLiteral("PageNext")) {
+            paging = true;
+            break;
+        }
+    }
+    if (!paging) {
+        for (const auto& screen : remote.value("screens").toArray()) {
+            for (const auto& cell : screen.toObject().value("cells").toArray()) {
+                if (cell.toObject().contains("page")) {
+                    paging = true;
+                    break;
+                }
+            }
+            if (paging) break;
+        }
+    }
+
+    capabilities.insert("navigation", paging ? kNavPages : kNavUnknown);
+    remote.insert("capabilities", capabilities);
+    return true;
+}
+
+/// Правило C5: полосы `background.header|footer` становятся регионами; шапка закрепляется.
+bool moveBackgroundBands(QJsonObject& remote) {
+    QJsonArray screens = remote.value("screens").toArray();
+    bool changed = false;
+
+    for (int i = 0; i < screens.size(); ++i) {
+        QJsonObject screen = screens[i].toObject();
+        QJsonObject background = screen.value("background").toObject();
+        QJsonObject regions = screen.value("regions").toObject();
+
+        for (const char* band : {"header", "footer"}) {
+            const QString key = QString::fromUtf8(band);
+            if (!background.contains(key) || !background.value(key).isObject()) continue;
+
+            QJsonObject region = background.value(key).toObject();
+            if (key == QStringLiteral("header")) region.insert("pinned", true);
+            regions.insert(key, region);
+            background.remove(key);
+            changed = true;
+        }
+
+        if (regions.isEmpty()) continue;
+        screen.insert("background", background);
+        screen.insert("regions", regions);
+        screens[i] = screen;
+    }
+
+    if (changed) remote.insert("screens", screens);
+    return changed;
+}
+
+/// Правило C5: зона плиток — это `regions.body.rect` (у экрана и у пульта).
+bool bodyFromAreas(QJsonObject& remote) {
+    bool changed = false;
+
+    QJsonObject tiles = remote.value("tiles").toObject();
+    if (tiles.contains("area")) {
+        QJsonObject display = remote.value("display").toObject();
+        QJsonObject regions = display.value("regions").toObject();
+        regions.insert("body", QJsonObject{{"rect", tiles.value("area")}});
+        display.insert("regions", regions);
+        tiles.remove("area");
+        remote.insert("display", display);
+        remote.insert("tiles", tiles);
+        changed = true;
+    }
+
+    QJsonArray screens = remote.value("screens").toArray();
+    for (int i = 0; i < screens.size(); ++i) {
+        QJsonObject screen = screens[i].toObject();
+        QJsonObject grid = screen.value("grid").toObject();
+        if (!grid.contains("area")) continue;
+
+        QJsonObject regions = screen.value("regions").toObject();
+        regions.insert("body", QJsonObject{{"rect", grid.value("area")}});
+        grid.remove("area");
+        screen.insert("grid", grid);
+        screen.insert("regions", regions);
+        screens[i] = screen;
+        changed = true;
+    }
+
+    if (changed && !screens.isEmpty()) remote.insert("screens", screens);
+    return changed;
+}
+
+/// Правило C5: `text` v1 (цвет подписи) переименовывается в `textColor`.
+bool textToTextColour(QJsonObject& remote) {
+    bool changed = false;
+
+    QJsonArray screens = remote.value("screens").toArray();
+    for (int i = 0; i < screens.size(); ++i) {
+        QJsonObject screen = screens[i].toObject();
+
+        for (const char* key : {"cell", "panel"}) {
+            QJsonObject object = screen.value(key).toObject();
+            if (!object.contains("text")) continue;
+            object.insert("textColor", object.value("text"));
+            object.remove("text");
+            screen.insert(key, object);
+            changed = true;
+        }
+
+        QJsonArray cells = screen.value("cells").toArray();
+        for (int j = 0; j < cells.size(); ++j) {
+            QJsonObject cell = cells[j].toObject();
+            if (!cell.contains("text")) continue;
+            cell.insert("textColor", cell.value("text"));
+            cell.remove("text");
+            cells[j] = cell;
+            changed = true;
+        }
+
+        if (!cells.isEmpty()) screen.insert("cells", cells);
+        screens[i] = screen;
+    }
+
+    if (changed && !screens.isEmpty()) remote.insert("screens", screens);
+    return changed;
+}
+
+/**
+ * @brief Правило C5: `id` зоны — канон словаря; ячейки, которые на неё ссылаются,
+ *        переименовываются вместе с ней. Временные имена и имена вне словаря остаются.
+ */
+bool canonicalZoneNames(QJsonObject& remote) {
+    std::map<QString, QString> renamed;
+
+    QJsonObject hardware = remote.value("hardware").toObject();
+    QJsonArray zones = hardware.value("zones").toArray();
+    for (int i = 0; i < zones.size(); ++i) {
+        QJsonObject zone = zones[i].toObject();
+        const QString id = zone.value("id").toString();
+        const auto canonical = harmony::canonicalKeyName(id.toStdString());
+        if (!canonical) continue;
+        const QString canonicalName =
+            QString::fromUtf8((*canonical).data(), static_cast<int>((*canonical).size()));
+        if (canonicalName == id) continue;
+
+        renamed[id] = canonicalName;
+        zone.insert("id", canonicalName);
+        zones[i] = zone;
+    }
+
+    if (renamed.empty()) return false;
+
+    hardware.insert("zones", zones);
+    remote.insert("hardware", hardware);
+
+    QJsonArray screens = remote.value("screens").toArray();
+    for (int i = 0; i < screens.size(); ++i) {
+        QJsonObject screen = screens[i].toObject();
+        QJsonArray cells = screen.value("cells").toArray();
+        for (int j = 0; j < cells.size(); ++j) {
+            QJsonObject cell = cells[j].toObject();
+            const QString button = cell.value("button").toString();
+            const auto it = renamed.find(button);
+            if (it == renamed.end()) continue;
+            cell.insert("button", it->second);
+            cells[j] = cell;
+        }
+        if (!cells.isEmpty()) screen.insert("cells", cells);
+        screens[i] = screen;
+    }
+
+    if (!screens.isEmpty()) remote.insert("screens", screens);
+    return true;
+}
+
+/// Правило C5: одинаковые регионы у всех экранов поднимаются в `display.regions`.
+bool hoistCommonRegions(QJsonObject& remote) {
+    const QJsonArray screens = remote.value("screens").toArray();
+    if (screens.size() < 2) return false;
+
+    QJsonObject display = remote.value("display").toObject();
+    QJsonObject defaults = display.value("regions").toObject();
+    QJsonArray updated = screens;
+    bool changed = false;
+
+    for (const char* key : {"header", "footer"}) {
+        QJsonObject common;
+        bool all = true;
+        for (const auto& value : screens) {
+            const auto regions = value.toObject().value("regions").toObject();
+            const auto region = regions.value(key);
+            if (!region.isObject()) {
+                all = false;
+                break;
+            }
+            if (common.isEmpty()) common = region.toObject();
+            else if (common != region.toObject()) {
+                all = false;
+                break;
+            }
+        }
+        if (!all || common.isEmpty()) continue;
+
+        defaults.insert(QString::fromUtf8(key), common);
+        for (int i = 0; i < updated.size(); ++i) {
+            QJsonObject screen = updated[i].toObject();
+            QJsonObject regions = screen.value("regions").toObject();
+            regions.remove(QString::fromUtf8(key));
+            screen.insert("regions", regions);
+            updated[i] = screen;
+        }
+        changed = true;
+    }
+
+    if (!changed) return false;
+    display.insert("regions", defaults);
+    remote.insert("display", display);
+    remote.insert("screens", updated);
+    return true;
+}
+
+} // namespace
+
+// ── регионы экрана (`zoneEditor:D1`) ─────────────────────────────────────────
+namespace {
+
+/// Три уровня региона: экран → дефолты пульта → полосы v1 в `background`.
+struct RegionLevels {
+    QJsonObject screen;   ///< `screen.regions`
+    QJsonObject remote;   ///< `display.regions`
+    QJsonObject legacy;   ///< `screen.background` (v1)
+
+    std::array<const QJsonObject*, 3> all() const { return {&screen, &remote, &legacy}; }
+
+    /// Первый уровень, где регион задан; `null` — региона нет.
+    bool defined(const QString& name) const {
+        for (const auto* level : all()) {
+            if (!level->contains(name)) continue;
+            return !level->value(name).isNull();
+        }
+        return false;
+    }
+
+    /// Значение региона на первом уровне, где оно есть (для `body` — сам регион или его `rect`).
+    QJsonValue value(const QString& name) const {
+        for (const auto* level : all()) {
+            if (level->contains(name)) return level->value(name);
+        }
+        return QJsonValue();
+    }
+
+    /// Число региона по каскаду уровней; строка с числом — не значение.
+    std::optional<qreal> numberOf(const QString& name, const QString& what) const {
+        for (const auto* level : all()) {
+            const auto region = level->value(name);
+            if (!region.isObject()) continue;
+            const auto value = number(region.toObject(), what);
+            if (value) return value;
+        }
+        return std::nullopt;
+    }
+
+    /// Цвет региона по каскаду уровней; некорректный — не значение.
+    std::optional<QColor> colourOf(const QString& name, const QString& what) const {
+        for (const auto* level : all()) {
+            const auto region = level->value(name);
+            if (!region.isObject()) continue;
+            const auto value = colour(region.toObject(), what);
+            if (value) return value;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<bool> flagOf(const QString& name, const QString& what) const {
+        for (const auto* level : all()) {
+            const auto region = level->value(name);
+            if (!region.isObject()) continue;
+            const auto value = flag(region.toObject(), what);
+            if (value) return value;
+        }
+        return std::nullopt;
+    }
+};
+
+/// Прямой прямоугольник `[x, y, w, h]`; значение не из четырёх чисел — пустой прямоугольник.
+QRectF readRect(const QJsonValue& value) {
+    const auto array = value.toArray();
+    if (array.size() != 4) return {};
+    for (const auto& item : array) {
+        if (!item.isDouble()) return {};
+    }
+    return QRectF(array[0].toDouble(), array[1].toDouble(), array[2].toDouble(), array[3].toDouble());
+}
+
+/// Физическая зона мягких клавиш: каноническое имя `SoftLeftN` или `SoftRightN`.
+bool sideButton(const QString& id, const QString& prefix) {
+    if (!id.startsWith(prefix)) return false;
+    const QString rest = id.mid(prefix.size());
+    if (rest.isEmpty()) return false;
+    for (const auto character : rest) {
+        if (!character.isDigit()) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote) {
+    ScreenRegions regions;
+
+    const auto ref = screen.value("ref").toArray();
+    if (ref.size() != 2) return regions;
+    const qreal w = ref[0].toDouble();
+    const qreal h = ref[1].toDouble();
+    if (w <= 0 || h <= 0) return regions;
+
+    const RegionLevels levels{screen.value("regions").toObject(),
+                              remote.value("display").toObject().value("regions").toObject(),
+                              screen.value("background").toObject()};
+
+    // Размер региона решается только когда регион есть: `null` на уровне убирает его,
+    // и значения нижних уровней к нему не применяются.
+    auto heightOf = [&](const QString& name) -> qreal {
+        if (!levels.defined(name)) return 0.0;
+        return levels.numberOf(name, "height").value_or(0.0);
+    };
+    auto widthOf = [&](const QString& name) -> qreal {
+        if (!levels.defined(name)) return 0.0;
+        return levels.numberOf(name, "width").value_or(0.0);
+    };
+
+    const qreal headH = heightOf("header");
+    const qreal footH = heightOf("footer");
+    const qreal left = widthOf("left");
+    const qreal right = widthOf("right");
+
+    // Полосы, которые не помещаются в экран, — не регионы (то же правило, что у screenZones).
+    if (headH < 0 || footH < 0 || headH + footH >= h) return regions;
+
+    const qreal top = headH;
+    const qreal bottom = h - footH;
+
+    if (levels.defined("header")) regions.header = QRectF(0, 0, w, headH);
+    if (levels.defined("footer")) regions.footer = QRectF(0, h - footH, w, footH);
+    if (levels.defined("header")) {
+        regions.headerPinned = levels.flagOf("header", "pinned").value_or(false);
+        const auto col = levels.colourOf("header", "color");
+        if (col) regions.headerColor = *col;
+    }
+
+    // Боковые регионы — между шапкой и подвалом; body — остаток между ними.
+    if (levels.defined("left") && left > 0) {
+        regions.left = QRectF(0, top, left, bottom - top);
+        const auto col = levels.colourOf("left", "color");
+        if (col) regions.leftColor = *col;
+    }
+    if (levels.defined("right") && right > 0) {
+        regions.right = QRectF(w - right, top, right, bottom - top);
+        const auto col = levels.colourOf("right", "color");
+        if (col) regions.rightColor = *col;
+    }
+
+    // body — явный `rect` или `rect` самого региона, иначе остаток; зона плиток — тот же прямоугольник.
+    const auto body = levels.defined("body") ? levels.value("body") : QJsonValue();
+    const auto rect = body.isObject() ? readRect(body.toObject().value("rect")) : readRect(body);
+    if (levels.defined("body") && !rect.isEmpty()) {
+        regions.body = rect;
+        regions.tiles = rect;
+    } else if (bottom > top && w - left - right > 0) {
+        regions.body = QRectF(left, top, w - left - right, bottom - top);
+        regions.tiles = regions.body;
+    }
+
+    if (levels.defined("footer")) {
+        const auto col = levels.colourOf("footer", "color");
+        if (col) regions.footerColor = *col;
+    }
+
+    const QJsonArray zones = remote.value("hardware").toObject().value("zones").toArray();
+    for (const auto& zone : zones) {
+        const QString id = zone.toObject().value("id").toString();
+        const auto canonical = harmony::canonicalKeyName(id.toStdString());
+        const QString name = canonical ? QString::fromUtf8((*canonical).data(), static_cast<int>((*canonical).size()))
+                                       : id;
+        if (sideButton(name, QStringLiteral("SoftLeft"))) ++regions.leftButtons;
+        else if (sideButton(name, QStringLiteral("SoftRight"))) ++regions.rightButtons;
+    }
+
+    return regions;
+}
+
+bool migrateV1toV2(QJsonObject& remote) {
+    if (remote.value("schemaVersion").toInt() == 2) return false;
+
+    bool changed = false;
+    // Каждое правило — своя функция (по тексту шага C5).
+    changed |= deriveScreenCapability(remote);
+    changed |= deriveNavigation(remote);
+    changed |= moveBackgroundBands(remote);
+    changed |= bodyFromAreas(remote);
+    changed |= textToTextColour(remote);
+    changed |= canonicalZoneNames(remote);
+    changed |= hoistCommonRegions(remote);
+
+    if (!changed) return false;
+    remote.insert("schemaVersion", 2);
+    return true;
+}
+
+} // namespace harmony::app::remoteSchema

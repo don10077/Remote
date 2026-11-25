@@ -140,6 +140,9 @@ if(HARMONY_BUILD_APP)
         ../app/src/widgets/newConfigDialog.h
         configLibraryTest.cpp
         ../app/src/configLibrary.cpp
+        remoteSchemaTest.cpp
+        ../app/src/remoteSchema.cpp
+        ../app/src/remoteSchema.h
         ../app/src/assignmentGate.cpp
         ../app/src/assignmentGate.h
         ../app/src/modelKeysQt.cpp
