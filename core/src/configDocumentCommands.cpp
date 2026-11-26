@@ -19,6 +19,7 @@
 #include "harmony/core/ir/nativeProtocol.h"
 #include <nlohmann/json.hpp>
 #include "harmony/core/macro.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
 #include <cctype>
@@ -41,6 +42,45 @@ bool hasCommand(pugi::xml_node device, std::string_view name) {
         }
     }
     return false;
+}
+
+/**
+ * @brief Находит запись Device Sequence по ссылке команды.
+ * @param file Разобранный SsIr.bin.
+ * @param ref Ссылка из <Press> или <Hold>.
+ * @param commandName Имя команды — для сообщения.
+ * @param hold true — <Hold> (для сообщения).
+ * @return Запись; ErrorCode::Format — таблицы нет или индекс вне её.
+ */
+Result<const formats::SsirSequence*> resolveSequence(const detail::SequenceFile& file,
+                                                     const model::SequenceRef& ref,
+                                                     const std::string& commandName, bool hold) {
+    if (!file.present) {
+        return makeError(ErrorCode::Format, "SsIr.bin is missing: Device Sequence commands need the signal table "
+                                           "from the original remote backup");
+    }
+    if (file.error) {
+        return std::unexpected(*file.error);
+    }
+    if (!file.table) {
+        return makeError(ErrorCode::Format, "SsIr.bin is not a Device Sequence table");
+    }
+    const auto& devices = file.table->devices;
+    if (ref.device < 0 || static_cast<std::size_t>(ref.device) >= devices.size()) {
+        return makeError(ErrorCode::Format,
+                         hold ? "hold of command “%1” names device %2, but SsIr.bin has %3 device tables"
+                              : "press of command “%1” names device %2, but SsIr.bin has %3 device tables",
+                         {commandName, std::to_string(ref.device), std::to_string(devices.size())});
+    }
+    const auto& sequences = devices[static_cast<std::size_t>(ref.device)];
+    if (ref.sequence < 0 || static_cast<std::size_t>(ref.sequence) >= sequences.size()) {
+        return makeError(ErrorCode::Format,
+                         hold ? "hold of command “%1” names sequence %2, but device %3 has %4 sequences"
+                              : "press of command “%1” names sequence %2, but device %3 has %4 sequences",
+                         {commandName, std::to_string(ref.sequence), std::to_string(ref.device),
+                          std::to_string(sequences.size())});
+    }
+    return &sequences[static_cast<std::size_t>(ref.sequence)];
 }
 
 /**
@@ -160,6 +200,9 @@ Result<std::string> ConfigDocument::createDevice(const DeviceDraft& draft) {
 
 Result<void> ConfigDocument::learnCommand(const std::string& deviceId, const std::string& name,
                                           const ir::IrSignal& signal) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
     }
@@ -192,6 +235,9 @@ Result<void> ConfigDocument::learnCommand(const std::string& deviceId, const std
 Result<bool> ConfigDocument::setProtocolCommand(const std::string& deviceId, const std::string& name,
                                                 const std::string& protocol, std::uint32_t address,
                                                 std::uint32_t command) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
     }
@@ -217,6 +263,9 @@ Result<bool> ConfigDocument::setProtocolCommand(const std::string& deviceId, con
 
 Result<bool> ConfigDocument::storeLearned(const std::string& deviceId, const std::string& name,
                                           const ir::IrSignal& signal) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
     }
@@ -414,6 +463,9 @@ std::string ConfigDocument::CommandDetails::rawData() const {
 }
 
 Result<std::size_t> ConfigDocument::recoverIrTables(const ConfigDocument& source) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     detail::IrData candidate = *impl_->ir;
     std::size_t recovered = 0;
     for (const bool raw : {false, true}) {
@@ -468,6 +520,38 @@ Result<ConfigDocument::CommandDetails> ConfigDocument::commandDetails(const std:
         return makeError(ErrorCode::NotFound, "no command “%1”", {name});
     }
     CommandDetails details;
+    if (irStorage() == IrStorage::DeviceSequence) {
+        // Device Sequence: сигнал — записанная последовательность SsIr.bin, а не протокол.
+        if (!command->press) {
+            return makeError(ErrorCode::Format,
+                             "command “%1” has no press sequence: Device Sequence commands need <Press> in <Data>",
+                             {name});
+        }
+        const auto press = resolveSequence(impl_->ir->sequences, *command->press, name, false);
+        if (!press) {
+            return std::unexpected(std::move(press.error()));
+        }
+        const auto signal = formats::firstFrameSignal(**press);
+        if (!signal) {
+            return makeError(ErrorCode::Format, "the press sequence of command “%1” has no IR frame", {name});
+        }
+        details.signal = *signal;
+        details.learned = true;
+        details.deviceSequence = true;
+        if (command->hold) {
+            const auto hold = resolveSequence(impl_->ir->sequences, *command->hold, name, true);
+            if (!hold) {
+                return std::unexpected(std::move(hold.error()));
+            }
+            const auto holdSignal = formats::firstFrameSignal(**hold);
+            if (!holdSignal) {
+                return makeError(ErrorCode::Format, "the hold sequence of command “%1” has no IR frame", {name});
+            }
+            details.holdSignal = *holdSignal;
+        }
+        details.decoded = ir::decode(details.signal);
+        return details;
+    }
     if (backend()->format() == ConfigFormat::BinaryHid && command->code.empty() && !command->native.empty()) {
         const auto raw = nlohmann::json::parse(command->native, nullptr, false);
         if (!raw.is_object() || !raw.contains("format") || raw["format"] != "HarmonyBinaryIR" ||
@@ -541,6 +625,27 @@ Result<ConfigDocument::CommandDetails> ConfigDocument::commandDetails(const std:
     return details;
 }
 
+Result<formats::SsirSequence> ConfigDocument::commandSequence(const std::string& deviceId,
+                                                               const std::string& name, bool hold) const {
+    const model::Device* device = impl_->model.findDevice(deviceId);
+    const model::Command* command = device != nullptr ? device->findCommand(name) : nullptr;
+    if (command == nullptr) {
+        return makeError(ErrorCode::NotFound, "no command “%1”", {name});
+    }
+    if (hold) {
+        if (!command->hold) {
+            return makeError(ErrorCode::Format, "command “%1” has no hold sequence", {name});
+        }
+    } else if (!command->press) {
+        return makeError(ErrorCode::Format, "command “%1” has no press sequence", {name});
+    }
+    const auto found = resolveSequence(impl_->ir->sequences, hold ? *command->hold : *command->press, name, hold);
+    if (!found) {
+        return std::unexpected(std::move(found.error()));
+    }
+    return **found;
+}
+
 namespace {
 
 /// Короткое описание сигнала для таблицы сравнения.
@@ -602,6 +707,9 @@ std::vector<CommandComparison> ConfigDocument::compareDeviceCommands(const std::
 
 Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::string& toId,
                                          const std::vector<std::string>& names) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     const model::Device* from = impl_->model.findDevice(fromId);
     if (from == nullptr) {
         return makeError(ErrorCode::NotFound, "no device %1", {fromId});

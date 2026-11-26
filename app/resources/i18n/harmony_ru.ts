@@ -2120,6 +2120,21 @@ Add a device?</source>
       <translation>Команда «%1» вручную</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>command “%1” has no hold sequence</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>command “%1” has no press sequence</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>command “%1” has no press sequence: Device Sequence commands need &lt;Press&gt; in &lt;Data&gt;</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>Command “%1” recognised as %2 and stored as protocol (the remote sends repeats itself)</source>
       <translation>Команда «%1» распознана как %2 и сохранена протоколом (повторы пульт шлёт сам)</translation>
@@ -3089,6 +3104,31 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: command “%2” has an invalid controller id “%3”</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: command “%2” has an invalid hold device index “%3”</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: command “%2” has an invalid hold sequence index “%3”</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: command “%2” has an invalid press device index “%3”</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: command “%2” has an invalid press sequence index “%3”</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid protocol “%3”</source>
       <translation>устройство %1: у команды «%2» некорректный протокол «%3»</translation>
     </message>
@@ -3591,6 +3631,16 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>file skin %1 does not belong to model %2</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentAdd.cpp" />
+      <source>file SsIr.bin could not be read</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentAdd.cpp" />
+      <source>file SsIr.bin is missing — Device Sequence commands cannot be copied without it</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -4105,6 +4155,16 @@ Copy saved: %2</source>
       <location filename="../../../app/src/labels.cpp" />
       <source>hold</source>
       <translation>удержание</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>hold of command “%1” names device %2, but SsIr.bin has %3 device tables</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>hold of command “%1” names sequence %2, but device %3 has %4 sequences</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -5748,7 +5808,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/modern/remoteView.cpp" />
-      <location filename="../../../app/src/modern/remoteViewPaint.cpp" />
       <source>Options</source>
       <translation>Опции</translation>
     </message>
@@ -5812,11 +5871,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Own translation:</source>
       <translation>Свой перевод:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/modern/remoteViewPaint.cpp" />
-      <source>p. %1/%2</source>
-      <translation>стр. %1/%2</translation>
     </message>
     <message>
       <location filename="../../../app/src/modern/remoteViewPaint.cpp" />
@@ -6122,6 +6176,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/findByRemoteDialog.cpp" />
       <source>Press more buttons or type the manufacturer to narrow the list; models with the same codes work the same.</source>
       <translation>Нажмите ещё кнопки или введите производителя, чтобы сузить список; модели с одинаковыми кодами работают одинаково.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>press of command “%1” names device %2, but SsIr.bin has %3 device tables</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>press of command “%1” names sequence %2, but device %3 has %4 sequences</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -7668,8 +7732,18 @@ The remote was not changed. You can send this file to the developers.</source>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>SsIr.bin is missing: Device Sequence commands need the signal table from the original remote backup</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>SsIr.bin is missing: restore the signal table from the original remote backup</source>
       <translation>Отсутствует SsIr.bin. Восстановите таблицу сигналов из исходной резервной копии пульта</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>SsIr.bin is not a Device Sequence table</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -8288,6 +8362,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Сетевой USB-драйвер Harmony не установлен или его адаптер не найден.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>the hold sequence of command “%1” has no IR frame</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../transport/src/hubConfigReader.cpp" />
       <source>the Hub answered %1 with code %2</source>
       <translation>Hub ответил на %1 кодом %2</translation>
@@ -8536,6 +8615,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>The new language takes effect after restarting the program.</source>
       <translation>Новый язык включится после перезапуска программы.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>the press sequence of command “%1” has no IR frame</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />

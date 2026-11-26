@@ -435,19 +435,22 @@ TEST(ZoneEditorDialog, TilesFollowTileAreaAndServiceItemsToggle) {
     EXPECT_EQ(*canvas->screen(), smaller);
     for (const QRectF& r : tileRects()) EXPECT_TRUE(smaller.contains(r)) << r.x() << " " << r.y();
 
-    // Батарея: флажок добавляет ячейку Battery, снятый — убирает.
+    // Батарея: флажок отражает данные профиля. В профиле 900 ячейка Battery есть
+    // (решение владельца 26.11 — значок рисуется ячейкой), поэтому флажок начально
+    // отмечен; снятый убирает ячейку, возвращённый — добавляет снова.
     auto* battery = dialog.findChild<QCheckBox*>("zoneServiceBattery");
     ASSERT_NE(battery, nullptr);
-    EXPECT_FALSE(battery->isChecked());
+    EXPECT_TRUE(battery->isChecked());
     const auto count = [canvas] {
         int n = 0;
         for (const auto& value : canvas->zones()) n += value.toObject().value("id") == "Battery";
         return n;
     };
-    battery->setChecked(true);
     EXPECT_EQ(count(), 1);
     battery->setChecked(false);
     EXPECT_EQ(count(), 0);
+    battery->setChecked(true);
+    EXPECT_EQ(count(), 1);
 }
 
 TEST(ZoneEditorDialog, CommonTileAreaMovesTilesOnAllScreens) {

@@ -17,6 +17,7 @@ add_executable(harmony_tests
     buttonCopyTest.cpp
     buttonIconsTest.cpp
     deviceComparisonTest.cpp
+    deviceSequenceTest.cpp
     notSentTest.cpp
     noProfileMatrixTest.cpp
     deviceReplacementTest.cpp

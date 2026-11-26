@@ -28,6 +28,7 @@
 #include "harmony/core/error.h"
 #include "harmony/core/formats/ezhex.h"
 #include "harmony/core/formats/hubConfig.h"
+#include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/importReport.h"
 #include "harmony/core/ir/irSignal.h"
 #include "harmony/core/macro.h"
@@ -44,6 +45,12 @@
 #include <vector>
 
 namespace harmony {
+
+/// Способ хранения ИК-данных семейства (определение — remoteFamily.h).
+///
+/// Объявлен здесь, а не подключён заголовком: remoteFamily.h тянет container.h,
+/// чьё поле `slots` конфликтует с макросом Qt `slots` в файлах, где Qt подключён раньше.
+enum class IrStorage;
 
 namespace irdb {
 struct DbDevice;
@@ -648,12 +655,19 @@ public:
     /// @return Сводка целевой модели по текущему каталогу и реестру оформлений.
     [[nodiscard]] ModelInfo targetModel() const;
 
+    /// @return Способ хранения ИК-данных: свойство семейства целевой модели (D1).
+    [[nodiscard]] IrStorage irStorage() const;
+
     /// Выбирает целевой пульт без потери устройств, активностей и исходных IR-таблиц.
     [[nodiscard]] Result<void> setTargetRemote(const std::string& id);
 
     struct CommandDetails {
         ir::IrSignal signal;                  ///< Что передаёт пульт
         bool learned = false;                 ///< Выученная («сырой» сигнал из SsIr.bin)
+        /// Device Sequence: команда хранится записанной последовательностью SsIr.bin,
+        /// а не протоколом. Первый кадр @c signal — только для показа, не вся запись.
+        bool deviceSequence = false;
+        std::optional<ir::IrSignal> holdSignal; ///< Device Sequence: первый кадр удержания, если записан
         std::optional<ir::IrDecoded> decoded; ///< Протокол, если узнан
         std::vector<bool> codeBits;           ///< Команда по протоколу: биты данных из <Code>
 
@@ -666,6 +680,19 @@ public:
      * @return ErrorCode::NotFound — нет команды; ErrorCode::Format — данные не разобрать.
      */
     [[nodiscard]] Result<CommandDetails> commandDetails(const std::string& deviceId, const std::string& name) const;
+
+    /**
+     * @brief Записанная последовательность Device Sequence команды.
+     *
+     * Возвращаются все варианты (у RC5/RC6 — по состоянию бита переключения) и точка
+     * повтора удержания. Первый кадр для показа даёт commandDetails(), но полная
+     * последовательность при экспорте не заменяется им.
+     * @param hold true — последовательность удержания.
+     * @return Копия записи SsIr.bin; ErrorCode::NotFound — нет команды;
+     *         ErrorCode::Format — нет ссылки или индекс вне таблицы.
+     */
+    [[nodiscard]] Result<formats::SsirSequence> commandSequence(const std::string& deviceId,
+                                                                const std::string& name, bool hold = false) const;
 
     /**
      * @brief Сравнивает команды двух устройств по именам и сигналам.

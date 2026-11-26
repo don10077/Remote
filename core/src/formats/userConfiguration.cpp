@@ -60,6 +60,38 @@ std::string pathToUtf8(const std::filesystem::path& path) {
 }
 
 /**
+ * @brief Разбирает ссылку Device Sequence (<DeviceIndex>, <SequenceIndex>).
+ *
+ * Пустой индекс — ошибка, а не ноль: у команды Device Sequence ссылка обязательна.
+ * @param node Элемент <Press> или <Hold>.
+ * @param hold true — <Hold> (для текста ошибки).
+ * @return Ссылка; ErrorCode::Format — индекс пуст или не число.
+ */
+Result<model::SequenceRef> parseSequenceRef(const pugi::xml_node& node, const std::string& deviceId,
+                                            const std::string& commandName, bool hold) {
+    model::SequenceRef ref;
+    const std::string deviceText = childText(node, "DeviceIndex");
+    const std::optional<int> deviceIndex = deviceText.empty() ? std::nullopt : parseInt(deviceText);
+    if (!deviceIndex) {
+        return makeError(ErrorCode::Format,
+                         hold ? "device %1: command “%2” has an invalid hold device index “%3”"
+                              : "device %1: command “%2” has an invalid press device index “%3”",
+                         {deviceId, commandName, deviceText});
+    }
+    const std::string sequenceText = childText(node, "SequenceIndex");
+    const std::optional<int> sequenceIndex = sequenceText.empty() ? std::nullopt : parseInt(sequenceText);
+    if (!sequenceIndex) {
+        return makeError(ErrorCode::Format,
+                         hold ? "device %1: command “%2” has an invalid hold sequence index “%3”"
+                              : "device %1: command “%2” has an invalid press sequence index “%3”",
+                         {deviceId, commandName, sequenceText});
+    }
+    ref.device = *deviceIndex;
+    ref.sequence = *sequenceIndex;
+    return ref;
+}
+
+/**
  * @brief Читает группы кнопок из элемента <Presentation>.
  * @param presentation Элемент <Presentation> устройства или активности.
  * @param isDevice Владелец — устройство (иначе активность); для сообщений об ошибках.
@@ -159,6 +191,31 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
         command.protocolName = childText(commandNode, "ProtocolName");
         command.native = childText(commandNode, "Native");
         command.fromDatabase = childText(commandNode, "CodeSource") == "Database";
+
+        // Device Sequence: команда ссылается на записанные последовательности SsIr.bin.
+        const std::string controllerText = childText(data, "ControllerId");
+        if (!controllerText.empty()) {
+            const std::optional<int> controller = parseInt(controllerText);
+            if (!controller) {
+                return makeError(ErrorCode::Format, "device %1: command “%2” has an invalid controller id “%3”",
+                                 {device.id, command.name, controllerText});
+            }
+            command.controllerId = *controller;
+        }
+        if (const pugi::xml_node press = data.child("Press")) {
+            auto ref = parseSequenceRef(press, device.id, command.name, false);
+            if (!ref) {
+                return std::unexpected(std::move(ref.error()));
+            }
+            command.press = *ref;
+        }
+        if (const pugi::xml_node hold = data.child("Hold")) {
+            auto ref = parseSequenceRef(hold, device.id, command.name, true);
+            if (!ref) {
+                return std::unexpected(std::move(ref.error()));
+            }
+            command.hold = *ref;
+        }
         device.commands.push_back(std::move(command));
     }
     return device;

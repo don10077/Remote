@@ -11,7 +11,18 @@
             115,
             243,
             295
-        ]
+        ],
+        "regions": {
+            "header": {
+                "height": 52,
+                "color": "#000000",
+                "pinned": true
+            },
+            "footer": {
+                "height": 24,
+                "color": "#000000"
+            }
+        }
     },
     "hardware": {
         "image": "photo.png",
@@ -512,7 +523,8 @@
     "screens": [
         {
             "background": {
-                "color": "#0b3442"
+                "color": "#0b3442",
+                "glass": true
             },
             "cells": [
                 {
@@ -524,7 +536,8 @@
                         3,
                         130,
                         18
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Page",
@@ -535,7 +548,8 @@
                         28,
                         60,
                         14
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Clock",
@@ -546,7 +560,19 @@
                         28,
                         48,
                         14
-                    ]
+                    ],
+                    "align": "right"
+                },
+                {
+                    "id": "Battery",
+                    "rect": [
+                        202,
+                        9,
+                        20,
+                        10
+                    ],
+                    "radius": 0,
+                    "kind": "ScreenLabel"
                 },
                 {
                     "id": "Slot1",
@@ -591,7 +617,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#9bd46f"
                 },
                 {
                     "button": "Devices",
@@ -603,7 +631,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#f08a4b"
                 }
             ],
             "grid": {
@@ -619,7 +649,8 @@
         },
         {
             "background": {
-                "color": "#0b3442"
+                "color": "#0b3442",
+                "glass": true
             },
             "cells": [
                 {
@@ -631,7 +662,8 @@
                         3,
                         130,
                         18
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Page",
@@ -642,7 +674,8 @@
                         28,
                         60,
                         14
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Clock",
@@ -653,7 +686,19 @@
                         28,
                         48,
                         14
-                    ]
+                    ],
+                    "align": "right"
+                },
+                {
+                    "id": "Battery",
+                    "rect": [
+                        202,
+                        9,
+                        20,
+                        10
+                    ],
+                    "radius": 0,
+                    "kind": "ScreenLabel"
                 },
                 {
                     "id": "Slot1",
@@ -698,7 +743,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#9bd46f"
                 },
                 {
                     "button": "Devices",
@@ -710,7 +757,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#f08a4b"
                 }
             ],
             "grid": {
@@ -726,7 +775,8 @@
         },
         {
             "background": {
-                "color": "#0b3442"
+                "color": "#0b3442",
+                "glass": true
             },
             "cells": [
                 {
@@ -738,7 +788,8 @@
                         3,
                         130,
                         18
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Page",
@@ -749,7 +800,8 @@
                         28,
                         60,
                         14
-                    ]
+                    ],
+                    "align": "left"
                 },
                 {
                     "id": "Clock",
@@ -760,7 +812,19 @@
                         28,
                         48,
                         14
-                    ]
+                    ],
+                    "align": "right"
+                },
+                {
+                    "id": "Battery",
+                    "rect": [
+                        202,
+                        9,
+                        20,
+                        10
+                    ],
+                    "radius": 0,
+                    "kind": "ScreenLabel"
                 },
                 {
                     "id": "Slot1",
@@ -838,7 +902,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#9bd46f"
                 },
                 {
                     "button": "Devices",
@@ -850,7 +916,9 @@
                         272,
                         100,
                         16
-                    ]
+                    ],
+                    "align": "center",
+                    "textColor": "#f08a4b"
                 }
             ],
             "grid": {
@@ -868,5 +936,22 @@
     "tiles": {
         "border": "#ffffff",
         "color": "#1c84a7"
+    },
+    "fonts": {
+        "header": {
+            "size": 19,
+            "weight": "bold"
+        },
+        "clock": {
+            "size": 13,
+            "weight": "bold"
+        },
+        "footer": {
+            "size": 13,
+            "weight": "bold"
+        },
+        "tiles": {
+            "weight": "bold"
+        }
     }
 }

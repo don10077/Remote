@@ -45,6 +45,7 @@ void RemoteView::setRemoteProfile(const QString& id) {
     allZones.clear();
     modes = {};
     tiles = {};
+    savedProfile = {};
     touchScreen = false;
     activityPage = softPage = otherPage = 0;
     screenHits.clear();
@@ -57,6 +58,7 @@ void RemoteView::setRemoteProfile(const QString& id) {
     if (const auto* profile = harmony::remoteProfile(requested.toStdString())) {
         photo.loadFromData(resources::data(QString::fromUtf8(profile->image.data())));
         const QJsonObject remote = resources::remote(requested);
+        savedProfile = remote;
         const auto hardware = remote.value("hardware").toObject();
         const auto size = hardware.value("size").toArray();
         const QSize declaredSize(size.size() == 2 ? size[0].toInt() : 0,

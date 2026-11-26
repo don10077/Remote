@@ -9,6 +9,7 @@
 #include "configDocumentImpl.h"
 #include "harmony/core/activityDraft.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/remoteFamily.h"
 #include "harmony/core/remoteProfile.h"
 
 #include <algorithm>
@@ -28,6 +29,10 @@ std::string ConfigDocument::targetRemote() const {
 
 ModelInfo ConfigDocument::targetModel() const {
     return modelInfo(targetRemote());
+}
+
+IrStorage ConfigDocument::irStorage() const {
+    return irStorageOf(targetModel().architecture);
 }
 
 Result<void> ConfigDocument::setTargetRemote(const std::string& id) {

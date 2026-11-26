@@ -282,6 +282,7 @@ private:
     /// Экраны пульта: id → экран из profile.json (ячейки с rect); "devices" может ссылаться на экран активностей.
     QJsonObject modes;
     QJsonObject tiles; ///< общее оформление плиток пульта (блок "tiles" profile.json)
+    QJsonObject savedProfile; ///< профиль пульта целиком: дефолты регионов и v1 `tiles.area`
     bool touchScreen = false; ///< экран сенсорный (`capabilities.touch` profile.json), касания по плиткам
     QString activeMode;
     QList<ActivityItem> deviceItems;

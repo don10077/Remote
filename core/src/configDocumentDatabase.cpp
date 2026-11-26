@@ -11,6 +11,7 @@
 #include "configDocumentImpl.h"
 #include "harmony/core/ir/nativeProtocol.h"
 #include "harmony/core/irdb/irDatabase.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
 #include <cctype>
@@ -144,6 +145,9 @@ pugi::xml_node appendState(pugi::xml_node device, const std::string& id,
 
 Result<DbImportReport> ConfigDocument::importDbDevice(const irdb::DbDevice& source,
                                                       const irdb::ProtocolLibrary& protocols) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     DbImportReport report;
 
     // Команды — заранее: без них переносить нечего. Протоколом (IrProto.bin), как у
@@ -409,6 +413,9 @@ std::string lowered(std::string text) {
 
 Result<HubCodesReport> ConfigDocument::matchHubDevice(const std::string& deviceId, const irdb::DbDevice& source,
                                                       const irdb::ProtocolLibrary& protocols) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     HubCodesReport report;
     const model::Device* target = impl_->model.findDevice(deviceId);
     if (target == nullptr) {
@@ -450,6 +457,9 @@ Result<HubCodesReport> ConfigDocument::matchHubDevice(const std::string& deviceI
 }
 
 Result<HubCodesReport> ConfigDocument::resolveHubCodes(const irdb::ProtocolLibrary& protocols) {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     HubCodesReport report;
 
     // Сначала всё считаем (медленно, документ не трогаем), потом одной правкой записываем.

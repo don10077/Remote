@@ -102,6 +102,7 @@ struct CellStyle {
  * `null` убирает регион. Пустой прямоугольник — региона нет.
  */
 struct ScreenRegions {
+    bool any = false;                              ///< хотя бы один регион задан данными
     QRectF header, body, footer, left, right;   ///< пустой — региона нет
     QRectF tiles;                                ///< зона плиток: `body.rect`, иначе body
     QColor headerColor, footerColor, leftColor, rightColor;   ///< невалидный — регион прозрачен

@@ -551,7 +551,18 @@
    110,
    232,
    290
-  ]
+  ],
+  "regions": {
+   "header": {
+    "height": 52,
+    "color": "#000000",
+    "pinned": true
+   },
+   "footer": {
+    "height": 24,
+    "color": "#000000"
+   }
+  }
  },
  "tiles": {
   "color": "#0b3442",
@@ -570,7 +581,8 @@
     "rows": 3
    },
    "background": {
-    "color": "#0b3442"
+    "color": "#0b3442",
+    "glass": true
    },
    "cells": [
     {
@@ -582,7 +594,8 @@
       18
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Page",
@@ -593,7 +606,8 @@
       14
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Clock",
@@ -602,6 +616,18 @@
       28,
       48,
       14
+     ],
+     "radius": 0,
+     "kind": "ScreenLabel",
+     "align": "right"
+    },
+    {
+     "id": "Battery",
+     "rect": [
+      202,
+      9,
+      20,
+      10
      ],
      "radius": 0,
      "kind": "ScreenLabel"
@@ -649,7 +675,9 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Options"
+     "button": "Options",
+     "align": "center",
+     "textColor": "#9bd46f"
     },
     {
      "id": "Devices",
@@ -661,7 +689,9 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Devices"
+     "button": "Devices",
+     "align": "center",
+     "textColor": "#f08a4b"
     }
    ]
   },
@@ -677,7 +707,8 @@
     "rows": 3
    },
    "background": {
-    "color": "#0b3442"
+    "color": "#0b3442",
+    "glass": true
    },
    "cells": [
     {
@@ -689,7 +720,8 @@
       18
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Page",
@@ -700,7 +732,8 @@
       14
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Clock",
@@ -709,6 +742,18 @@
       28,
       48,
       14
+     ],
+     "radius": 0,
+     "kind": "ScreenLabel",
+     "align": "right"
+    },
+    {
+     "id": "Battery",
+     "rect": [
+      202,
+      9,
+      20,
+      10
      ],
      "radius": 0,
      "kind": "ScreenLabel"
@@ -756,7 +801,9 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Options"
+     "button": "Options",
+     "align": "center",
+     "textColor": "#9bd46f"
     },
     {
      "id": "Devices",
@@ -768,7 +815,9 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Devices"
+     "button": "Devices",
+     "align": "center",
+     "textColor": "#f08a4b"
     }
    ]
   },
@@ -784,7 +833,8 @@
     "rows": 3
    },
    "background": {
-    "color": "#0b3442"
+    "color": "#0b3442",
+    "glass": true
    },
    "cells": [
     {
@@ -796,7 +846,8 @@
       18
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Page",
@@ -807,7 +858,8 @@
       14
      ],
      "radius": 0,
-     "kind": "ScreenLabel"
+     "kind": "ScreenLabel",
+     "align": "left"
     },
     {
      "id": "Clock",
@@ -816,6 +868,18 @@
       28,
       48,
       14
+     ],
+     "radius": 0,
+     "kind": "ScreenLabel",
+     "align": "right"
+    },
+    {
+     "id": "Battery",
+     "rect": [
+      202,
+      9,
+      20,
+      10
      ],
      "radius": 0,
      "kind": "ScreenLabel"
@@ -896,7 +960,9 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Options"
+     "button": "Options",
+     "align": "center",
+     "textColor": "#9bd46f"
     },
     {
      "id": "Devices",
@@ -908,9 +974,28 @@
      ],
      "radius": 0,
      "kind": "ScreenSide",
-     "button": "Devices"
+     "button": "Devices",
+     "align": "center",
+     "textColor": "#f08a4b"
     }
    ]
   }
- ]
+ ],
+ "fonts": {
+  "header": {
+   "size": 19,
+   "weight": "bold"
+  },
+  "clock": {
+   "size": 13,
+   "weight": "bold"
+  },
+  "footer": {
+   "size": 13,
+   "weight": "bold"
+  },
+  "tiles": {
+   "weight": "bold"
+  }
+ }
 }

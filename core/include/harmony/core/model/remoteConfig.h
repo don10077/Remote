@@ -9,6 +9,7 @@
  * что редактор пока не использует, при чтении пропускается.
  */
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,11 +30,23 @@ enum class Transport {
 };
 
 /**
+ * @brief Ссылка команды Device Sequence на запись SsIr.bin.
+ *
+ * Номер устройства — позиция таблицы в файле, номер последовательности — позиция
+ * внутри неё. Оба числа пишет Logitech; редактор их читает и проверяет.
+ */
+struct SequenceRef {
+    int device = 0;   ///< Номер таблицы устройства в SsIr.bin
+    int sequence = 0; ///< Номер последовательности в таблице
+};
+
+/**
  * @brief Команда устройства («PowerToggle», «VolumeUp» и т.п.).
  *
  * Поля @c protocol и @c code — представление Harmony 900: номер записи в
- * `IrProto.bin` и ссылка в `SsIr.bin`. У других форматов они не заполняются;
- * там команду описывают @c protocolName и @c native.
+ * `IrProto.bin` и ссылка в `SsIr.bin`. У Device Sequence (1100) их нет: команда
+ * ссылается на записанные последовательности @c press и @c hold в `SsIr.bin`.
+ * У остальных форматов команду описывают @c protocolName и @c native.
  */
 struct Command {
     std::string name; ///< Имя команды; по нему на команду ссылаются кнопки и активности
@@ -45,6 +58,9 @@ struct Command {
     /// Код подобран из базы ИК-кодов по модели и именам команд, а не прочитан с хаба;
     /// настоящий код на хабе может отличаться.
     bool fromDatabase = false;
+    int controllerId = 0;             ///< <ControllerId> команды: контроллер, который её исполняет
+    std::optional<SequenceRef> press; ///< Device Sequence: последовательность короткого нажатия
+    std::optional<SequenceRef> hold;  ///< Device Sequence: последовательность удержания
 };
 
 /**

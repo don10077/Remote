@@ -669,7 +669,7 @@ private:
             if (!details || details->signal.durations.empty()) {
                 error(Problem::Where::Device, device.id, place,
                       details ? say("the command produces an empty IR signal") : details.error());
-            } else if (details->learned && details->decoded &&
+            } else if (details->learned && !details->deviceSequence && details->decoded &&
                        (details->decoded->protocol.starts_with("RC5") || details->decoded->protocol.starts_with("RC6"))) {
                 // Записанный сигнал — с одним значением бита переключения: два нажатия
                 // подряд устройство примет за удержание.

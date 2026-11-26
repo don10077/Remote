@@ -21,6 +21,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <string>
 
 namespace harmony::app::remoteSchema {
 
@@ -384,7 +385,8 @@ bool canonicalZoneNames(QJsonObject& remote) {
     for (int i = 0; i < zones.size(); ++i) {
         QJsonObject zone = zones[i].toObject();
         const QString id = zone.value("id").toString();
-        const auto canonical = harmony::canonicalKeyName(id.toStdString());
+        const std::string idText = id.toStdString();
+        const auto canonical = harmony::canonicalKeyName(idText);
         if (!canonical) continue;
         const QString canonicalName =
             QString::fromUtf8((*canonical).data(), static_cast<int>((*canonical).size()));
@@ -583,6 +585,8 @@ ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote
 
     // Полосы, которые не помещаются в экран, — не регионы (то же правило, что у screenZones).
     if (headH < 0 || footH < 0 || headH + footH >= h) return regions;
+    regions.any = levels.defined("header") || levels.defined("footer") || levels.defined("left")
+               || levels.defined("right") || levels.defined("body");
 
     const qreal top = headH;
     const qreal bottom = h - footH;
@@ -626,7 +630,8 @@ ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote
     const QJsonArray zones = remote.value("hardware").toObject().value("zones").toArray();
     for (const auto& zone : zones) {
         const QString id = zone.toObject().value("id").toString();
-        const auto canonical = harmony::canonicalKeyName(id.toStdString());
+        const std::string idText = id.toStdString();
+        const auto canonical = harmony::canonicalKeyName(idText);
         const QString name = canonical ? QString::fromUtf8((*canonical).data(), static_cast<int>((*canonical).size()))
                                        : id;
         if (sideButton(name, QStringLiteral("SoftLeft"))) ++regions.leftButtons;

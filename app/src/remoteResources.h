@@ -85,7 +85,8 @@ ScreenZones screenZones(const QJsonObject& screen);
  * @brief Зоны экрана как обёртка над `screenRegions()` (шаг `zoneEditor:D1`).
  * @param screen Экран из профиля пульта.
  * @param remote Профиль пульта — дефолты `display.regions` и `hardware.zones`.
- * @return Те же три зоны, что и у модели регионов; `any` — когда хотя бы одна из них не пустая.
+ * @return Те же три зоны, что и у модели регионов; `any` — когда хотя бы один регион задан
+ *         данными и помещается в экран.
  */
 ScreenZones screenZones(const QJsonObject& screen, const QJsonObject& remote);
 
@@ -131,14 +132,16 @@ QByteArray currentSchema(const QByteArray& text, const QString& modelId);
  * @brief Поставить ячейки экрана по сетке.
  *
  * Ячейкам без `rect`, но с `col`/`row`, вычисляется `rect` в единицах `ref` по `grid`
- * (`cols`, `rows`, `gap`, по умолчанию 4; `colSpan`/`rowSpan` — по умолчанию 1) внутри
- * зоны плиток `grid.area` `[x, y, w, h]`, без неё — внутри `defaultArea`, а без обеих — по всему экрану;
+ * (`cols`, `rows`, `gap`, по умолчанию 4; `colSpan`/`rowSpan` — по умолчанию 1) внутри зоны
+ * плиток: регион `body` (переопределение экрана, иначе дефолт пульта), а без него — v1
+ * `grid.area` экрана, иначе v1 `tiles.area` пульта, а без обеих — по всему экрану;
  * без `kind` они становятся `ScreenSlot`. Остальное не меняется.
  * @param screen Экран из `screens` профиля пульта.
+ * @param remote Профиль пульта (`display.regions` и v1 `tiles.area`).
  * @return Экран с достроенными `rect`; без сетки — как есть.
  */
-QJsonObject normalizeScreen(QJsonObject screen, const QJsonValue& defaultArea = {});
-/// normalizeScreen() для всех экранов пульта; общая зона плиток — `tiles.area`.
+QJsonObject normalizeScreen(QJsonObject screen, const QJsonObject& remote = {});
+/// normalizeScreen() для всех экранов пульта; зона плиток — регион body.
 QJsonObject normalizeRemote(QJsonObject remote);
 /// Версия снимка для сброса кэшей изображений и геометрии.
 quint64 revision();

@@ -47,6 +47,23 @@ protected:
         ASSERT_TRUE(file.open(QIODevice::WriteOnly));
         ASSERT_EQ(file.write(bytes), bytes.size());
     }
+    /**
+     * Нарисовать экран `test` из записанного профиля. Виджет изменён по sizeHint, preview — по
+     * ref — так пиксель равен единице `ref` экрана; регион без color остаётся прозрачным.
+     */
+    QImage paintPixels(const QJsonObject& remote) {
+        const QByteArray bytes = QJsonDocument(remote).toJson();
+        write(paths::profileKey("900"), bytes);
+        root = dir.path();
+        EXPECT_TRUE(resources::reload(root).isEmpty());
+        harmony::app::RemoteView view;
+        view.setRemoteProfile("900");
+        view.selectScreenMode("test");
+        view.resize(view.sizeHint());
+        const auto preview = view.screenPreview(QSize(232, 290));
+        EXPECT_FALSE(preview.isNull()) << "preview пустой: экран не найден в профиле";
+        return preview.toImage();
+    }
 };
 
 /// profile.json встроенной модели как объект.
@@ -482,8 +499,9 @@ TEST(RemoteResources, TilesDefaultToBodyZone) {
         zonedScreen(background, {{"cols", 1}, {"rows", 2}, {"gap", 0}, {"area", QJsonArray{0, 0, 100, 100}}}), {});
     EXPECT_EQ(own.value("cells").toArray().at(0).toObject().value("rect").toArray().at(1).toDouble(), 40);
     EXPECT_EQ(own.value("cells").toArray().at(1).toObject().value("rect").toArray().at(1).toDouble(), 70);
-    // Общая tiles.area тоже обрезается телом.
-    const auto common = resources::normalizeScreen(zonedScreen(background), QJsonArray{0, 0, 100, 200});
+    // Общая зона плиток пульта (v1 `tiles.area`) тоже обрезается телом.
+    const auto common = resources::normalizeScreen(zonedScreen(background),
+        QJsonObject{{"tiles", QJsonObject{{"area", QJsonArray{0, 0, 100, 200}}}}});
     EXPECT_EQ(common.value("cells").toArray().at(1).toObject().value("rect").toArray().at(1).toDouble(), 110);
 }
 
@@ -519,6 +537,230 @@ TEST_F(RemoteResourcesTest, ZoneEditorListsRejectedModelFolders) {
     EXPECT_TRUE(resources::skipped().first().contains("mismatch"));
     EXPECT_EQ(harmony::remoteProfile("880"), nullptr);
     EXPECT_TRUE(resources::modelIds(root).contains("880"));
+}
+
+// ── регионы в читателе и рендере (`zoneEditor:D2`) ───────────────────────────
+namespace {
+
+QJsonObject gridCell(int col, int row) {
+    return QJsonObject{{"col", static_cast<double>(col)}, {"row", static_cast<double>(row)}};
+}
+
+QJsonArray expectedRect(qreal x, qreal y, qreal w, qreal h) {
+    return QJsonArray{QJsonValue(x), QJsonValue(y), QJsonValue(w), QJsonValue(h)};
+}
+
+/// Экран 232×290 без role (проверка мест по сетке его не касается): фон одним цветом,
+/// регионы, `cell` экрана и ячейки.
+QJsonObject paintedScreen(const QJsonArray& cells, const QJsonObject& regions = {},
+                          const QJsonObject& screenCell = {}) {
+    QJsonObject screen;
+    screen["id"] = "test";
+    screen["ref"] = QJsonArray{232.0, 290.0};
+    screen["background"] = QJsonObject{{"color", "#111111"}};
+    if (!regions.isEmpty()) screen["regions"] = regions;
+    if (!screenCell.isEmpty()) screen["cell"] = screenCell;
+    screen["cells"] = cells;
+    return screen;
+}
+
+/// Пульт 900 с одним экраном: `display.regions` — дефолты пульта, `tiles` — дефолт плиток.
+/// Регионы, шрифты и плитки берутся только из аргументов: данные самого профиля 900
+/// не должны влиять на проверку решения.
+QJsonObject paintedRemote(const QJsonObject& screen, const QJsonObject& displayRegions = {},
+                          const QJsonObject& tiles = {}) {
+    auto remote = remoteOf("900");
+    QJsonObject display = remote.value("display").toObject();
+    display.remove("regions");
+    if (!displayRegions.isEmpty()) display["regions"] = displayRegions;
+    remote["display"] = display;
+    remote.remove("fonts");
+    remote["tiles"] = tiles;
+    remote["screens"] = QJsonArray{screen};
+    return remote;
+}
+
+/// Ячейка с rect: плитка списка или служебная подпись.
+QJsonObject paintedCell(const QString& kind, const QString& id, const QRectF& box, const QJsonObject& extra) {
+    QJsonObject cell;
+    cell["id"] = id;
+    cell["kind"] = kind;
+    cell["rect"] = QJsonArray{box.x(), box.y(), box.width(), box.height()};
+    for (auto it = extra.begin(); it != extra.end(); ++it) cell.insert(it.key(), it.value());
+    return cell;
+}
+
+/// Границы пикселей цвета `ink` внутри области: в тесте этим цветом рисуется только подпись.
+QRectF inkBounds(const QImage& image, const QColor& ink, const QRectF& area) {
+    int left = -1, top = -1, right = -1, bottom = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (!area.contains(QPointF(x, y)) || image.pixelColor(x, y) != ink) continue;
+            if (left < 0 || x < left) left = x;
+            if (right < 0 || x > right) right = x;
+            if (top < 0 || y < top) top = y;
+            if (bottom < 0 || y > bottom) bottom = y;
+        }
+    }
+    if (left < 0) return {};
+    return QRectF(left, top, right - left + 1, bottom - top + 1);
+}
+
+} // namespace
+
+TEST(RemoteResources, CellsGoInsideTheRegionBodyOfTheRemote) {
+    QJsonObject screen;
+    screen["ref"] = QJsonArray{100.0, 200.0};
+    screen["grid"] = QJsonObject{{"cols", 1.0}, {"rows", 2.0}, {"gap", 0.0}};
+    screen["cells"] = QJsonArray{gridCell(0, 0), gridCell(0, 1)};
+
+    const QJsonObject remote{{"display", QJsonObject{{"regions", QJsonObject{
+        {"header", QJsonObject{{"height", 40.0}}}, {"footer", QJsonObject{{"height", 20.0}}}}}}}};
+
+    const auto cells = resources::normalizeScreen(screen, remote).value("cells").toArray();
+    EXPECT_EQ(cells.at(0).toObject().value("rect").toArray(), expectedRect(0, 40, 100, 70))
+        << "зона плиток — регион body пульта, а не только background экрана";
+    EXPECT_EQ(cells.at(1).toObject().value("rect").toArray(), expectedRect(0, 110, 100, 70));
+}
+
+TEST(RemoteResources, ScreenRegionOverridesTheRemoteDefaultsForItsCells) {
+    QJsonObject screen;
+    screen["ref"] = QJsonArray{100.0, 200.0};
+    screen["grid"] = QJsonObject{{"cols", 1.0}, {"rows", 2.0}, {"gap", 0.0}};
+    screen["cells"] = QJsonArray{gridCell(0, 0), gridCell(0, 1)};
+    screen["regions"] = QJsonObject{{"header", QJsonObject{{"height", 30.0}}}};
+
+    const QJsonObject remote{{"display", QJsonObject{{"regions", QJsonObject{
+        {"header", QJsonObject{{"height", 40.0}}}, {"footer", QJsonObject{{"height", 20.0}}}}}}}};
+
+    const auto cells = resources::normalizeScreen(screen, remote).value("cells").toArray();
+    EXPECT_EQ(cells.at(0).toObject().value("rect").toArray(), expectedRect(0, 30, 100, 75))
+        << "высота шапки — с уровня экрана";
+    EXPECT_EQ(cells.at(1).toObject().value("rect").toArray(), expectedRect(0, 105, 100, 75));
+}
+
+TEST(RemoteResources, GridAreaIsClippedByTheRegionBody) {
+    QJsonObject screen;
+    screen["ref"] = QJsonArray{100.0, 200.0};
+    screen["grid"] = QJsonObject{{"cols", 1.0}, {"rows", 2.0}, {"gap", 0.0},
+                                 {"area", QJsonArray{0.0, 0.0, 100.0, 100.0}}};
+    screen["cells"] = QJsonArray{gridCell(0, 0), gridCell(0, 1)};
+
+    const QJsonObject remote{{"display", QJsonObject{{"regions",
+        QJsonObject{{"header", QJsonObject{{"height", 40.0}}}}}}}};
+
+    const auto cells = resources::normalizeScreen(screen, remote).value("cells").toArray();
+    EXPECT_EQ(cells.at(0).toObject().value("rect").toArray(), expectedRect(0, 40, 100, 30))
+        << "grid.area живёт внутри региона body";
+    EXPECT_EQ(cells.at(1).toObject().value("rect").toArray(), expectedRect(0, 70, 100, 30));
+}
+
+TEST_F(RemoteResourcesTest, PainterFillsRegionsFromTheRemoteDefaults) {
+    const QColor region("#00ff00");
+    const auto image = paintPixels(paintedRemote(
+        paintedScreen(QJsonArray{}),
+        QJsonObject{{"header", QJsonObject{{"height", 40.0}, {"color", "#00ff00"}}}}));
+
+    EXPECT_EQ(image.pixelColor(100, 20), region) << "шапка рисуется по региону пульта";
+    EXPECT_EQ(image.pixelColor(100, 100), QColor("#111111")) << "вне региона — фон экрана";
+}
+
+TEST_F(RemoteResourcesTest, PainterUsesTheScreenOverrideOnlyForItsOwnKey) {
+    const QColor ink("#0000ff");
+    const auto image = paintPixels(paintedRemote(
+        paintedScreen(QJsonArray{}, QJsonObject{{"header", QJsonObject{{"height", 40.0}}}}),
+        QJsonObject{{"header", QJsonObject{{"height", 60.0}, {"color", "#0000ff"}}}}));
+
+    EXPECT_EQ(image.pixelColor(100, 30), ink) << "цвет решается по каскаду уровней";
+    EXPECT_EQ(image.pixelColor(100, 70), QColor("#111111")) << "высота — с экрана";
+}
+
+TEST_F(RemoteResourcesTest, SideRegionIsPaintedFromItsData) {
+    const QColor left("#ff0000");
+    const auto image = paintPixels(paintedRemote(
+        paintedScreen(QJsonArray{}),
+        QJsonObject{{"header", QJsonObject{{"height", 40.0}}},
+                    {"left", QJsonObject{{"width", 30.0}, {"color", "#ff0000"}}}}));
+
+    EXPECT_EQ(image.pixelColor(10, 100), left) << "боковой регион — из данных, между шапкой и подвалом";
+    EXPECT_EQ(image.pixelColor(10, 10), QColor("#111111")) << "без color регион прозрачен: шапка не залита";
+}
+
+// `zoneEditor:D2`: подпись плитки — по каскаду cell → screen.cell → tiles.
+TEST_F(RemoteResourcesTest, TileLabelUsesTheCellTextColour) {
+    const QColor ink("#ff00ff");
+    const auto tile = paintedCell("ScreenSlot", "Slot1", QRectF(20, 100, 190, 50), {{"label", "Test"}});
+    const auto image = paintPixels(paintedRemote(
+        paintedScreen(QJsonArray{tile}, {}, QJsonObject{{"textColor", "#ff00ff"}}),
+        {}, QJsonObject{{"textColor", "#00ffff"}}));
+
+    const auto bounds = inkBounds(image, ink, QRectF(20, 100, 190, 50));
+    EXPECT_FALSE(bounds.isEmpty()) << "цвет подписи плитки — с уровня экрана, он главнее tiles";
+}
+
+TEST_F(RemoteResourcesTest, TileLabelFallsBackToTheRemoteTiles) {
+    const QColor ink("#00ffff");
+    const auto tile = paintedCell("ScreenSlot", "Slot1", QRectF(20, 100, 190, 50), {{"label", "Test"}});
+    const auto image = paintPixels(paintedRemote(
+        paintedScreen(QJsonArray{tile}), {}, QJsonObject{{"textColor", "#00ffff"}}));
+
+    const auto bounds = inkBounds(image, ink, QRectF(20, 100, 190, 50));
+    EXPECT_FALSE(bounds.isEmpty()) << "цвет подписи плитки — с уровня tiles, когда выше его нет";
+}
+
+// `zoneEditor:D2`: выравнивание подписи — из данных, а не по id.
+TEST_F(RemoteResourcesTest, LabelAlignComesFromTheCell) {
+    const QRectF box(0, 100, 100, 20);
+    const auto clock = [&](const QJsonObject& extra) {
+        return paintedCell("ScreenLabel", "Clock", box, extra);
+    };
+    const auto ink = [&](const QJsonObject& extra) {
+        return inkBounds(paintPixels(paintedRemote(paintedScreen(QJsonArray{clock(extra)}))),
+                         QColor(Qt::white), box);
+    };
+    const auto left = ink({{"align", "left"}});
+    const auto center = ink(QJsonObject{});
+
+    ASSERT_FALSE(left.isEmpty()) << "часы с align: left не нарисованы";
+    ASSERT_FALSE(center.isEmpty()) << "часы без align не нарисованы";
+    EXPECT_LT(left.left() + 10, center.left()) << "align: left сдвигает подпись к левому краю";
+}
+
+// `zoneEditor:D2`: размер шрифта — из `cell.font`, без подбора по rect.
+TEST_F(RemoteResourcesTest, LabelFontSizeComesFromTheCell) {
+    const QRectF box(0, 100, 220, 60);
+    const auto label = [&](qreal size) {
+        return paintedCell("ScreenLabel", "Clock", box, {{"font", QJsonObject{{"size", size}}}});
+    };
+    const auto big = inkBounds(paintPixels(paintedRemote(paintedScreen(QJsonArray{label(40)}))),
+                               QColor(Qt::white), box);
+    const auto small = inkBounds(paintPixels(paintedRemote(paintedScreen(QJsonArray{label(10)}))),
+                                 QColor(Qt::white), box);
+
+    ASSERT_FALSE(big.isEmpty()) << "крупная подпись не нарисована";
+    ASSERT_FALSE(small.isEmpty()) << "мелкая подпись не нарисована";
+    EXPECT_GT(big.height(), small.height() * 2.0) << "размер шрифта задан ячейкой";
+}
+
+// `zoneEditor:D2`: цвет подписи экранной кнопки — из данных ячейки (у 900 подвал цветной).
+TEST_F(RemoteResourcesTest, LabelTextColourComesFromTheCell) {
+    const QColor ink("#9bd46f");
+    auto screen = paintedScreen(QJsonArray{paintedCell(
+        "ScreenSide", "Options", QRectF(10, 272, 100, 16),
+        {{"textColor", "#9bd46f"}, {"align", "center"}})});
+    screen["background"] = QJsonObject{{"color", "#111111"}, {"glass", false}};
+    const auto image = paintPixels(paintedRemote(screen));
+
+    const auto bounds = inkBounds(image, ink, QRectF(10, 272, 100, 16));
+    EXPECT_FALSE(bounds.isEmpty()) << "цвет подписи — из cell.textColor";
+}
+
+// `zoneEditor:D2`: без данных регионов шапка и подвал не рисуются.
+TEST_F(RemoteResourcesTest, PainterDrawsNoBandsWithoutRegionData) {
+    const auto image = paintPixels(paintedRemote(paintedScreen(QJsonArray{})));
+
+    EXPECT_EQ(image.pixelColor(100, 10), QColor("#111111")) << "шапки нет: её задаёт регион";
+    EXPECT_EQ(image.pixelColor(100, 280), QColor("#111111")) << "подвала нет: его задаёт регион";
 }
 
 TEST_F(RemoteResourcesTest, ExportModelAndAllRoundTrip) {

@@ -8,6 +8,7 @@
 #include "harmony/core/configDocument.h"
 #include "harmony/core/formats/ezhex.h"
 #include "harmony/core/formats/irTables.h"
+#include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/formats/zipArchive.h"
 
 #include "xmlDom.h"
@@ -31,11 +32,26 @@ struct TableFile {
     std::optional<Error> error;             ///< Почему не разобрана
 };
 
+/// SsIr.bin пульта с Device Sequence: записанные последовательности команд.
+struct SequenceFile {
+    bool present = false;                          ///< Файл есть
+    std::optional<formats::SsirSequences> table;   ///< Разобранные последовательности; nullopt — формат не понят
+    formats::Bytes raw;                            ///< Исходные байты, если таблица не разобрана
+    std::optional<Error> error;                    ///< Почему не разобрана
+};
+
 /// Таблицы ИК-данных документа.
 struct IrData {
-    TableFile irProto; ///< IrProto.bin — протоколы
-    TableFile ssIr;    ///< SsIr.bin — сырые коды
+    TableFile irProto;    ///< IrProto.bin — протоколы
+    TableFile ssIr;       ///< SsIr.bin — сырые коды 900
+    SequenceFile sequences; ///< SsIr.bin — последовательности Device Sequence (1100)
 };
+
+/// Ошибка «ИК-данные Device Sequence нельзя менять»: писателя последовательностей ещё нет.
+[[nodiscard]] inline std::unexpected<Error> sequenceEditError() {
+    return makeError(ErrorCode::Unsupported,
+                     "this configuration stores IR as Device Sequences: changing the IR data is not supported yet");
+}
 
 /// Путь в UTF-8 для сообщений об ошибках (на Windows path::string() портит кириллицу).
 [[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path);

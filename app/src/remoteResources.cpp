@@ -130,29 +130,36 @@ ScreenZones screenZones(const QJsonObject& screen, const QJsonObject& remote) {
     zones.footer = regions.footer;
     zones.headerColor = regions.headerColor;
     zones.footerColor = regions.footerColor;
-    // Есть хотя бы один регион — то же, что решала v1 по background.
-    zones.any = !regions.header.isEmpty() || !regions.footer.isEmpty()
-             || !regions.left.isEmpty() || !regions.right.isEmpty();
+    zones.any = regions.any;
     return zones;
 }
 
-QJsonObject normalizeScreen(QJsonObject screen, const QJsonValue& defaultArea) {
+QJsonObject normalizeScreen(QJsonObject screen, const QJsonObject& remote) {
     const auto grid = screen.value("grid").toObject();
     const auto ref = screen.value("ref").toArray();
     const int cols = grid.value("cols").toInt();
     const int rows = grid.value("rows").toInt();
     if (cols <= 0 || rows <= 0 || ref.size() != 2) return screen;
     // Ячейки без rect ставятся по сетке: col/row (с нуля), colSpan/rowSpan (по умолчанию 1),
-    // внутри зоны плиток grid.area, а без неё — по всему экрану.
+    // внутри зоны плиток, а без неё — по всему экрану.
     const qreal gap = grid.value("gap").toDouble(4);
+
+    // Зона плиток — регион body (`screen.regions` → `display.regions` → полосы v1 в background).
+    const auto regions = remoteSchema::screenRegions(screen, remote);
+    const QRectF v1Area = rect(grid.value("area"));
+    const QRectF v1Common = rect(remote.value("tiles").toObject().value("area"));
+
     QRectF area(0, 0, ref[0].toDouble(), ref[1].toDouble());
-    if (const QRectF given = rect(grid.value("area")); given.isValid()) area = given;
-    else if (const QRectF common = rect(defaultArea); common.isValid()) area = common;
-    // Плитки живут только в теле фона: между шапкой и подвалом.
-    if (const ScreenZones zones = screenZones(screen); zones.any) {
-        const QRectF inside = area.intersected(zones.body);
-        area = inside.isValid() && !inside.isEmpty() ? inside : zones.body;
-    }
+    if (regions.any) {
+        area = regions.tiles;
+        // Схема v1: zone экрана и зона пульта живут внутри тела — они не выходят за регион.
+        const QRectF v1 = (v1Area.isValid() && !v1Area.isEmpty() ? v1Area : v1Common);
+        if (v1.isValid() && !v1.isEmpty()) {
+            const QRectF inside = v1.intersected(regions.body);
+            if (inside.isValid() && !inside.isEmpty()) area = inside;
+        }
+    } else if (v1Area.isValid() && !v1Area.isEmpty()) area = v1Area;
+    else if (v1Common.isValid() && !v1Common.isEmpty()) area = v1Common;
     const qreal cw = (area.width() - gap * (cols + 1)) / cols;
     const qreal ch = (area.height() - gap * (rows + 1)) / rows;
     const auto round2 = [](qreal v) { return std::round(v * 100) / 100; };
@@ -177,9 +184,7 @@ QJsonObject normalizeScreen(QJsonObject screen, const QJsonValue& defaultArea) {
 
 QJsonObject normalizeRemote(QJsonObject remote) {
     QJsonArray screens = remote.value("screens").toArray();
-    // Своя зона экрана (grid.area) главнее общей зоны пульта (tiles.area).
-    const QJsonValue common = remote.value("tiles").toObject().value("area");
-    for (int i = 0; i < screens.size(); ++i) screens[i] = normalizeScreen(screens[i].toObject(), common);
+    for (int i = 0; i < screens.size(); ++i) screens[i] = normalizeScreen(screens[i].toObject(), remote);
     if (remote.contains("screens")) remote.insert("screens", screens);
     return remote;
 }

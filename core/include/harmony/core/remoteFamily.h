@@ -58,6 +58,18 @@ struct SectionSlot {
 };
 
 /**
+ * @brief Как семейство хранит ИК-данные команд.
+ *
+ * У 900 и остальных моделей это <Protocol> + <Code> и таблица IrProto.bin;
+ * у 1100 (Device Sequence) — ссылки <Press>/<Hold> на записанные последовательности
+ * SsIr.bin. Разница — свойство семейства, а не проверка id модели.
+ */
+enum class IrStorage {
+    ProtocolCode,   ///< <Protocol> и <Code>, тайминги в IrProto.bin
+    DeviceSequence, ///< <Press>/<Hold> — номера последовательностей SsIr.bin
+};
+
+/**
  * @brief Описание семейства архитектуры.
  *
  * S1 содержит ключ, название, рамку контейнера и экран. S2 добавляет поля по каждой
@@ -87,6 +99,9 @@ struct RemoteFamily {
     /// семейство ничего не утверждает, и проверка не пишет предупреждение про значок.
     std::span<const std::string_view> buttonIcons;
 
+    /// Способ хранения ИК-данных команд (D1). По умолчанию — протокол и записанный код 900.
+    IrStorage irStorage = IrStorage::ProtocolCode;
+
     /// @return фактический слот секции по логическому номеру; nullopt — секции нет.
     [[nodiscard]] std::optional<unsigned> sectionSlot(unsigned base) const {
         if (!sectionSlots.empty()) {
@@ -110,6 +125,8 @@ struct RemoteFamily {
 
 /// @return описание семейства по архитектуре; nullptr — семейство не описано.
 [[nodiscard]] const RemoteFamily* remoteFamily(int architecture);
+/// @return способ хранения ИК-данных семейства; неизвестная архитектура — ProtocolCode.
+[[nodiscard]] IrStorage irStorageOf(int architecture);
 /// @return строка файла по пути для архитектуры; nullptr — такой строки в семействе нет.
 [[nodiscard]] const AnswerableFile* answerableFile(int architecture, std::string_view path);
 /// @return true, если ответ на этот путь подтверждён именно на этой модели семейства.

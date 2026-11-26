@@ -221,6 +221,19 @@ detail::TableFile readTable(const std::filesystem::path& file, TableParser parse
     return makeTable(formats::Bytes(content->begin(), content->end()), parse);
 }
 
+/// Разбирает SsIr.bin как последовательности Device Sequence; незнакомый формат не мешает открыть.
+detail::SequenceFile makeSequences(const formats::Bytes& bytes) {
+    detail::SequenceFile file;
+    file.present = true;
+    if (auto parsed = formats::parseSsirSequences(bytes)) {
+        file.table = std::move(*parsed);
+    } else {
+        file.raw = bytes;
+        file.error = parsed.error();
+    }
+    return file;
+}
+
 } // namespace
 
 namespace {
@@ -553,6 +566,7 @@ Result<ConfigDocument> ConfigDocument::fromFiles(const Files& files, std::string
     }
     if (!files.ssIr.empty()) {
         ir.ssIr = makeTable(files.ssIr, &formats::parseSsIr);
+        ir.sequences = makeSequences(files.ssIr);
     }
     impl.ir = std::make_shared<const detail::IrData>(std::move(ir));
     return document;
@@ -638,7 +652,11 @@ Result<ConfigDocument> ConfigDocument::open(const std::filesystem::path& path) {
     impl.actionLists = readFile(folder / detail::kActionListsFileName).value_or(std::string());
     detail::IrData ir;
     ir.irProto = readTable(folder / formats::kIrProtoFileName, &formats::parseIrProto);
-    ir.ssIr = readTable(folder / formats::kSsIrFileName, &formats::parseSsIr);
+    if (const auto ssIr = readFile(folder / formats::kSsIrFileName)) {
+        const formats::Bytes bytes(ssIr->begin(), ssIr->end());
+        ir.ssIr = makeTable(bytes, &formats::parseSsIr);
+        ir.sequences = makeSequences(bytes);
+    }
     impl.ir = std::make_shared<const detail::IrData>(std::move(ir));
     return document;
 }

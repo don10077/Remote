@@ -6,6 +6,7 @@
 #include "remoteView.h"
 #include "remoteViewShared.h"
 #include "../remoteResources.h"
+#include "../remoteSchema.h"
 #include "../theme.h"
 
 #include "activityIcon.h"
@@ -25,27 +26,13 @@
 
 using harmony::app::RemoteView;
 namespace resources = harmony::app::remoteResources;
+namespace remoteSchema = harmony::app::remoteSchema;
 namespace theme = harmony::app::theme;
 using namespace harmony::app::remoteViewDetail;
 
 namespace {
 
 using harmony::app::activityPixmap;
-
-/**
- * Оформление плиток экрана: `cell` экрана, поверх него общий для пульта блок `tiles`
- * (цвет и рамка плиток у всех экранов пульта одинаковые).
- */
-QJsonObject tileStyle(const QJsonObject& screen, const QJsonObject& tiles) {
-    QJsonObject style = screen.value("cell").toObject();
-    for (auto it = tiles.begin(); it != tiles.end(); ++it) style.insert(it.key(), it.value());
-    return style;
-}
-
-// Чёрные полосы экрана в пикселях фото: шапка и подвал. Размеры и строки содержимого
-// задаются данными профиля, поэтому фиксированных единиц разметки здесь нет.
-constexpr qreal LCD_HEAD = 52.0; // black title band
-constexpr qreal LCD_FOOT = 24.0; // black Options / Devices band
 
 /**
  * Общий фон экрана пульта (радиальный градиент). Единственное место, где он рисуется:
@@ -57,47 +44,6 @@ void paintLcdBackdrop(QPainter& p, qreal w, qreal h) {
     bg.setColorAt(0.5, DEFAULT_TILE_COLOUR);
     bg.setColorAt(1.0, QColor("#031017"));
     p.fillRect(QRectF(0, 0, w, h), bg);
-}
-
-/** Чёрная шапка: заголовок, батарейка, номер страницы и часы (в пикселях фото). */
-void paintLcdHeader(QPainter& p, const QFont& base, qreal w, const QString& titleText,
-                    const QString& pageText) {
-    p.fillRect(QRectF(0, 0, w, LCD_HEAD), Qt::black);
-    QFont title = base;
-    title.setPixelSize(19);
-    title.setBold(true);
-    p.setFont(title);
-    p.setPen(Qt::white);
-    p.drawText(QRectF(8, 2, w - 44, 26), Qt::AlignLeft | Qt::AlignVCenter,
-               QFontMetricsF(title).elidedText(titleText, Qt::ElideRight, w - 44));
-    // батарейка
-    p.setPen(QPen(QColor("#d7dde0"), 1.5));
-    p.setBrush(QColor("#3ecf5b"));
-    p.drawRect(QRectF(w - 30, 9, 20, 10));
-    p.fillRect(QRectF(w - 10, 12, 3, 4), QColor("#d7dde0"));
-
-    QFont small = base;
-    small.setPixelSize(13);
-    small.setBold(true);
-    p.setFont(small);
-    p.setPen(Qt::white);
-    p.drawText(QRectF(8, 28, 120, 20), Qt::AlignLeft | Qt::AlignVCenter, pageText);
-    p.drawText(QRectF(w - 80, 28, 72, 20), Qt::AlignRight | Qt::AlignVCenter,
-               QTime::currentTime().toString("HH:mm"));
-}
-
-/** Нижняя чёрная полоса с подписями белых клавиш Options / Devices. */
-void paintLcdFooter(QPainter& p, const QFont& base, qreal w, qreal h, const QString& options,
-                    const QString& devices) {
-    QFont small = base;
-    small.setPixelSize(13);
-    small.setBold(true);
-    p.fillRect(QRectF(0, h - LCD_FOOT, w, LCD_FOOT), Qt::black);
-    p.setFont(small);
-    p.setPen(QColor("#9bd46f"));
-    p.drawText(QRectF(0, h - LCD_FOOT, w / 2.0, LCD_FOOT), Qt::AlignCenter, options);
-    p.setPen(QColor("#f08a4b"));
-    p.drawText(QRectF(w / 2.0, h - LCD_FOOT, w / 2.0, LCD_FOOT), Qt::AlignCenter, devices);
 }
 
 // ── содержимое экранов: только раскладка и данные конфигурации ─────────────
@@ -160,25 +106,66 @@ void drawFittedText(QPainter& p, const QRectF& rect, const QString& text, const 
     p.restore();
 }
 
-/** Одна строка с подбором размера и многоточием (стороны, углы, подписи). */
+/**
+ * Одна строка с подбором размера и многоточием (стороны, углы, подписи).
+ * @param pixels размер из данных (`textSize` или группа шрифта); 0 — подобрать по rect.
+ *        Для заданного размера rect расширяется по высоте, чтобы строка не обрезалась.
+ */
 void drawSingleLine(QPainter& p, const QRectF& rect, const QString& text, const QColor& colour,
-                    bool bold, qreal opacity, qreal startFactor, int align = Qt::AlignCenter) {
+                    bool bold, qreal opacity, qreal startFactor, int align = Qt::AlignCenter,
+                    int pixels = 0) {
     if (text.isEmpty() || rect.isEmpty()) return;
     QFont font = screenFont(p, bold);
-    int pixels = std::max(6, static_cast<int>(rect.height() * startFactor));
-    const int minimum = std::max(5, static_cast<int>(rect.height() * 0.18));
-    for (; pixels > minimum; --pixels) {
+    QRectF box = rect;
+    if (pixels > 0) {
         font.setPixelSize(pixels);
-        if (QFontMetricsF(font).horizontalAdvance(text) <= rect.width()) break;
+        const qreal need = QFontMetricsF(font).height();
+        if (need > box.height())
+            box.adjust(0, -(need - box.height()) / 2.0, 0, (need - box.height()) / 2.0);
+    } else {
+        pixels = std::max(6, static_cast<int>(rect.height() * startFactor));
+        const int minimum = std::max(5, static_cast<int>(rect.height() * 0.18));
+        for (; pixels > minimum; --pixels) {
+            font.setPixelSize(pixels);
+            if (QFontMetricsF(font).horizontalAdvance(text) <= rect.width()) break;
+        }
+        font.setPixelSize(pixels);
     }
-    font.setPixelSize(pixels);
-    const QString shown = QFontMetricsF(font).elidedText(text, Qt::ElideRight, rect.width());
+    const QString shown = QFontMetricsF(font).elidedText(text, Qt::ElideRight, box.width());
     p.save();
     p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
     p.setFont(font);
     p.setPen(colour);
-    p.drawText(rect, align, shown);
+    p.drawText(box, align, shown);
     p.restore();
+}
+
+/**
+ * Экран для подписей: `panel.text` (схема v1) — цвет подписей экрана, как `cell.text`.
+ * Свои цвета ячейки и плиток главнее, поэтому он добавляется только когда у `cell` их нет.
+ */
+QJsonObject labelScreen(const QJsonObject& layout) {
+    const QString ink = layout.value("panel").toObject().value("text").toString();
+    if (ink.isEmpty()) return layout;
+    QJsonObject cell = layout.value("cell").toObject();
+    if (cell.contains("text") || cell.contains("textColor")) return layout;
+    cell.insert("text", ink);
+    QJsonObject screen = layout;
+    screen.insert("cell", cell);
+    return screen;
+}
+
+/// Задан ли `align` хотя бы на одном уровне каскада (пустое значение — тоже «задано»).
+bool alignGiven(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote) {
+    return cell.contains("align") || screen.value("cell").toObject().contains("align")
+        || remote.value("tiles").toObject().contains("align");
+}
+
+/// Прежнее правило выравнивания подписи по id — пока данные `align` не задают (экраны 600–700).
+int legacyLabelAlign(const QString& id) {
+    if (id == "Title" || id == "Caption") return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
+    if (id == "Page" || id == "PageLabel") return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
+    return static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter);
 }
 
 /**
@@ -348,13 +335,13 @@ void blurAlpha(std::vector<int>& alpha, int width, int height, int radius) {
     }
 }
 
-const TileFace* tileFace(const QJsonObject& tile) {
+const TileFace* tileFace(const remoteSchema::CellStyle& tile) {
     static QHash<QString, TileFace> cache;
     static quint64 version = 0;
     if (version != resources::revision()) { cache.clear(); version = resources::revision(); }
-    const QString file = tile.value("image").toString();
+    const QString file = tile.image;
     if (file.isEmpty()) return nullptr;
-    const bool withShadow = tile.value("shadow").toBool();
+    const bool withShadow = tile.shadow;
     const QString key = file + (withShadow ? "|shadow" : "");
     auto found = cache.constFind(key);
     if (found == cache.cend()) {
@@ -543,7 +530,7 @@ void RemoteView::paintEvent(QPaintEvent*) {
 void RemoteView::overrideScreen(const QJsonObject& screen) {
     const QString mode = screen.value("id").toString();
     if (mode.isEmpty()) return;
-    modes.insert(mode, resources::normalizeScreen(screen, tiles.value("area")));
+    modes.insert(mode, resources::normalizeScreen(screen, savedProfile));
 }
 
 QPixmap RemoteView::screenPreview(const QSize& size) {
@@ -656,10 +643,10 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
     const qreal refH = ref[1].toDouble();
     const QRectF lcd = toWidget(screenRect());
     const auto background = layout.value("background").toObject();
-    const auto cellStyle = tileStyle(layout, tiles);
+    // Каскад стиля: `tiles` — с учётом живой правки редактора (`overrideTiles`).
+    QJsonObject styleRemote = savedProfile;
+    styleRemote["tiles"] = tiles;
     const QColor bgColor(background.value("color").toString(DEFAULT_TILE_COLOUR.name()));
-    const QColor cellColor(cellStyle.value("color").toString(DEFAULT_TILE_COLOUR.name()));
-    const QColor borderColor(cellStyle.value("border").toString(DEFAULT_BORDER_COLOUR.name()));
     const auto loadImage = [](const QString& file) {
         return file.isEmpty() ? QImage() : QImage::fromData(resources::data(":/res/" + file));
     };
@@ -680,12 +667,10 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
     p.scale(lcd.width() / refW, lcd.height() / refH);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     const QImage& bgImage = image(background.value("image").toString());
-    // Как на реальном пульте 900: «стеклянный» фон с подсветкой в центре, если нет картинки.
-    // Явное background.glass главнее; без него стекло — только у экрана без картинки и без зон фона
-    // (готовые экраны 900 не меняются, новый экран с зонами или с glass:false — обычная заливка).
-    const resources::ScreenZones zones = resources::screenZones(layout);
-    const bool glass = background.contains("glass") ? background.value("glass").toBool()
-                                                    : !background.contains("image") && !zones.any;
+    // «Стеклянный» фон с подсветкой в центре — только по полю `background.glass`: без него
+    // экран заливается цветом (данные решают вид, а не отсутствие картинки).
+    const auto regions = remoteSchema::screenRegions(layout, savedProfile);
+    const bool glass = background.value("glass").toBool(false);
     if (!bgImage.isNull()) p.drawImage(QRectF(0, 0, refW, refH), bgImage);
     else if (glass) {
         if (bgColor == DEFAULT_TILE_COLOUR) paintLcdBackdrop(p, refW, refH);
@@ -697,15 +682,18 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
             p.fillRect(QRectF(0, 0, refW, refH), glow);
         }
     } else {
-        // Без картинки и без цвета фон — чёрный прямоугольник (под прозрачными зонами тоже).
+        // Без картинки и без цвета фон — чёрный прямоугольник (под прозрачными регионами тоже).
         const bool plain = !background.contains("color") && !background.contains("image");
         p.fillRect(QRectF(0, 0, refW, refH), plain ? QColor(Qt::black) : bgColor);
     }
-    // Зоны фона поверх картинки или заливки; без color зона прозрачна.
-    if (zones.any) {
-        if (zones.headerColor.isValid()) p.fillRect(zones.header, zones.headerColor);
-        if (zones.footerColor.isValid() && !zones.footer.isEmpty()) p.fillRect(zones.footer, zones.footerColor);
-    }
+    // Регионы поверх картинки или заливки; без color регион прозрачен.
+    const auto paintRegion = [&](const QRectF& region, const QColor& colour) {
+        if (!region.isEmpty() && colour.isValid()) p.fillRect(region, colour);
+    };
+    paintRegion(regions.header, regions.headerColor);
+    paintRegion(regions.footer, regions.footerColor);
+    paintRegion(regions.left, regions.leftColor);
+    paintRegion(regions.right, regions.rightColor);
 
     const int capacity = std::max(1, slotsPerPage(activeMode));
     const int first = currentPage() * capacity;
@@ -721,57 +709,45 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
         if (!rect.isEmpty() && zone.value("kind").toString() == "ScreenPanel")
             paintScreenPanel(p, layout, zone, rect, bgColor.darker(160));
     }
-    if (glass) {
-        // Стеклянный фон 900: общие шапка и подвал экрана.
-        const QString layoutTitle = layout.value("title").toString();
-        const QString titleText = !layoutTitle.isEmpty() ? layoutTitle
-                                  : currentScreen == Screen::Devices ? tr("Devices") : softTitle;
-        paintLcdHeader(p, font(), refW, titleText, tr("p. %1/%2").arg(currentPage() + 1).arg(pageCount()));
-        paintLcdFooter(p, font(), refW, refH, tr("Options"), tr("Devices"));
-    }
     for (const auto& value : gridZones) {
         const auto zone = value.toObject();
         const QRectF rect = readRect(zone.value("rect"));
         if (rect.isEmpty()) continue;
         const QString zoneKind = zone.value("kind").toString("ScreenSlot");
         if (zoneKind == "ScreenPanel") continue; // подложки уже нарисованы под шапкой и плитками
-        if (glass && (zoneKind == "ScreenLabel" || zoneKind == "ScreenSide")) {
-            // Служебные зоны уже нарисованы общей шапкой и подвалом.
-            continue;
-        }
         if (zoneKind == "ScreenLabel" || zoneKind == "ScreenSide") {
             // Надписи поверх фона (шапка, вкладки и панели — на картинке фона), а не плитки:
             // служебная подпись (заголовок, страница, часы), значок батареи или название кнопки у экрана.
+            // Цвет, выравнивание и шрифт — по каскаду данных; без `align` остаётся прежнее правило по id.
             const QString id = zone.value("id").toString();
-            const QColor ink = panelTextColor(layout);
+            const QJsonObject labelLayout = labelScreen(layout);
+            const auto style = remoteSchema::resolveCellStyle(zone, labelLayout, styleRemote);
+            const auto labelFont = remoteSchema::resolveFont(zone, labelLayout, styleRemote);
+            const QColor ink = style.textColor;
             if (id == "Battery") {
                 paintBattery(p, rect, ink);
                 continue;
             }
             QString text;
-            int align = Qt::AlignCenter;
+            int align = alignGiven(zone, labelLayout, styleRemote) ? style.align : legacyLabelAlign(id);
             QRectF box = rect;
-            if (zoneKind == "ScreenSide") {
-                text = keyName(zone.value("key").toString(id));
-            } else {
-                text = serviceText(id, layout);
-                if (id == "Title" || id == "Caption") {
-                    align = Qt::AlignLeft | Qt::AlignVCenter;
-                    box.adjust(4, 0, 0, 0);
-                } else if (id == "Page" || id == "PageLabel") {
-                    align = Qt::AlignRight | Qt::AlignVCenter;
-                    box.adjust(0, 0, -4, 0);
-                }
-            }
+            if (zoneKind == "ScreenSide") text = keyName(zone.value("key").toString(id));
+            else text = serviceText(id, layout);
+            if ((align & Qt::AlignLeft) != 0) box.adjust(4, 0, 0, 0);
+            else if ((align & Qt::AlignRight) != 0) box.adjust(0, 0, -4, 0);
             // Тень — только у светлых надписей: под тёмными на светлой шапке она пачкает.
+            const int pixels = labelFont.size.value_or(0);
             if (ink.lightness() > 140) {
                 const qreal d = std::max<qreal>(0.6, box.height() * 0.06);
-                drawSingleLine(p, box.translated(d, d), text, QColor(0, 0, 0, 160), true, 1.0, 0.72, align);
+                drawSingleLine(p, box.translated(d, d), text, QColor(0, 0, 0, 160), labelFont.bold,
+                               1.0, 0.72, align, pixels);
             }
-            drawSingleLine(p, box, text, ink, true, 1.0, 0.72, align);
+            drawSingleLine(p, box, text, ink, labelFont.bold, 1.0, 0.72, align, pixels);
             continue;
         }
-        const qreal radius = zone.value("radius").toDouble(cellStyle.value("radius").toDouble(6));
+        const auto style = remoteSchema::resolveCellStyle(zone, layout, styleRemote);
+        const auto labelFont = remoteSchema::resolveFont(zone, layout, styleRemote);
+        const qreal radius = zone.value("radius").toDouble(style.radius);
         const bool slotCell = zone.value("kind").toString("ScreenSlot") == "ScreenSlot";
         const bool hover = hoverScreenHit == screenHits.size();
         QString label = zone.value("label").toString();
@@ -792,27 +768,24 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
                 active = selectedSoft == index;
             }
         }
-        const TileFace* sprite = slotCell ? tileFace(cellStyle) : nullptr;
+        const TileFace* sprite = slotCell ? tileFace(style) : nullptr;
         if (sprite != nullptr) {
             // Плитки заданы спрайтом (как у 1000): рисуем его, цвет не меняется.
             paintTileFace(p, rect, *sprite);
             paintTileHighlight(p, rect, radius, active, hover);
         } else {
-            // Плитка ровно такая же, как у 900; перекрашивается цветом плиток пульта.
-            // Кнопка экрана (ScreenKey/ScreenSide) может иметь свои цвета: поля color и border ячейки.
-            const QColor own(zone.value("color").toString());
-            const QColor ownBorder(zone.value("border").toString());
-            paintPill(p, rect, active, hover, own.isValid() ? own : cellColor, ownBorder.isValid() ? ownBorder : borderColor);
+            // Плитка ровно такая же, как у 900; цвет и рамка — по каскаду cell → screen.cell → tiles.
+            paintPill(p, rect, active, hover, style.color, style.border);
         }
         if (!label.isEmpty()) {
             // Те же размеры шрифта и расположение, что у классических списков и команд.
             // Подпись со значком слева — только на широкой плитке списка (как у 900); на узкой — по центру.
             const bool rows = activityScreen && rect.width() >= refW * 0.6;
-            QFont tileFont = font();
-            tileFont.setPixelSize(rows ? 17 : std::clamp(static_cast<int>(std::lround(rect.width() * 0.14)), 10, 14));
-            tileFont.setBold(true);
+            QFont tileFont = screenFont(p, labelFont.bold);
+            tileFont.setPixelSize(labelFont.size.value_or(
+                rows ? 17 : std::clamp(static_cast<int>(std::lround(rect.width() * 0.14)), 10, 14)));
             p.setFont(tileFont);
-            p.setPen(Qt::white);
+            p.setPen(style.textColor);
             if (rows) {
                 QRectF text = rect.adjusted(10, 0, -10, 0);
                 if (currentScreen != Screen::Devices) {
@@ -856,7 +829,10 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
     const qreal refH = ref[1].toDouble();
     const auto zones = layout.value("cells").toArray();
     const QRectF lcd = toWidget(screenRect());
-    const QJsonObject tile = tileStyle(layout, tiles);
+    // Плитки собранного экрана: `cell` экрана → `tiles` пульта (как и у сетки).
+    QJsonObject styleRemote = savedProfile;
+    styleRemote["tiles"] = tiles;
+    const auto tile = remoteSchema::resolveCellStyle(QJsonObject(), layout, styleRemote);
 
     p.save();
     QPainterPath clip;
@@ -919,8 +895,12 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
         }
     }
     const QColor shadow(0, 0, 0, 160);
-    // цвет подписи на плитке (`cell.text`): у светлых плиток 1000 тёмный, без тени
-    const QColor tileText(tile.value("text").toString());
+    // цвет подписи на плитке (`cell.text`): у светлых плиток 1000 тёмный, без тени.
+    // «Задан» — ключ есть на уровне экрана или пульта; иначе подпись белая с тенью.
+    const QJsonObject screenCell = layout.value("cell").toObject();
+    const bool customTileText = screenCell.contains("text") || screenCell.contains("textColor")
+                             || tiles.contains("text") || tiles.contains("textColor");
+    const QColor tileText = customTileText ? tile.textColor : QColor();
 
     // Подписи плиток — одним размером на экране (доля высоты плитки). Не помещается
     // в строку — переносится на вторую; уменьшается только то, что не влезает и в две
@@ -976,11 +956,10 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
             }
             if (const TileFace* face = tileFace(tile)) {
                 paintTileFace(p, rect, *face); // уменьшенная плитка активностей (избранное)
-            } else if (tile.contains("image")) {
+            } else if (tile.hasImage()) {
                 // картинка плитки не загрузилась: ровная заливка цветом плиток
-                const QColor border(tile.value("border").toString());
-                p.setPen(border.isValid() ? QPen(border, 1.0) : QPen(Qt::NoPen));
-                p.setBrush(QColor(tile.value("color").toString()));
+                p.setPen(QPen(tile.border, 1.0));
+                p.setBrush(tile.color);
                 p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
             }
             paintTileHighlight(p, rect, radius, cell.active, hover);

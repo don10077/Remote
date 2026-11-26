@@ -6,6 +6,7 @@
 #include "configDocumentImpl.h"
 
 #include "activityTemplate.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
 #include <cctype>
@@ -256,6 +257,27 @@ pugi::xml_node insertDevice(pugi::xml_node root, pugi::xml_node device) {
 } // namespace
 
 Result<void> ConfigDocument::checkIrData() const {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        // Device Sequence: команды ссылаются на записанные последовательности; IrProto не нужен.
+        const bool usesSequences = std::ranges::any_of(impl_->model.devices, [](const model::Device& device) {
+            return std::ranges::any_of(device.commands, [](const model::Command& command) {
+                return command.press.has_value() || command.hold.has_value();
+            });
+        });
+        if (!usesSequences) {
+            return {};
+        }
+        const detail::SequenceFile& file = impl_->ir->sequences;
+        if (!file.present) {
+            return makeError(ErrorCode::Format,
+                             "file SsIr.bin is missing — Device Sequence commands cannot be copied without it");
+        }
+        if (!file.table) {
+            return wrapError(ErrorCode::Format, *file.error, "file SsIr.bin could not be read");
+        }
+        return {};
+    }
+
     bool usesProtocols = false;
     bool usesRawCodes = false;
     for (const auto& device : impl_->model.devices) {
@@ -284,6 +306,9 @@ Result<void> ConfigDocument::checkIrData() const {
 }
 
 Result<std::string> ConfigDocument::importDevice(const ConfigDocument& source, const std::string& deviceId) {
+    if (irStorage() == IrStorage::DeviceSequence || source.irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
     const Impl& from = *source.impl_;
     const model::Device* sourceDevice = from.model.findDevice(deviceId);
     if (sourceDevice == nullptr) {
