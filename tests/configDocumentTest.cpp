@@ -124,6 +124,54 @@ TEST(ConfigDocument, SaveAsCopiesCompanionFiles) {
     EXPECT_EQ(readText(temp.path() / "SsIr.bin"), std::string(files.ssIr.begin(), files.ssIr.end()));
 }
 
+TEST(ConfigDocument, FolderSaveWritesActionListsForTheFamilyThatNeedsTheFile) {
+    harmony::test::ConfigFixtureFolder fixture;  // ActionLists.xml в исходной папке нет
+    ConfigDocument document = openFolder(fixture.path());
+    harmony::test::TempFolder temp("source-file-set");
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    // 900 хранит определения действий в этом файле: без него кнопкам нечего исполнять,
+    // поэтому сохранённый проект получает его, даже если в исходной папке файла не было.
+    EXPECT_TRUE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
+    const std::string saved = readText(temp.path() / "ActionLists.xml");
+    EXPECT_NE(saved.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos);
+    for (const char* name : {"UserConfiguration.xml", "IrProto.bin", "SsIr.bin"}) {
+        EXPECT_TRUE(std::filesystem::exists(temp.path() / name)) << name;
+    }
+}
+
+TEST(ConfigDocument, FolderSaveKeepsActionListsFromTheSource) {
+    harmony::test::ConfigFixtureFolder fixture;
+    const std::string source =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<Root><ActionList name=\"100_PowerToggle_Hold\"><Action><Target>Device</Target>"
+        "<Operation><Name>SendCommand</Name><Parameter name=\"DeviceId\">100</Parameter>"
+        "<Parameter name=\"Command\">PowerToggle</Parameter><Parameter name=\"Modifier\">Hold</Parameter>"
+        "</Operation></Action></ActionList></Root>";
+    writeFile(fixture.path() / "ActionLists.xml", source);
+    ConfigDocument document = openFolder(fixture.path());
+    harmony::test::TempFolder temp("action-lists");
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    const std::string saved = readText(temp.path() / "ActionLists.xml");
+    EXPECT_NE(saved.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos) << saved;
+}
+
+TEST(ConfigDocument, NewConfigKeepsItsOwnActionListsOnSecondSave) {
+    harmony::test::TempFolder temp("new-config-twice");
+    ConfigDocument document = ConfigDocument::createNew("Новая");
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+    const std::string first = readText(temp.path() / "ActionLists.xml");
+
+    ASSERT_TRUE(document.save());
+
+    // Файл нужен семейству 900, поэтому он остаётся и при повторном сохранении.
+    EXPECT_EQ(readText(temp.path() / "ActionLists.xml"), first);
+}
+
 TEST(ConfigDocument, SaveWritesIntoOwnFolder) {
     harmony::test::ConfigFixtureFolder fixture;
     ConfigDocument document = openFolder(fixture.path());

@@ -214,6 +214,10 @@ namespace {
 /// Общая часть setHardMacro/setSoftMacro: шаги — в ActionLists.xml, кнопка — @p place.
 Result<void> setMacro(ConfigDocument::Impl& impl, const ButtonOwner& owner, bool soft, const std::string& key,
                       int position, const std::string& label, const Macro& steps) {
+    if (detail::actionStorage(impl) == ActionStorage::EmbeddedInUserConfiguration) {
+        // Определения действий этого семейства лежат внутри UserConfiguration.xml: писателя нет.
+        return detail::actionEditError();
+    }
     if (auto checked = checkSteps(impl.model, owner, steps); !checked) {
         return checked;
     }

@@ -87,7 +87,8 @@ const std::array<RemoteFamily, 9> kFamilies = {{
      .wideTextCodes = true, .monoGlyphs = false, .nestedDrawingFollows0x16 = true,
      .commandIndexShift = 0, .sectionFirstSplit = -1, .sectionSecondSplit = -1,
      .sectionSlots = {}, .screen = {}, .answerableFiles = {}, .buttonIcons = kFirmwareIcons,
-     .irStorage = IrStorage::DeviceSequence},
+     .irStorage = IrStorage::DeviceSequence,
+     .actionStorage = ActionStorage::EmbeddedInUserConfiguration},
     // Имена применяются только на пути записи: при чтении образа One значок — безымянный
     // битмап picture bank, имя не восстанавливается.
     {.architecture = 12, .title = "One", .container = formats::ContainerFamily::Arch12,
@@ -135,6 +136,11 @@ const RemoteFamily* remoteFamily(int architecture) {
 IrStorage irStorageOf(int architecture) {
     const auto* family = remoteFamily(architecture);
     return family != nullptr ? family->irStorage : IrStorage::ProtocolCode;
+}
+
+ActionStorage actionStorageOf(int architecture) {
+    const auto* family = remoteFamily(architecture);
+    return family != nullptr ? family->actionStorage : ActionStorage::SeparateFile;
 }
 
 const AnswerableFile* answerableFile(int architecture, std::string_view path) {

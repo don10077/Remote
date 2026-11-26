@@ -368,6 +368,7 @@ Result<void> ConfigDocument::replaceContent(const ConfigDocument& source) {
     impl_->model = source.impl_->model;
     impl_->ir = source.impl_->ir;
     impl_->actionLists = source.impl_->actionLists;
+    impl_->actionListsFromSource = source.impl_->actionListsFromSource;
     if (source.impl_->package) {
         impl_->package = source.impl_->package; // настройки пульта и скрипты — с пульта
     }
@@ -560,6 +561,7 @@ Result<ConfigDocument> ConfigDocument::fromFiles(const Files& files, std::string
     }
     Impl& impl = *document->impl_;
     impl.actionLists = files.actionLists;
+    impl.actionListsFromSource = !files.actionLists.empty();
     detail::IrData ir;
     if (!files.irProto.empty()) {
         ir.irProto = makeTable(files.irProto, &formats::parseIrProto);
@@ -650,6 +652,7 @@ Result<ConfigDocument> ConfigDocument::open(const std::filesystem::path& path) {
     Impl& impl = *document->impl_;
     impl.folder = folder;
     impl.actionLists = readFile(folder / detail::kActionListsFileName).value_or(std::string());
+    impl.actionListsFromSource = !impl.actionLists.empty();
     detail::IrData ir;
     ir.irProto = readTable(folder / formats::kIrProtoFileName, &formats::parseIrProto);
     if (const auto ssIr = readFile(folder / formats::kSsIrFileName)) {
@@ -778,8 +781,14 @@ Result<void> writeAll(ConfigDocument::Impl& impl, const std::filesystem::path& f
         bool installed = false;
     };
     std::vector<Pending> pending = {
-        {.name = std::string(formats::kUserConfigurationFileName), .content = files->userConfiguration},
-        {.name = std::string(detail::kActionListsFileName), .content = files->actionLists}};
+        {.name = std::string(formats::kUserConfigurationFileName), .content = files->userConfiguration}};
+    // Сохранённая папка — набор данных для пульта: файл пишется, когда его требует семейство
+    // целевой модели, или когда он был в источнике. Для 1100 определения действий лежат внутри
+    // UserConfiguration.xml, поэтому отдельного файла в проекте нет.
+    if (detail::writesActionLists(impl)) {
+        pending.push_back({.name = std::string(detail::kActionListsFileName),
+                           .content = files->actionLists});
+    }
     for (const auto& [name, bytes] : std::array{
              std::pair{formats::kIrProtoFileName, &files->irProto},
              std::pair{formats::kSsIrFileName, &files->ssIr}}) {

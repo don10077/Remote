@@ -20,15 +20,43 @@ namespace harmony {
 using detail::findById;
 using detail::mutate;
 
-std::string ConfigDocument::targetRemote() const {
-    const auto target = model().property("HarmonyTargetRemote");
-    if (!target.empty()) return target;
-    const auto* model = catalogModelBySkin(identity().skin);
+namespace detail {
+
+std::string targetRemoteOf(const ConfigDocument::Impl& impl) {
+    const auto target = impl.model.property("HarmonyTargetRemote");
+    if (!target.empty()) {
+        return target;
+    }
+    // Документ без пакета использует значение identity по умолчанию (тот же путь, что identity()).
+    const formats::RemoteIdentity identity =
+        impl.package ? impl.package->identity : formats::RemoteIdentity{};
+    const auto* model = catalogModelBySkin(identity.skin);
     return model ? std::string(model->id) : std::string();
 }
 
+ModelInfo targetModel(const ConfigDocument::Impl& impl) {
+    return modelInfo(targetRemoteOf(impl));
+}
+
+ActionStorage actionStorage(const ConfigDocument::Impl& impl) {
+    return actionStorageOf(targetModel(impl).architecture);
+}
+
+bool writesActionLists(const ConfigDocument::Impl& impl) {
+    // Семейство хранит определения действий в файле — файл нужен пульту. Если же определения
+    // лежат внутри UserConfiguration.xml, отдельный файл пишется только когда он был
+    // в источнике: нового файла в сохранённом проекте нет.
+    return actionStorage(impl) == ActionStorage::SeparateFile || impl.actionListsFromSource;
+}
+
+} // namespace detail
+
+std::string ConfigDocument::targetRemote() const {
+    return detail::targetRemoteOf(*impl_);
+}
+
 ModelInfo ConfigDocument::targetModel() const {
-    return modelInfo(targetRemote());
+    return detail::targetModel(*impl_);
 }
 
 IrStorage ConfigDocument::irStorage() const {

@@ -70,6 +70,19 @@ enum class IrStorage {
 };
 
 /**
+ * @brief Где семейство хранит определения действий кнопок.
+ *
+ * У 900 — отдельный файл ActionLists.xml: в снятой копии 507 определений, а в
+ * UserConfiguration.xml только ссылки кнопок. У 1100 определения лежат внутри
+ * UserConfiguration.xml, отдельного файла в снятой копии нет. Это свойство семейства,
+ * а не проверка id модели.
+ */
+enum class ActionStorage {
+    SeparateFile,                ///< ActionLists.xml
+    EmbeddedInUserConfiguration, ///< <ActionList> внутри UserConfiguration.xml
+};
+
+/**
  * @brief Описание семейства архитектуры.
  *
  * S1 содержит ключ, название, рамку контейнера и экран. S2 добавляет поля по каждой
@@ -102,6 +115,9 @@ struct RemoteFamily {
     /// Способ хранения ИК-данных команд (D1). По умолчанию — протокол и записанный код 900.
     IrStorage irStorage = IrStorage::ProtocolCode;
 
+    /// Где семейство хранит определения действий кнопок (D2.2). По умолчанию — отдельный файл.
+    ActionStorage actionStorage = ActionStorage::SeparateFile;
+
     /// @return фактический слот секции по логическому номеру; nullopt — секции нет.
     [[nodiscard]] std::optional<unsigned> sectionSlot(unsigned base) const {
         if (!sectionSlots.empty()) {
@@ -127,6 +143,8 @@ struct RemoteFamily {
 [[nodiscard]] const RemoteFamily* remoteFamily(int architecture);
 /// @return способ хранения ИК-данных семейства; неизвестная архитектура — ProtocolCode.
 [[nodiscard]] IrStorage irStorageOf(int architecture);
+/// @return где семейство хранит определения действий; неизвестная архитектура — SeparateFile.
+[[nodiscard]] ActionStorage actionStorageOf(int architecture);
 /// @return строка файла по пути для архитектуры; nullptr — такой строки в семействе нет.
 [[nodiscard]] const AnswerableFile* answerableFile(int architecture, std::string_view path);
 /// @return true, если ответ на этот путь подтверждён именно на этой модели семейства.

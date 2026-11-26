@@ -1,21 +1,28 @@
 /**
  * @file deviceSequenceTest.cpp
- * @brief D1: команды Device Sequence пульта 1100 — ссылки Press/Hold, сигналы и запрет правок.
+ * @brief D1 и D2 для команд Device Sequence пульта 1100: ссылки Press/Hold, сигналы,
+ *        запрет правок и экспорт пакета без потери исходных данных. Набор файлов сохраняет
+ *        то, что требует семейство: файл определений действий у 1100 не пишется.
  *
  * Конфигурация и SsIr.bin собраны в коде (правило 19): ожидания следуют из раскладки
- * фикстуры, а не из настоящего дампа. Настоящий дамп проверяется отдельной служебной
- * сверкой (см. отчёт D1).
+ * фикстуры, а не из настоящего дампа. Настоящий дамп проверяется отдельной регрессией,
+ * которая без `dumps/` пропускается.
  */
 
 #include "configFixtures.h"
+#include "dumpFiles.h"
 #include "formatFixtures.h"
 
+#include "harmony/core/buttonOwner.h"
 #include "harmony/core/configDocument.h"
+#include "harmony/core/formats/zipArchive.h"
+#include "harmony/core/macro.h"
 #include "harmony/core/remoteFamily.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -166,6 +173,109 @@ const harmony::model::Command* commandOf(const ConfigDocument& document, const s
     return device != nullptr ? device->findCommand(name) : nullptr;
 }
 
+harmony::formats::Bytes bytesOf(const std::string& text) {
+    return {text.begin(), text.end()};
+}
+
+/// XML со встроенным ActionList у корня — так пульт 1100 хранит действия кнопок.
+std::string deviceSequenceXmlWithActionLists() {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<Root>"
+           "<Properties><Property name=\"version\">1.0</Property>"
+           "<Property name=\"HarmonyTargetRemote\">1100</Property></Properties>"
+           "<Controller><Id>0</Id><Type>Device Sequence</Type>"
+           "<Presentation><Label>1100</Label></Presentation></Controller>"
+           "<Device><Id>100</Id><Type>Television</Type><Manufacturer>Test</Manufacturer><Model>Set</Model>"
+           "<Presentation><Label>TV</Label><ControlGroup name=\"Misc\"><Button>"
+           "<Label>Питание</Label><Position>1</Position>"
+           "<ActionId>100_PowerToggle_Hold</ActionId></Button></ControlGroup>"
+           "</Presentation><Commands>"
+           "<Command><Name>PowerToggle</Name><Data><ControllerId>0</ControllerId>"
+           "<Press><DeviceIndex>0</DeviceIndex><SequenceIndex>0</SequenceIndex></Press>"
+           "<Hold><DeviceIndex>0</DeviceIndex><SequenceIndex>1</SequenceIndex></Hold></Data></Command>"
+           "</Commands></Device>"
+           "<ActionList name=\"100_PowerToggle_Hold\"><Action><Target>Device</Target>"
+           "<Operation><Name>SendCommand</Name><Parameter name=\"DeviceId\">100</Parameter>"
+           "<Parameter name=\"Command\">PowerToggle</Parameter><Parameter name=\"Modifier\">Hold</Parameter>"
+           "</Operation></Action></ActionList>"
+           "</Root>";
+}
+
+/**
+ * @brief Пакет 1100, как его пишет пульт: XML, SsIr.bin и служебные файлы.
+ *
+ * ActionLists.xml и IrProto.bin в пакете нет — так же, как в снятой копии. Ожидания теста
+ * следуют из этой раскладки, а не из содержимого дампа (правило 19).
+ */
+harmony::formats::ZipArchive deviceSequenceArchive(const std::string& xml = deviceSequenceXmlWithActionLists()) {
+    constexpr std::uint32_t kTime = 1'700'000'000;
+    harmony::formats::ZipArchive archive;
+    const auto add = [&](const std::string& name, std::uint32_t mode, const harmony::formats::Bytes& content) {
+        archive.entries.push_back(harmony::formats::makeEntry(name, mode, content, kTime));
+    };
+    add("userconfig/", 040775, {});
+    add("userconfig/UserConfiguration.xml", 0100775, bytesOf(xml));
+    add("userconfig/RamInitialise.bin", 0100775, {1, 2, 3, 4});
+    add("userconfig/SsRf.bin", 0100775, {5, 6, 7});
+    add("userconfig/SsIr.bin", 0100775, deviceSequenceFile());
+    add(".version", 0100666, bytesOf("0x04 0x00 0x00 0x00\r\n"));
+    add("platformconfig/", 040777, {});
+    add("platformconfig/system_volume.dat", 0100600, {8});
+    return archive;
+}
+
+/// Архив внутри .EZHex без утверждений: тест сам решает, пропускать файл или проверять.
+harmony::formats::ZipArchive sourceArchive(const harmony::formats::Bytes& bytes) {
+    auto container = harmony::formats::parseEzHex(bytes);
+    if (!container) {
+        return {};
+    }
+    auto zip = harmony::formats::readZip(container->payload);
+    return zip ? std::move(*zip) : harmony::formats::ZipArchive{};
+}
+
+/// Пакет фикстуры как файл .EZHex: архив плюс заголовок контейнера.
+harmony::formats::Bytes deviceSequencePacket() {
+    harmony::formats::EzHex file;
+    file.identity = {11, 63};
+    file.payload = harmony::formats::writeZip(deviceSequenceArchive());
+    return *harmony::formats::writeEzHex(file);
+}
+
+harmony::formats::ZipArchive readArchive(const harmony::formats::Bytes& bytes) {
+    auto container = harmony::formats::parseEzHex(bytes);
+    EXPECT_TRUE(container) << (container ? "" : container.error().message);
+    if (!container) {
+        return {};
+    }
+    auto archive = harmony::formats::readZip(container->payload);
+    EXPECT_TRUE(archive) << (archive ? "" : archive.error().message);
+    return archive ? std::move(*archive) : harmony::formats::ZipArchive{};
+}
+
+std::vector<std::string> namesOf(const harmony::formats::ZipArchive& archive) {
+    std::vector<std::string> names;
+    for (const auto& entry : archive.entries) {
+        names.push_back(entry.name);
+    }
+    return names;
+}
+
+harmony::formats::Bytes contentOf(const harmony::formats::ZipArchive& archive, const std::string& name) {
+    const auto* entry = archive.find(name);
+    if (entry == nullptr) {
+        return {};
+    }
+    auto content = harmony::formats::entryContent(*entry);
+    EXPECT_TRUE(content) << (content ? "" : content.error().message);
+    return content ? std::move(*content) : harmony::formats::Bytes{};
+}
+
+std::string textOfContent(const harmony::formats::ZipArchive& archive, const std::string& name) {
+    const harmony::formats::Bytes content = contentOf(archive, name);
+    return std::string(content.begin(), content.end());
+}
+
 } // namespace
 
 TEST(DeviceSequence, FamilyDataNamesTheIrStorage) {
@@ -178,6 +288,20 @@ TEST(DeviceSequence, FamilyDataNamesTheIrStorage) {
         const auto* other = harmony::remoteFamily(architecture);
         ASSERT_TRUE(other) << architecture;
         EXPECT_EQ(other->irStorage, harmony::IrStorage::ProtocolCode) << architecture;
+    }
+}
+
+TEST(DeviceSequence, FamilyDataNamesTheActionStorage) {
+    const auto* family = harmony::remoteFamily(11);
+    ASSERT_TRUE(family);
+    // В снятой копии 1100 файла нет: определения действий лежат внутри UserConfiguration.xml.
+    EXPECT_EQ(family->actionStorage, harmony::ActionStorage::EmbeddedInUserConfiguration);
+
+    // 900: файл нужен — в нём 507 определений, в UserConfiguration.xml только ссылки кнопок.
+    for (const int architecture : {8, 9, 10, 12, 14, 15, 16, 17}) {
+        const auto* other = harmony::remoteFamily(architecture);
+        ASSERT_TRUE(other) << architecture;
+        EXPECT_EQ(other->actionStorage, harmony::ActionStorage::SeparateFile) << architecture;
     }
 }
 
@@ -313,4 +437,246 @@ TEST(DeviceSequence, IrEditsAreRejected) {
     const auto imported = document.importDevice(*source, harmony::test::kTvId);
     ASSERT_FALSE(imported);
     EXPECT_EQ(imported.error().code, ErrorCode::Unsupported);
+}
+
+// ——— D2: экспорт пакета 1100 без потери исходных данных ———
+
+TEST(DeviceSequence, ExportKeepsThePacketFileSet) {
+    const harmony::formats::ZipArchive source = deviceSequenceArchive();
+    const harmony::formats::Bytes packet = deviceSequencePacket();
+
+    auto document = ConfigDocument::fromEzHex(packet, "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+
+    // Файл попадает в пакет только если он был в исходном: пульт 1100 ActionLists.xml не пишет.
+    const auto archive = readArchive(*bytes);
+    EXPECT_EQ(archive.find("userconfig/ActionLists.xml"), nullptr);
+    EXPECT_EQ(namesOf(archive), namesOf(source));
+}
+
+TEST(DeviceSequence, ExportKeepsUnknownFilesByteForByte) {
+    const harmony::formats::ZipArchive source = deviceSequenceArchive();
+
+    auto document = ConfigDocument::fromEzHex(deviceSequencePacket(), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    const auto archive = readArchive(*bytes);
+
+    for (const char* name : {"userconfig/RamInitialise.bin", "userconfig/SsRf.bin",
+                             "platformconfig/system_volume.dat", ".version"}) {
+        EXPECT_EQ(contentOf(archive, name), contentOf(source, name)) << name;
+    }
+    // Команды Device Sequence — в том же SsIr.bin, что и в исходном пакете.
+    EXPECT_EQ(contentOf(archive, "userconfig/SsIr.bin"), contentOf(source, "userconfig/SsIr.bin"));
+    EXPECT_EQ(archive.find("userconfig/IrProto.bin"), nullptr);
+}
+
+TEST(DeviceSequence, ReopenedExportKeepsModelAndSequences) {
+    auto document = ConfigDocument::fromEzHex(deviceSequencePacket(), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    auto reopened = ConfigDocument::fromEzHex(*bytes, "1100");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+
+    const auto* device = reopened->model().findDevice("100");
+    ASSERT_NE(device, nullptr);
+    EXPECT_EQ(device->label, "TV");
+    const auto* command = device->findCommand("PowerToggle");
+    ASSERT_NE(command, nullptr);
+    ASSERT_TRUE(command->press);
+    EXPECT_EQ(command->press->device, 0);
+    EXPECT_EQ(command->press->sequence, 0);
+
+    const auto details = reopened->commandDetails("100", "PowerToggle");
+    ASSERT_TRUE(details) << details.error().message;
+    EXPECT_TRUE(details->deviceSequence);
+    EXPECT_EQ(details->signal.durations, (std::vector<int>{9000, -4500, 560}));
+}
+
+TEST(DeviceSequence, ExportAfterEditKeepsEmbeddedActionLists) {
+    const harmony::formats::ZipArchive source = deviceSequenceArchive();
+
+    auto document = ConfigDocument::fromEzHex(deviceSequencePacket(), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    // Правка подписи: XML пересобирается из дерева, поэтому узел ActionList должен в нём остаться.
+    ASSERT_TRUE(document->setDeviceLabel("100", "Телевизор"));
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+
+    const auto archive = readArchive(*bytes);
+    const std::string xml = textOfContent(archive, "userconfig/UserConfiguration.xml");
+    EXPECT_NE(xml.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos) << xml;
+    EXPECT_NE(xml.find("Телевизор"), std::string::npos) << xml;
+    // Служебные файлы правка подписи не затрагивает.
+    EXPECT_EQ(contentOf(archive, "userconfig/SsIr.bin"), contentOf(source, "userconfig/SsIr.bin"));
+    EXPECT_EQ(namesOf(archive), namesOf(source));
+}
+
+// Регрессия на настоящих пакетах (dumps/, не в git — правило 19): экспорт без правок
+// повторяет архив байт в байт, включая файлы, которых программа не знает. Файлы,
+// которые программа отвергает (повреждённый контейнер), здесь не проверяются: их
+// проверяет ezhexTest.
+TEST(DeviceSequence, RealDumpExportIsByteForByte) {
+    std::vector<std::filesystem::path> dumps = harmony::test::dumpFiles("EZHex", "*.EZHex");
+    const auto sequence = harmony::test::dumpFiles("Json/1100", "*.EZHex");
+    dumps.insert(dumps.end(), sequence.begin(), sequence.end());
+    if (dumps.empty()) GTEST_SKIP() << "dumps/ нет — только на машине владельца";
+
+    std::size_t checked = 0;
+    for (const auto& path : dumps) {
+        const harmony::formats::Bytes source = harmony::test::readFile(path);
+        auto document = ConfigDocument::fromEzHex(source, path.stem().string());
+        if (!document) {
+            continue;
+        }
+
+        const auto exported = document->toEzHex(false);
+        ASSERT_TRUE(exported) << path.string() << ": " << exported.error().message;
+
+        const harmony::formats::ZipArchive before = sourceArchive(source);
+        if (before.entries.empty()) {
+            continue; // двоичный образ без ZIP-архива — не пакет конфигурации
+        }
+
+        const auto container = harmony::formats::parseEzHex(source);
+        const auto written = harmony::formats::parseEzHex(*exported);
+        EXPECT_TRUE(written->identity.sameModel(container->identity)) << path.string();
+        EXPECT_EQ(written->header, container->header) << path.string();
+
+        // Неизменённый пакет собирается обратно целиком: порядок записей, права, сжатие, время.
+        EXPECT_EQ(written->payload, container->payload) << path.string();
+
+        const harmony::formats::ZipArchive after = sourceArchive(*exported);
+        EXPECT_EQ(namesOf(after), namesOf(before)) << path.string();
+        for (const auto& entry : before.entries) {
+            EXPECT_EQ(contentOf(after, entry.name), contentOf(before, entry.name))
+                << path.string() << " " << entry.name;
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0U) << "в дампах нет ZIP-пакетов";
+}
+
+// Два экспорта одного дампа: без правок и с одной изменённой подписью. Отличаться должен
+// только UserConfiguration.xml — файл тот же, набор файлов тот же.
+TEST(DeviceSequence, RealDumpTwoExportsDifferOnlyInXml) {
+    const auto dumps = harmony::test::dumpFiles("Json/1100", "*.EZHex");
+    if (dumps.empty()) GTEST_SKIP() << "dumps/ нет — только на машине владельца";
+
+    for (const auto& path : dumps) {
+        const harmony::formats::Bytes source = harmony::test::readFile(path);
+        auto document = ConfigDocument::fromEzHex(source, "1100");
+        ASSERT_TRUE(document) << path.string() << ": " << document.error().message;
+        const auto plain = document->toEzHex(false);
+        ASSERT_TRUE(plain) << path.string() << ": " << plain.error().message;
+
+        ASSERT_FALSE(document->model().devices.empty()) << path.string();
+        const std::string deviceId = document->model().devices.front().id;
+        ASSERT_TRUE(document->setDeviceLabel(deviceId, "Проверка D2"))
+            << path.string() << ": " << document->setDeviceLabel(deviceId, "Проверка D2").error().message;
+        const auto edited = document->toEzHex(false);
+        ASSERT_TRUE(edited) << path.string() << ": " << edited.error().message;
+
+        const harmony::formats::ZipArchive before = sourceArchive(*plain);
+        if (before.entries.empty()) {
+            continue; // двоичный образ без ZIP-архива
+        }
+        const harmony::formats::ZipArchive after = sourceArchive(*edited);
+        EXPECT_EQ(namesOf(after), namesOf(before)) << path.string();
+
+        std::size_t changed = 0;
+        for (const auto& entry : before.entries) {
+            const harmony::formats::Bytes content = contentOf(after, entry.name);
+            if (content != contentOf(before, entry.name)) {
+                EXPECT_EQ(entry.name, "userconfig/UserConfiguration.xml") << path.string() << " " << entry.name;
+                ++changed;
+            }
+        }
+        EXPECT_EQ(changed, 1U) << path.string();
+        EXPECT_NE(textOfContent(after, "userconfig/UserConfiguration.xml").find("Проверка D2"),
+                  std::string::npos) << path.string();
+    }
+}
+
+TEST(DeviceSequence, DeviceSequenceFamilyDoesNotCreateActionListsFile) {
+    harmony::test::TempFolder temp("new-project-1100");
+    ConfigDocument document = ConfigDocument::createNew("Новый");
+    ASSERT_TRUE(document.setTargetRemote("1100"));
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    // Семейство хранит определения действий внутри UserConfiguration.xml. Отдельный файл
+    // пульт не читает, поэтому в сохранённом проекте его быть не должно.
+    EXPECT_FALSE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
+    for (const char* name : {"UserConfiguration.xml", "IrProto.bin", "SsIr.bin"}) {
+        EXPECT_TRUE(std::filesystem::exists(temp.path() / name)) << name;
+    }
+
+    const auto bytes = document.toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    const auto archive = readArchive(*bytes);
+    std::string listed;
+    for (const auto& name : namesOf(archive)) {
+        listed += (listed.empty() ? "" : ", ") + name;
+    }
+    EXPECT_EQ(archive.find("userconfig/ActionLists.xml"), nullptr) << listed;
+}
+
+TEST(DeviceSequence, ProtocolCodeFamilyStillCreatesActionListsFile) {
+    harmony::test::TempFolder temp("new-project-900");
+    // Целевая модель нового проекта по умолчанию — 900.
+    ConfigDocument document = ConfigDocument::createNew("Новый");
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    // Для 900 файл нужен: определения действий больше негде сохранить.
+    EXPECT_TRUE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
+}
+
+TEST(DeviceSequence, ActionListsFileFromTheSourceIsPreserved) {
+    harmony::formats::ZipArchive source = deviceSequenceArchive();
+    const std::string sourceFile = "<Root><ActionList name=\"100_PowerToggle_Hold\"/></Root>";
+    source.entries.push_back(harmony::formats::makeEntry("userconfig/ActionLists.xml", 0100775,
+                                                          bytesOf(sourceFile), 1'700'000'000));
+
+    harmony::formats::EzHex packet;
+    packet.identity = {11, 63};
+    packet.payload = harmony::formats::writeZip(source);
+    auto document = ConfigDocument::fromEzHex(*harmony::formats::writeEzHex(packet), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    const auto archive = readArchive(*bytes);
+
+    // Файл был в источнике — он сохраняется, данные источника не теряются.
+    const auto* entry = archive.find("userconfig/ActionLists.xml");
+    ASSERT_NE(entry, nullptr);
+    EXPECT_NE(textOfContent(archive, "userconfig/ActionLists.xml").find("100_PowerToggle_Hold"),
+              std::string::npos);
+}
+
+TEST(DeviceSequence, MacroButtonsAreRejectedForDeviceSequenceFamily) {
+    auto document = openDeviceSequence();
+    const harmony::MacroStep step{"100", harmony::StateStep::press("PowerToggle")};
+    const harmony::Macro steps = {{step}};
+
+    // Писателя определений действий в UserConfiguration.xml нет, поэтому шаги макроса
+    // сохранить некуда: правка отклоняется, а не создаёт файл, который пульт не прочитает.
+    const auto hard = document.setHardMacro(harmony::ButtonOwner::device("100"), "Red", steps);
+    ASSERT_FALSE(hard);
+    EXPECT_EQ(hard.error().code, ErrorCode::Unsupported);
+
+    const auto soft = document.setSoftMacro(harmony::ButtonOwner::device("100"), 1, "Макрос",
+                                            steps);
+    ASSERT_FALSE(soft);
+    EXPECT_EQ(soft.error().code, ErrorCode::Unsupported);
 }

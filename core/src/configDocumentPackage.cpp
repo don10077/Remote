@@ -222,7 +222,8 @@ Result<ConfigDocument> ConfigDocument::openUserXml(const formats::EzHex& contain
         return document;
     }
     document->impl_->package = std::make_shared<const detail::Package>(detail::Package{
-        .header = container.header, .identity = container.identity, .archive = std::move(*archive)});
+        .header = container.header, .identity = container.identity, .archive = std::move(*archive),
+        .fromPacket = true});
     return document;
 }
 
@@ -283,6 +284,7 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote) const 
     }
     const std::int64_t now = std::time(nullptr);
     formats::ZipArchive archive = impl_->package ? impl_->package->archive : skeleton(now);
+    const bool programFileSet = impl_->package == nullptr || !impl_->package->fromPacket;
 
     // Файлы конфигурации: изменившиеся пересжимаются, остальные остаются байт в байт.
     for (const PackedFile& file : packedFiles()) {
@@ -297,7 +299,11 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote) const 
             if (auto replaced = formats::setContent(*entry, content); !replaced) {
                 return std::unexpected(std::move(replaced.error()));
             }
-        } else {
+        } else if (programFileSet && (file.text != &ConfigDocument::Files::actionLists ||
+                                      detail::writesActionLists(*impl_))) {
+            // Пакет сохраняет набор файлов исходного пакета: файла, которого в нём не было,
+            // в экспорте не появляется. Исключение — файл, который требует семейство целевой
+            // модели, и архив, собранный программой (новый проект, импорт двоичного образа).
             insertIntoFolder(archive, kUserFolder, formats::makeEntry(path, remoteMode(path), content, now));
         }
     }

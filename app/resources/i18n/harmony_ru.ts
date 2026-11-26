@@ -9991,6 +9991,16 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Windows has not finished USB recovery after 30 seconds. You can continue using the application.</source>
+      <translation>Восстановление USB в Windows занимает больше 30 секунд. Вы можете продолжить работу в программе.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Windows is still processing the previous USB recovery request.</source>
+      <translation>Windows ещё выполняет предыдущий запрос на восстановление USB.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
       <source>Windows reports a problem with the Harmony USB device (code %1).</source>
       <translation>Windows сообщает о проблеме USB-устройства Harmony (код %1).</translation>
     </message>

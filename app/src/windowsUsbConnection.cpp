@@ -115,7 +115,11 @@ QString describe(const Status& status) {
 
 void recover(QWidget* parent, std::function<void()> done) {
 #ifdef Q_OS_WIN
-    if (parent->property("usbRecoveryRunning").toBool()) return;
+    if (parent->property("usbRecoveryRunning").toBool()) {
+        QMessageBox::information(parent, QObject::tr("USB connection"),
+                                 QObject::tr("Windows is still processing the previous USB recovery request."));
+        return;
+    }
     const QString command = encodedScript("usb-recover.ps1");
     if (command.isEmpty()) {
         QMessageBox::warning(parent, QObject::tr("USB connection"), QObject::tr("The USB recovery script is missing."));
@@ -144,6 +148,19 @@ void recover(QWidget* parent, std::function<void()> done) {
     progress->setWindowModality(Qt::WindowModal);
     progress->setMinimumDuration(0);
     journal::info(QObject::tr("Recovering the Harmony USB connection…"));
+    // Windows can block inside the network driver. Release the modal window while
+    // keeping the process handle and the guard until the original request finishes.
+    QTimer::singleShot(30000, progress, [parent, progress, handle] {
+        if (WaitForSingleObject(handle.get(), 0) != WAIT_TIMEOUT) return;
+        progress->hide();
+        const QString message = QObject::tr("Windows has not finished USB recovery after 30 seconds. You can continue using the application.");
+        journal::info(message);
+        auto* notice = new QMessageBox(QMessageBox::Information, QObject::tr("USB connection"),
+                                       message, QMessageBox::Ok, parent);
+        notice->setAttribute(Qt::WA_DeleteOnClose);
+        notice->setWindowModality(Qt::NonModal);
+        notice->show();
+    });
     auto* timer = new QTimer(parent);
     timer->setInterval(300);
     QObject::connect(timer, &QTimer::timeout, parent, [parent, timer, progress, handle, done = std::move(done)] {

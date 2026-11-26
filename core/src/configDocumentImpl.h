@@ -10,6 +10,7 @@
 #include "harmony/core/formats/irTables.h"
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/formats/zipArchive.h"
+#include "harmony/core/remoteFamily.h"
 
 #include "xmlDom.h"
 
@@ -53,6 +54,13 @@ struct IrData {
                      "this configuration stores IR as Device Sequences: changing the IR data is not supported yet");
 }
 
+/// Ошибка «определения действий этого семейства лежат в UserConfiguration.xml»: писателя нет.
+[[nodiscard]] inline std::unexpected<Error> actionEditError() {
+    return makeError(ErrorCode::Unsupported,
+                     "this configuration stores action definitions inside UserConfiguration.xml: "
+                     "macros cannot be created yet");
+}
+
 /// Путь в UTF-8 для сообщений об ошибках (на Windows path::string() портит кириллицу).
 [[nodiscard]] std::string pathToUtf8(const std::filesystem::path& path);
 
@@ -61,6 +69,7 @@ struct Package {
     std::string header;               ///< Заголовок .EZHex (сохраняется как был)
     formats::RemoteIdentity identity; ///< Для какого пульта
     formats::ZipArchive archive;      ///< Все файлы пульта, включая platformconfig и скрипты
+    bool fromPacket = false;          ///< Архив прочитан из файла; иначе его собрала программа
 };
 
 } // namespace detail
@@ -80,6 +89,7 @@ struct ConfigDocument::Impl {
     std::filesystem::path ezhexFile; ///< Файл .EZHex на диске; пусто — не файл
     bool importedFromBinary = false; ///< Исходный дамп при обычном «Сохранить» не заменяется проектом
     std::string actionLists;      ///< Прочитанный ActionLists.xml; пусто — файла не было
+    bool actionListsFromSource = false; ///< Файл был в источнике: содержимое сохраняет его данные
     /// IrProto.bin и SsIr.bin; не nullptr
     std::shared_ptr<const detail::IrData> ir = std::make_shared<const detail::IrData>();
     std::shared_ptr<const detail::Package> package; ///< Если открыт из .EZHex; nullptr — нет
@@ -95,6 +105,15 @@ struct ConfigDocument::Snapshot::Data {
 };
 
 namespace detail {
+
+/// Целевая модель документа: свойство HarmonyTargetRemote, иначе модель по skin из identity.
+[[nodiscard]] std::string targetRemoteOf(const ConfigDocument::Impl& impl);
+[[nodiscard]] ModelInfo targetModel(const ConfigDocument::Impl& impl);
+/// Где документ хранит определения действий — по семейству целевой модели (D2.2).
+[[nodiscard]] ActionStorage actionStorage(const ConfigDocument::Impl& impl);
+/// Пишется ли ActionLists.xml: файл был в источнике, либо его создаёт программа и семейство
+/// хранит определения действий в файле (D2.2).
+[[nodiscard]] bool writesActionLists(const ConfigDocument::Impl& impl);
 
 /// Свойство UserConfiguration.xml с форматом источника; нет свойства — формат UserXml.
 inline constexpr const char* kSourceFormatProperty = "SourceFormat";
