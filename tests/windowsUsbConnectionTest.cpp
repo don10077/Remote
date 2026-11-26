@@ -43,46 +43,92 @@ QByteArray runScript(const QString& name, const QString& fixture, int& code) {
 }
 
 TEST(WindowsUsbConnection, ActualDiagnosticScriptFindsDisabledAndReadyAdapters) {
-    for (const bool enabled : {false, true}) {
+    // Отключено — только код 22 (устройство отключено в Диспетчере устройств).
+    // Легаси-драйвер USBLAN даёт NetEnabled=False и без отключения, когда он не
+    // завершил инициализацию: такое состояние — ожидание адреса, а не отключение.
+    struct Case { int code; bool enabled; bool hasAddress; State expected; };
+    for (const Case& item : {Case{22, false, false, State::Disabled},
+                              Case{0, false, false, State::NoAddress},
+                              Case{0, true, true, State::Ready}}) {
         const QString fixture = QString::fromLatin1(R"(
 function Get-CimInstance {
     param([string]$ClassName, [string]$Filter)
     switch ($ClassName) {
-        'Win32_PnPEntity' { [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';ConfigManagerErrorCode=0} }
-        'Win32_NetworkAdapter' { [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';NetEnabled=%1;NetConnectionID='USB test';Index=3} }
-        'Win32_NetworkAdapterConfiguration' { [pscustomobject]@{IPAddress=@('169.254.1.1')} }
+        'Win32_PnPEntity' { [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';ConfigManagerErrorCode=%1} }
+        'Win32_NetworkAdapter' { [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';NetEnabled=%2;NetConnectionID='USB test';Index=3} }
+        'Win32_NetworkAdapterConfiguration' { [pscustomobject]@{IPAddress=@(%3)} }
     }
-})").arg(enabled ? "$true" : "$false");
+})").arg(item.code)
+         .arg(item.enabled ? "$true" : "$false")
+         .arg(item.hasAddress ? "'169.254.1.1'" : "@()");
         int code = -1;
         const auto status = parseStatus(runScript("usb-status.ps1", fixture, code));
         EXPECT_EQ(code, 0);
-        EXPECT_EQ(status.state, enabled ? State::Ready : State::Disabled);
+        EXPECT_EQ(status.state, item.expected);
     }
 }
 
-TEST(WindowsUsbConnection, RecoveryNeverSelectsAnotherNetworkAdapter) {
-    const QString fixture = QString::fromLatin1(R"ps(
+// Фикстура для восстановления: устройство Harmony и другое устройство, адрес опционален.
+QString recoveryFixture(int code, bool present, const QString& address) {
+    return QString::fromLatin1(R"ps(
 function Get-CimInstance {
-    param([string]$ClassName)
+    param([string]$ClassName, [string]$Filter)
     if ($ClassName -eq 'Win32_PnPEntity') {
-        [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';ConfigManagerErrorCode=0}
+        [pscustomobject]@{PNPDeviceID='USB\SOME_OTHER_DEVICE';ConfigManagerErrorCode=0;Present=$true}
+        [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';ConfigManagerErrorCode=%1;Present=%2}
+    } elseif ($ClassName -eq 'Win32_NetworkAdapter') {
+        [pscustomobject]@{PNPDeviceID='USB\SOME_OTHER_DEVICE';NetConnectionID='Ethernet';Index=1}
+        [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';NetConnectionID='Harmony *';Index=3}
     } else {
-        [pscustomobject]@{PNPDeviceID='USB\SOME_OTHER_DEVICE';NetEnabled=$true;NetConnectionID='Ethernet'}
-        [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';NetEnabled=$true;NetConnectionID='Harmony *';GUID='target-guid'}
+        if ($Filter -like '*3*') { [pscustomobject]@{IPAddress=@(%3)} }
+        else { [pscustomobject]@{IPAddress=@()} }
     }
 }
-function Get-NetAdapter {
-    param([switch]$IncludeHidden)
-    [pscustomobject]@{InterfaceGuid='other-guid';Name='Ethernet'}
-    [pscustomobject]@{InterfaceGuid='target-guid';Name='Harmony *'}
+function Disable-PnpDevice { param([string]$InstanceId, [switch]$Confirm); Write-Output "DISABLED:$InstanceId" }
+function Enable-PnpDevice { param([string]$InstanceId, [switch]$Confirm); Write-Output "ENABLED:$InstanceId" }
+)ps").arg(code).arg(present ? "$true" : "$false").arg(address);
 }
-function Restart-NetAdapter { param([object]$InputObject, [switch]$Confirm); Write-Output "RESTARTED:$($InputObject.Name)" }
-)ps");
+
+TEST(WindowsUsbConnection, RecoveryNeverSendsADisableRequestToTheHarmonyDriver) {
+    // Практика: запрос на отключение зависает внутри этого драйвера, когда он уже привязан
+    // и ждёт данные. Такое состояние — сказать пользователю переподключить кабель, ничего
+    // не посылая драйверу.
     int code = -1;
-    const QByteArray output = runScript("usb-recover.ps1", fixture, code);
+    const QByteArray output = runScript("usb-recover.ps1", recoveryFixture(0, true, "@()"), code);
     EXPECT_EQ(code, 0);
-    EXPECT_TRUE(output.contains("RESTARTED:Harmony *"));
-    EXPECT_FALSE(output.contains("RESTARTED:Ethernet"));
+    EXPECT_TRUE(output.contains("ACTION:reconnect"));
+    EXPECT_FALSE(output.contains("DISABLED:"));
+    EXPECT_FALSE(output.contains("ENABLED:"));
+    EXPECT_FALSE(output.contains("SOME_OTHER_DEVICE"));
+}
+
+TEST(WindowsUsbConnection, RecoveryEnablesOnlyTheDisabledHarmonyDevice) {
+    int code = -1;
+    const QByteArray output = runScript("usb-recover.ps1", recoveryFixture(22, true, "@()"), code);
+    EXPECT_EQ(code, 0);
+    EXPECT_TRUE(output.contains("ACTION:enable"));
+    EXPECT_TRUE(output.contains("ENABLED:USB\\VID_046D&PID_C11F\\TEST"));
+    EXPECT_FALSE(output.contains("DISABLED:"));
+    EXPECT_FALSE(output.contains("SOME_OTHER_DEVICE"));
+}
+
+TEST(WindowsUsbConnection, RecoveryActsOnTheInstanceWhenTheRemoteIsDisconnected) {
+    // Можно снять признак отключения и когда пульт сейчас не подключён: привязка
+    // произойдёт при следующем подключении кабеля.
+    int code = -1;
+    const QByteArray output = runScript("usb-recover.ps1", recoveryFixture(22, false, "@()"), code);
+    EXPECT_EQ(code, 0);
+    EXPECT_TRUE(output.contains("ACTION:enable"));
+    EXPECT_TRUE(output.contains("ENABLED:USB\\VID_046D&PID_C11F\\TEST"));
+}
+
+TEST(WindowsUsbConnection, RecoveryChangesNothingWhenTheAddressAlreadyExists) {
+    int code = -1;
+    const QByteArray output = runScript("usb-recover.ps1", recoveryFixture(0, true, "'169.254.1.1'"), code);
+    EXPECT_EQ(code, 0);
+    EXPECT_TRUE(output.contains("ACTION:none"));
+    EXPECT_FALSE(output.contains("DISABLED:"));
+    EXPECT_FALSE(output.contains("ENABLED:"));
 }
 #endif
 } // namespace

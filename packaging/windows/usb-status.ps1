@@ -21,14 +21,12 @@ try {
             $result.state = 'driver-missing'
         } else {
             $result.adapter = [string]$adapter.NetConnectionID
-            if (-not $adapter.NetEnabled) {
-                $result.state = 'disabled'
-            } else {
-                $config = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "Index = $($adapter.Index)"
-                $addresses = @($config.IPAddress | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' })
-                $result.address = $addresses -join ', '
-                $result.state = if ($addresses.Count -gt 0) { 'ready' } else { 'no-address' }
-            }
+            # NetEnabled у легаси-драйвера USBLAN не показывает отключение: он даёт
+            # False, пока драйвер не завершил инициализацию. Отключено — только код 22.
+            $config = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "Index = $($adapter.Index)"
+            $addresses = @($config.IPAddress | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' })
+            $result.address = $addresses -join ', '
+            $result.state = if ($addresses.Count -gt 0) { 'ready' } else { 'no-address' }
         }
     }
     $result | ConvertTo-Json -Compress

@@ -63,18 +63,23 @@ GPL-3.0-only without warranty. Writing changes the remote's configuration memory
 Harmony 900 uses a USB network connection. The remote normally listens at
 `169.254.1.2`, TCP port `3074`. Connection settings are available in the application.
 
-Harmony 1100 uses the same USB network connection. On Windows, open Network
-Connections (`ncpa.cpl`) and check that **RemoteControl USBLAN Adapter** is enabled.
-If it is disabled, enable it with administrator permission, then reconnect the remote
-and wait for the adapter to obtain an IP address before reading. A disabled adapter
-prevents both detection and configuration reading, even when the USB driver is installed.
+The same USB network connection is used by every model with `connection.driver: usb-net`.
+The driver gives the remote its address during initialization, and initialization runs
+when the driver binds to the device: the remote must be connected and showing the USB
+icon. Check whether the adapter has an address rather than whether it is enabled:
+`NetEnabled` reports `False` when the adapter is enabled but initialization has not
+finished. If there is no address, disable and enable the device with administrator
+permission — that binds the driver again — and wait a few minutes: this driver takes
+minutes to complete the request.
 
-The connection indicator distinguishes a missing USB device, missing driver, disabled
-adapter, missing IP address and a remote that does not answer. Hover over it or open
-**How to connect the remote… → Show Details** for diagnostics. **Recover USB connection…**
-enables or restarts only the connected Harmony USB network adapter, requests Windows
-administrator permission and checks the connection again. State changes are recorded
-in the program journal. Initial connection checks retry while the adapter becomes ready.
+The connection indicator distinguishes a missing USB device, a missing driver, a device
+disabled in Device Manager (code 22), an adapter without an IP address and a remote that
+does not answer. Hover over it or open **How to connect the remote… → Show Details** for
+diagnostics. **Recover USB connection…** unbinds and binds again only the connected
+Harmony device (an already disabled device is only bound), requests Windows
+administrator permission and checks the connection again. Before that the remote must be
+connected and showing the USB icon. State changes are recorded in the program journal.
+Initial connection checks retry while the adapter becomes ready.
 
 Harmony checks GitHub releases at startup and offers newer versions. This can be disabled
 in Settings; **Help → Check for updates…** checks manually. An installed Windows copy
