@@ -56,6 +56,7 @@ add_library(harmony_core
     src/irdb/protocolLibrary.cpp
     src/keyScans.cpp
     src/keyVocabulary.cpp
+    src/keyMapping.cpp
     src/modelKeys.cpp
     src/model/remoteConfig.cpp
     src/propertyCatalog.cpp

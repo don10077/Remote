@@ -47,6 +47,8 @@ add_executable(harmony_tests
     modelInfoTest.cpp
     writePolicyTest.cpp
     writePolicyGateTest.cpp
+    modelMigrationIrTest.cpp
+    keyMappingTest.cpp
     ir/broadlinkRecordingTest.cpp
     ir/irProtocolTest.cpp
     ir/nativeProtocolTest.cpp

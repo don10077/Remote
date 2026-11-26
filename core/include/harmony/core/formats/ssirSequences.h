@@ -18,11 +18,12 @@
  * Длины у сигнала нет: он идёт до следующей структуры пула. Сегменты внутри сигнала
  * закрывает пара слов `0x0001 0x0000`. Всё little endian.
  *
- * Только чтение. Формат подтверждён afterglow на двух настоящих конфигурациях 1100,
- * у нас таких файлов пока нет, поэтому проверка идёт на собранных по описанию данных.
+ * Формат подтверждён afterglow на двух настоящих конфигурациях 1100, у нас таких файлов
+ * пока нет, поэтому проверка идёт на собранных по описанию данных. Чтение и сборка (X2).
  */
 
 #include "harmony/core/error.h"
+#include "harmony/core/formats/irTables.h"
 #include "harmony/core/ir/irSignal.h"
 
 #include <cstdint>
@@ -37,6 +38,8 @@ struct SsirVariant {
     std::vector<std::uint16_t> words;     ///< Слова сигнала до границы следующей структуры
     std::optional<std::size_t> repeatAt;  ///< Индекс слова точки повтора внутри этого сигнала
     std::vector<std::uint16_t> sharedRepeat; ///< Повтор из сигнала другой команды устройства (слова до его конца)
+
+    bool operator==(const SsirVariant&) const = default;
 };
 
 /// Последовательность команды: нажатие или удержание.
@@ -47,6 +50,8 @@ struct SsirSequence {
 
     /// @return Несущая, Гц; 0 — период не указан.
     [[nodiscard]] std::uint32_t frequency() const;
+
+    bool operator==(const SsirSequence&) const = default;
 };
 
 /// Содержимое SsIr.bin 1100: devices[d][s] — последовательность s устройства d.
@@ -62,6 +67,25 @@ struct SsirSequences {
  * @return Таблица; ErrorCode::Format — версия не 1 или указатель выходит за файл.
  */
 [[nodiscard]] Result<SsirSequences> parseSsirSequences(std::span<const std::uint8_t> file);
+
+/**
+ * @brief Собирает SsIr.bin 1100 по таблице последовательностей (X2).
+ *
+ * Структуры пишутся перед сигналами: читатель определяет конец сигнала по следующей
+ * структуре пула. Точка повтора внутри своего сигнала — указатель на её слово.
+ * @return Байты файла; ErrorCode::Format — устройств нет или варианту нечего передавать;
+ *         ErrorCode::Unsupported — общий повтор: структура хранит только слова сигнала
+ *         другой команды, но не номер последовательности, поэтому ссылку нечем записать.
+ */
+[[nodiscard]] Result<Bytes> buildSsirSequences(const SsirSequences& table);
+
+/**
+ * @brief Последовательность из сигнала: один вариант, длинные длительности — равными словами.
+ * @param signal Сигнал (несущая и длительности +импульс/−пауза).
+ * @return Последовательность; время включения несущей остаётся 0 — в сигнале его нет,
+ *         выдумывать его нельзя (правило 9).
+ */
+[[nodiscard]] SsirSequence sequenceFromSignal(const ir::IrSignal& signal);
 
 /**
  * @brief Первый вариант последовательности как ИК-сигнал для показа и сравнения.

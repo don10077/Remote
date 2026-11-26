@@ -6,6 +6,8 @@
 #include "harmony/core/formats/ssirSequences.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <set>
 
 namespace harmony::formats {
@@ -13,6 +15,21 @@ namespace harmony::formats {
 namespace {
 
 constexpr std::size_t kMaxWords = 1 << 16; ///< Сигнал длиннее не бывает: хватило бы и 4096
+constexpr std::int32_t kMaxWordDuration = 32767; ///< Слово u16: бит 15 — импульс
+
+void put16(Bytes& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value & 0xFF));
+    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
+}
+
+void put24(Bytes& out, std::uint32_t value) {
+    put16(out, value & 0xFFFF);
+    out.push_back(static_cast<std::uint8_t>((value >> 16) & 0xFF));
+}
+
+void put8(Bytes& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
 
 std::uint32_t u16(std::span<const std::uint8_t> d, std::size_t at) {
     return static_cast<std::uint32_t>(d[at]) | (static_cast<std::uint32_t>(d[at + 1]) << 8);
@@ -167,6 +184,157 @@ Result<SsirSequences> parseSsirSequences(std::span<const std::uint8_t> file) {
         }
     }
     return result;
+}
+
+Result<Bytes> buildSsirSequences(const SsirSequences& table) {
+    if (table.devices.empty()) {
+        return makeError(ErrorCode::Format, "SsIr.bin: the sequence table has no devices");
+    }
+
+    // Проверка перед записью: то, что писатель не может представить, назван до байтов.
+    std::size_t sequences = 0;
+    std::size_t variants = 0;
+    std::size_t signalWords = 0;
+    for (const auto& device : table.devices) {
+        sequences += device.size();
+        for (const auto& sequence : device) {
+            variants += sequence.variants.size();
+            for (const auto& variant : sequence.variants) {
+                if (variant.words.empty()) {
+                    return makeError(ErrorCode::Format, "SsIr.bin: a variant has nothing to send");
+                }
+                if (!variant.sharedRepeat.empty()) {
+                    return makeError(ErrorCode::Unsupported,
+                                     "SsIr.bin: a shared repeat cannot be written — the variant keeps "
+                                     "the words of another signal, not its sequence number");
+                }
+                signalWords += variant.words.size();
+            }
+        }
+    }
+
+    const std::size_t deviceCount = table.devices.size();
+    // Корень идёт сразу после заголовка (u16 версия + u24 указатель), то есть с байта 5.
+    const std::size_t rootAt = 5;
+    const std::size_t deviceTablesAt = rootAt + 1 + 3 * deviceCount;
+    const std::size_t recordsAt = deviceTablesAt + 3 * deviceCount + 3 * sequences;
+    const std::size_t carriersAt = recordsAt + 5 * sequences + 9 * variants;
+    const std::size_t signalsAt = carriersAt + 7 * sequences;
+    if (signalsAt + 2 * signalWords > 0xFFFFFF) {
+        return makeError(ErrorCode::Format, "SsIr.bin: the table does not fit in 24-bit offsets");
+    }
+
+    // Офсеты считаются в порядке размещения: сначала структуры, затем сигналы подряд.
+    std::vector<std::size_t> deviceOffsets;
+    std::vector<std::vector<std::size_t>> recordOffsets;
+    std::vector<std::vector<std::size_t>> carrierOffsets;
+    std::vector<std::vector<std::vector<std::size_t>>> variantOffsets;
+
+    std::size_t deviceAt = deviceTablesAt;
+    std::size_t recordAt = recordsAt;
+    std::size_t carrierAt = carriersAt;
+    std::size_t signalAt = signalsAt;
+    for (const auto& device : table.devices) {
+        deviceOffsets.push_back(deviceAt);
+        deviceAt += 3 + 3 * device.size();
+        auto& records = recordOffsets.emplace_back();
+        auto& carriers = carrierOffsets.emplace_back();
+        auto& signals = variantOffsets.emplace_back();
+        for (const auto& sequence : device) {
+            records.push_back(recordAt);
+            recordAt += 5 + 9 * sequence.variants.size();
+            carriers.push_back(carrierAt);
+            carrierAt += 7;
+            auto& perVariant = signals.emplace_back();
+            for (const auto& variant : sequence.variants) {
+                perVariant.push_back(signalAt);
+                signalAt += 2 * variant.words.size();
+            }
+        }
+    }
+
+    Bytes out;
+    out.reserve(signalsAt + 2 * signalWords);
+
+    put16(out, 1);  // версия
+    put24(out, static_cast<std::uint32_t>(rootAt));
+    put8(out, static_cast<std::uint32_t>(deviceCount));
+    for (const std::size_t offset : deviceOffsets) {
+        put24(out, static_cast<std::uint32_t>(offset));
+    }
+
+    for (std::size_t d = 0; d < deviceCount; ++d) {
+        put8(out, 0);
+        put16(out, static_cast<std::uint32_t>(table.devices[d].size()));
+        for (std::size_t s = 0; s < table.devices[d].size(); ++s) {
+            put24(out, static_cast<std::uint32_t>(recordOffsets[d][s]));
+        }
+    }
+
+    for (std::size_t d = 0; d < deviceCount; ++d) {
+        for (std::size_t s = 0; s < table.devices[d].size(); ++s) {
+            put8(out, 1);
+            put24(out, static_cast<std::uint32_t>(carrierOffsets[d][s]));
+            const auto& sequence = table.devices[d][s];
+            put8(out, static_cast<std::uint32_t>(sequence.variants.size()));
+            for (std::size_t v = 0; v < sequence.variants.size(); ++v) {
+                const std::size_t signal = variantOffsets[d][s][v];
+                put24(out, static_cast<std::uint32_t>(signal));
+                // Точка повтора внутри своего сигнала; нет — указатель 0.
+                const auto& variant = sequence.variants[v];
+                const std::uint32_t repeatAt = variant.repeatAt
+                    ? static_cast<std::uint32_t>(signal + 2 * *variant.repeatAt)
+                    : 0U;
+                put24(out, repeatAt);
+                for (int i = 0; i < 3; ++i) {
+                    put8(out, 0);
+                }
+            }
+        }
+    }
+
+    for (std::size_t d = 0; d < deviceCount; ++d) {
+        for (std::size_t s = 0; s < table.devices[d].size(); ++s) {
+            put8(out, 0);
+            put24(out, table.devices[d][s].carrierPeriodNs);
+            put24(out, table.devices[d][s].carrierOnNs);
+        }
+    }
+
+    for (const auto& device : table.devices) {
+        for (const auto& sequence : device) {
+            for (const auto& variant : sequence.variants) {
+                for (const std::uint16_t word : variant.words) {
+                    put16(out, word);
+                }
+            }
+        }
+    }
+
+    return out;
+}
+
+SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
+    SsirSequence sequence;
+    sequence.carrierPeriodNs = static_cast<std::uint32_t>(
+        std::lround(1e9 / std::max<std::uint32_t>(signal.frequency, 1)));
+
+    SsirVariant variant;
+    for (const int duration : signal.durations) {
+        const int length = std::abs(duration);
+        if (length == 0) {
+            continue;
+        }
+        // Длинную длительность — равными словами: подряд идущие слова одного вида
+        // пульт складывает, как в encodeRawEntry().
+        const int parts = (length + kMaxWordDuration - 1) / kMaxWordDuration;
+        for (int i = 0; i < parts; ++i) {
+            const int part = length / parts + (i < length % parts ? 1 : 0);
+            variant.words.push_back(static_cast<std::uint16_t>(part | (duration > 0 ? 0x8000 : 0)));
+        }
+    }
+    sequence.variants.push_back(std::move(variant));
+    return sequence;
 }
 
 std::optional<ir::IrSignal> firstFrameSignal(const SsirSequence& sequence) {
