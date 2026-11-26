@@ -561,7 +561,8 @@ Result<ConfigDocument> ConfigDocument::fromFiles(const Files& files, std::string
     }
     Impl& impl = *document->impl_;
     impl.actionLists = files.actionLists;
-    impl.actionListsFromSource = !files.actionLists.empty();
+    // Пустое содержимое не значит «файла не было»: был — пустой файл.
+    impl.actionListsFromSource = files.actionListsPresent;
     detail::IrData ir;
     if (!files.irProto.empty()) {
         ir.irProto = makeTable(files.irProto, &formats::parseIrProto);
@@ -652,7 +653,8 @@ Result<ConfigDocument> ConfigDocument::open(const std::filesystem::path& path) {
     Impl& impl = *document->impl_;
     impl.folder = folder;
     impl.actionLists = readFile(folder / detail::kActionListsFileName).value_or(std::string());
-    impl.actionListsFromSource = !impl.actionLists.empty();
+    // Признак — сам файл, а не его содержимое: пустой файл тоже был в источнике.
+    impl.actionListsFromSource = std::filesystem::exists(folder / detail::kActionListsFileName);
     detail::IrData ir;
     ir.irProto = readTable(folder / formats::kIrProtoFileName, &formats::parseIrProto);
     if (const auto ssIr = readFile(folder / formats::kSsIrFileName)) {

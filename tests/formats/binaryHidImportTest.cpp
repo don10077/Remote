@@ -73,7 +73,7 @@ harmony::formats::Bytes softLabelFixture(int architecture, int skin, unsigned sc
         throw std::runtime_error("the fixture family is missing from the container table");
     std::fill(data.begin(), data.begin() + 128, 0);
     std::ranges::copy(family->cookie, data.begin());
-    data[9] = static_cast<std::uint8_t>(family->slots);
+    data[9] = static_cast<std::uint8_t>(family->slotCount);
     std::ranges::copy(family->marker, data.begin() + family->markerOffset());
     put(4, 0x30000 + 296, 4);
     put(12 + 4 * 5, 0x30000 + 128, 3); // устройства: секция 5

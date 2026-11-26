@@ -60,7 +60,7 @@ const std::array<ContainerFamilyInfo, 7>& containerFamilies() {
 const ContainerFamilyInfo* findFamily(std::string_view cookie, std::uint32_t slots) {
     const auto& families = containerFamilies();
     const auto found = std::ranges::find_if(families, [&](const ContainerFamilyInfo& info) {
-        return info.cookie == cookie && info.slots == slots;
+        return info.cookie == cookie && info.slotCount == slots;
     });
     return found == families.end() ? nullptr : &*found;
 }
@@ -86,7 +86,7 @@ Result<Container> parseContainer(std::span<const std::uint8_t> payload) {
     const std::size_t marker = family->markerOffset();
     if (payload.size() < marker + family->marker.size() + 6) {
         return formatError(std::string(family->cookie) + ": the data is shorter than "
-                           + std::to_string(family->slots) + " section slots plus the trailer");
+                           + std::to_string(family->slotCount) + " section slots plus the trailer");
     }
     // Конец образа — смещение концевого маркера. Заполнение нулями после него признаёт только строка
     // таблицы, где `trailingPaddingAllowed`; для остальных строк хвост — часть данных.
@@ -106,7 +106,7 @@ Result<Container> parseContainer(std::span<const std::uint8_t> payload) {
     }
     if (!markerAt(payload, marker, family->marker)) {
         return formatError(std::string(family->cookie) + ": the marker " + std::string(family->marker)
-                           + " is not at 0x0B + 4N as " + std::to_string(family->slots) + " slots would mean");
+                           + " is not at 0x0B + 4N as " + std::to_string(family->slotCount) + " slots would mean");
     }
     // N из байта 0x09 и маркер — два независимых пути к числу слотов: раньше маркера
     // (четырёх заглавных букв после трёх нулей) в таблице быть не должно.
@@ -130,9 +130,9 @@ Result<Container> parseContainer(std::span<const std::uint8_t> payload) {
     }
     container.base = container.endAddress - static_cast<std::uint32_t>(end);
 
-    container.sections.reserve(family->slots);
+    container.sections.reserve(family->slotCount);
     std::uint32_t previous = 0;
-    for (std::uint32_t slot = 0; slot < family->slots; ++slot) {
+    for (std::uint32_t slot = 0; slot < family->slotCount; ++slot) {
         const std::size_t item = kContainerTableOffset + 4 * slot;
         // Элемент — {u8 spare; u24 address}: читать его как u32 нельзя.
         if (payload[item] != 0) {
@@ -145,7 +145,7 @@ Result<Container> parseContainer(std::span<const std::uint8_t> payload) {
             continue;
         }
         // Последний слот пуст во всех семействах: на его нули опирается маркер за таблицей.
-        if (slot + 1 == family->slots) {
+        if (slot + 1 == family->slotCount) {
             return formatError(std::string(family->cookie)
                                + ": the last slot points somewhere where the marker follows the table");
         }

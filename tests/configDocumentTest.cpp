@@ -147,7 +147,8 @@ TEST(ConfigDocument, FolderSaveKeepsActionListsFromTheSource) {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         "<Root><ActionList name=\"100_PowerToggle_Hold\"><Action><Target>Device</Target>"
         "<Operation><Name>SendCommand</Name><Parameter name=\"DeviceId\">100</Parameter>"
-        "<Parameter name=\"Command\">PowerToggle</Parameter><Parameter name=\"Modifier\">Hold</Parameter>"
+        "<Parameter name=\"Command\">PowerToggle</Parameter><Parameter name=\"Modifier\">"
+        "Hold</Parameter>"
         "</Operation></Action></ActionList></Root>";
     writeFile(fixture.path() / "ActionLists.xml", source);
     ConfigDocument document = openFolder(fixture.path());
@@ -157,6 +158,34 @@ TEST(ConfigDocument, FolderSaveKeepsActionListsFromTheSource) {
 
     const std::string saved = readText(temp.path() / "ActionLists.xml");
     EXPECT_NE(saved.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos) << saved;
+}
+
+TEST(ConfigDocument, EmptyActionListsFileFromTheSourceIsPreserved) {
+    harmony::test::ConfigFixtureFolder fixture;
+    writeFile(fixture.path() / "ActionLists.xml", "");  // файл есть, но пустой
+    ConfigDocument document = openFolder(fixture.path());
+    // Семейство хранит определения внутри UserConfiguration.xml: файл нужен только как
+    // файл источника. Он был — значит сохраняется.
+    ASSERT_TRUE(document.setTargetRemote("1100"));
+    harmony::test::TempFolder temp("empty-action-lists");
+
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    EXPECT_TRUE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
+}
+
+TEST(ConfigDocument, EmptyMemoryActionListsFileMarkedPresentIsPreserved) {
+    harmony::test::TempFolder temp("empty-memory-action-lists");
+    ConfigDocument::Files input = harmony::test::codeTables();
+    input.userConfiguration = kConfigXml;
+    input.actionLists = "";            // содержимое пустое
+    input.actionListsPresent = true;   // файл был — решение принимает признак, не содержимое
+    auto document = ConfigDocument::fromFiles(input, "пример");
+    ASSERT_TRUE(document) << document.error().message;
+
+    ASSERT_TRUE(document->saveAs(temp.path()));
+
+    EXPECT_TRUE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
 }
 
 TEST(ConfigDocument, NewConfigKeepsItsOwnActionListsOnSecondSave) {

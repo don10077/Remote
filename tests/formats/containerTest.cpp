@@ -48,11 +48,11 @@ void putStr(Blob& blob, std::size_t at, std::string_view text) {
 /// @p mutate правит байты до запечатывания суммой и концевым маркером.
 Blob makeContainer(const ContainerFamilyInfo& family, const std::function<void(Blob&)>& mutate = {}) {
     const std::size_t marker = family.markerOffset();
-    const std::size_t present = family.slots - 2;
+    const std::size_t present = family.slotCount - 2;
     const std::size_t bodyEnd = marker + 4 + kSectionStep * present + 0x40;
     Blob blob(bodyEnd + 6, 0);
     putStr(blob, 0, family.cookie);
-    blob[9] = static_cast<std::uint8_t>(family.slots); // N в байте 0x09
+    blob[9] = static_cast<std::uint8_t>(family.slotCount); // N в байте 0x09
     for (std::size_t slot = 0; slot < present; ++slot) {
         put(blob, kContainerTableOffset + 4 * slot + 1,
             kBase + static_cast<std::uint32_t>(marker + 4 + kSectionStep * slot), 3);
@@ -91,7 +91,7 @@ TEST(Container, EveryFamilyInTableParses) {
         ASSERT_TRUE(parsed) << info.cookie << ": " << parsed.error().message;
         EXPECT_EQ(parsed->family, &info);
         EXPECT_EQ(parsed->base, kBase);
-        EXPECT_EQ(parsed->sectionCount(), info.slots - 2);
+        EXPECT_EQ(parsed->sectionCount(), info.slotCount - 2);
     }
 }
 
@@ -120,11 +120,11 @@ TEST(Container, SectionsAndRangesOfArch14) {
     EXPECT_EQ(first->begin, info.markerOffset() + 4);
     EXPECT_EQ(first->end - first->begin, kSectionStep);
 
-    const auto last = containerSectionRange(*parsed, info.slots - 3);
+    const auto last = containerSectionRange(*parsed, info.slotCount - 3);
     ASSERT_TRUE(last);
     EXPECT_EQ(last->end, parsed->checksumOffset); // последняя секция — до суммы
-    EXPECT_FALSE(containerSectionRange(*parsed, info.slots - 2));
-    EXPECT_FALSE(containerSectionRange(*parsed, info.slots));
+    EXPECT_FALSE(containerSectionRange(*parsed, info.slotCount - 2));
+    EXPECT_FALSE(containerSectionRange(*parsed, info.slotCount));
 }
 
 TEST(Container, RejectsForeignCookieAndSlotCount) {
@@ -160,7 +160,7 @@ TEST(Container, RejectsBrokenTable) {
     EXPECT_FALSE(parseContainer(shared));
 
     // Последний слот обязан быть пуст: на его нулы опирается маркер за таблицей.
-    auto lastSlot = makeContainer(info, [marker = info.markerOffset(), slots = info.slots](Blob& b) {
+    auto lastSlot = makeContainer(info, [marker = info.markerOffset(), slots = info.slotCount](Blob& b) {
         put(b, kContainerTableOffset + 4 * (slots - 1) + 1,
             kBase + static_cast<std::uint32_t>(marker + 4 + kSectionStep * (slots - 2)), 3);
     });
@@ -189,7 +189,7 @@ TEST(Container, TableKnowsTheExtenderVariant) {
     EXPECT_EQ(info->architecture, 10);
     EXPECT_EQ(info->marker, "WLWL");
     EXPECT_EQ(info->endMarker, "DKDK");
-    EXPECT_EQ(info->slots, 11u);
+    EXPECT_EQ(info->slotCount, 11u);
     EXPECT_FALSE(info->semanticsVerified) << "семантику секций 890/895 применять нельзя: на данных экстендера она не проверена";
 }
 
@@ -202,7 +202,7 @@ TEST(Container, ExtenderVariantStructureParses) {
     ASSERT_TRUE(parsed) << parsed.error().message;
     EXPECT_EQ(parsed->family, info);
     EXPECT_EQ(parsed->base, kBase);
-    EXPECT_EQ(parsed->sectionCount(), info->slots - 2);   // следует из конструкции фикстуры
+    EXPECT_EQ(parsed->sectionCount(), info->slotCount - 2);   // следует из конструкции фикстуры
 }
 
 // Красное на этапе А: сумма варианта проверяется, а не предполагается.
@@ -254,7 +254,7 @@ TEST(Container, TwentyThreeSlotVariantStaysDistinct) {
     ASSERT_NE(arch10, nullptr);
     ASSERT_NE(extender, nullptr);
     EXPECT_EQ(arch10->family, ContainerFamily::Arch10);
-    EXPECT_EQ(arch10->slots, 23u);
+    EXPECT_EQ(arch10->slotCount, 23u);
     EXPECT_EQ(extender->architecture, arch10->architecture);
     EXPECT_NE(extender, arch10) << "11 и 23 слота — две строки одной архитектуры";
     EXPECT_TRUE(arch10->semanticsVerified);

@@ -208,7 +208,7 @@ Result<void> validateTransfer(const TransferFile& file, const TransferInfo& info
         auto container = formats::parseContainer(file.payload);
         if (!container) return std::unexpected(container.error());
         if (container->family->architecture != info.remote.identity.architecture ||
-            container->family->slots != static_cast<std::uint32_t>(info.containerSlots))
+            container->family->slotCount != static_cast<std::uint32_t>(info.containerSlots))
             return makeError(ErrorCode::Format, "Configuration container does not match the connected device");
     }
     if (!info.mh) return checkGspmFrame(file.payload, info.remote.identity.architecture);

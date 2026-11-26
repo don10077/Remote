@@ -216,6 +216,8 @@ Result<ConfigDocument> ConfigDocument::openUserXml(const formats::EzHex& contain
     if (files.userConfiguration.empty()) {
         return makeError(ErrorCode::Format, "the .EZHex has no userconfig/UserConfiguration.xml");
     }
+    // Запись в архиве = файл был; пустая запись — пустой файл, а не отсутствие файла.
+    files.actionListsPresent = archive->find("userconfig/ActionLists.xml") != nullptr;
 
     auto document = ConfigDocument::fromFiles(files, std::move(name));
     if (!document) {

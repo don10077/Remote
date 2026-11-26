@@ -129,7 +129,7 @@ std::optional<int> describeContainer(const std::filesystem::path& path) {
         std::cout << "Container file for protocol " << file->protocol << ", skin " << file->skin << "\n";
     }
     std::cout << "Container: " << family->cookie << " (architecture " << family->architecture << "), "
-              << family->slots << " slots; marker " << family->marker << " at "
+              << family->slotCount << " slots; marker " << family->marker << " at "
               << hex(family->markerOffset()) << ", end marker " << family->endMarker << ", size "
               << payload.size() << " bytes\n";
 
@@ -140,8 +140,8 @@ std::optional<int> describeContainer(const std::filesystem::path& path) {
     }
     std::cout << "Checks: passed; base " << hex(parsed->base) << ", checksum "
               << hex(parsed->checksumStored) << " matches\n"
-              << "Sections: " << parsed->sectionCount() << " of " << family->slots << "\n";
-    for (std::size_t slot = 0; slot < family->slots; ++slot) {
+              << "Sections: " << parsed->sectionCount() << " of " << family->slotCount << "\n";
+    for (std::size_t slot = 0; slot < family->slotCount; ++slot) {
         std::cout << "  slot " << std::setw(2) << slot << ": ";
         if (const auto range = harmony::formats::containerSectionRange(*parsed, slot)) {
             std::cout << hex(range->begin) << ".." << hex(range->end) << " (" << (range->end - range->begin)
@@ -219,7 +219,8 @@ int runDiff(const std::filesystem::path& before, const std::filesystem::path& af
  * @brief Печатает ИК-команды всех устройств: протокол, адрес, команда, код.
  *
  * У Device Sequence (1100) код — первый кадр записанной последовательности, а не
- * протокол; такая команда помечается «device sequence» и «+ hold», если записано удержание.
+ * протокол; команду помечает слово «learned» (в русском тексте — «считанный»), единое для
+ * всех случаев, и «+ hold», если записано удержание. Слово выбирает одно место.
  * @param path Папка, UserConfiguration.xml или файл .EZHex.
  * @return Код завершения.
  */
@@ -242,13 +243,11 @@ int runCommands(const std::filesystem::path& path) {
             if (const std::string raw = details->rawData(); !raw.empty()) {
                 std::cout << " · " << raw;
             }
-            if (details->deviceSequence) {
-                std::cout << " · device sequence";
-                if (details->holdSignal) {
+            if (details->learned) {
+                std::cout << " · learned";
+                if (details->deviceSequence && details->holdSignal) {
                     std::cout << " + hold";
                 }
-            } else if (details->learned) {
-                std::cout << " · learned";
             }
             std::cout << "\n";
         }

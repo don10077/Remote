@@ -49,7 +49,8 @@ namespace harmony {
 /// Способ хранения ИК-данных семейства (определение — remoteFamily.h).
 ///
 /// Объявлен здесь, а не подключён заголовком: remoteFamily.h тянет container.h,
-/// чьё поле `slots` конфликтует с макросом Qt `slots` в файлах, где Qt подключён раньше.
+/// чьё поле `slotCount` раньше конфликтовало с макросом Qt `slots` в файлах, где Qt
+/// подключён раньше (переименование 26.11).
 enum class IrStorage;
 
 namespace irdb {
@@ -138,6 +139,7 @@ public:
     struct Files {
         std::string userConfiguration;      ///< UserConfiguration.xml (обязателен)
         std::string actionLists;            ///< ActionLists.xml; пусто — нет
+        bool actionListsPresent = false;    ///< Файл был (пустой тоже был): решение о сохранении по этому признаку
         std::vector<std::uint8_t> irProto;  ///< IrProto.bin; пусто — нет
         std::vector<std::uint8_t> ssIr;     ///< SsIr.bin; пусто — нет
     };

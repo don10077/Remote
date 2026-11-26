@@ -66,13 +66,13 @@ struct ContainerFamilyInfo {
     std::string_view cookie;  ///< Признак в 0x00
     std::string_view marker;  ///< Маркер сразу за таблицей слотов
     std::string_view endMarker; ///< Концевой маркер (в конце образа)
-    std::uint32_t slots = 0;  ///< Число слотов N
+    std::uint32_t slotCount = 0;  ///< Число слотов N (число, не список слотов)
     bool semanticsVerified = true;      ///< семантика секций подтверждена данными
     bool trailingPaddingAllowed = false; ///< файл может иметь заполнение после маркера
 
     /// Смещение маркера за таблицей: ровно `0x0B + 4N`.
     [[nodiscard]] constexpr std::size_t markerOffset() const {
-        return kContainerTableOffset + 4 * static_cast<std::size_t>(slots);
+        return kContainerTableOffset + 4 * static_cast<std::size_t>(slotCount);
     }
 };
 

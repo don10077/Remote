@@ -791,7 +791,7 @@ Result<ImportedModel> importBinaryHid(std::span<const std::uint8_t> payload, std
     if (!frame->family->semanticsVerified) {
         return makeError(ErrorCode::Unsupported,
                          "%1 with %2 slots follows the frame of family %3, but its section meanings are not confirmed by data",
-                         {std::string(frame->family->cookie), std::to_string(frame->family->slots),
+                         {std::string(frame->family->cookie), std::to_string(frame->family->slotCount),
                           std::to_string(frame->family->architecture)});
     }
     // Для чтения берётся ровно контейнер: заполнение после концевого маркера — не часть образа.

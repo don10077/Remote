@@ -38,7 +38,7 @@ inline formats::Bytes keyFixture(int architecture, int skin, std::initializer_li
     const auto family = std::ranges::find(families, architecture, &formats::ContainerFamilyInfo::architecture);
     std::fill(data.begin(), data.begin() + 128, 0);
     std::ranges::copy(family->cookie, data.begin());
-    data[9] = static_cast<std::uint8_t>(family->slots);
+    data[9] = static_cast<std::uint8_t>(family->slotCount);
     std::ranges::copy(family->marker, data.begin() + family->markerOffset());
     put(4, 0x30000 + 296, 4);
     put(12 + 4 * 5, 0x30000 + 128, 3); // устройства: секция 5 во всех проверяемых семействах
