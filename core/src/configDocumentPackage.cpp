@@ -252,13 +252,15 @@ Result<ConfigDocument> ConfigDocument::fromEzHex(std::span<const std::uint8_t> e
     return makeError(ErrorCode::Format, "no reader accepts this container");
 }
 
-Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote) const {
+Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
+                                                           std::string_view grantedModel) const {
     // Право записи решает canWriteTo(): каталог (configWriteTested) и формат документа.
     // Профиль оформления на решение не влияет (W3). Формат записан в XML (SourceFormat),
     // поэтому сохранённый .EZHex откроется снова как хаб.
     if (forRemote) {
-        const auto decision = canWriteTo(*this);
-        if (decision.verdict != WriteVerdict::Allowed) {
+        const auto decision = canWriteTo(*this, grantedModel);
+        if (decision.verdict != WriteVerdict::Allowed &&
+            decision.verdict != WriteVerdict::ExperimentalGranted) {
             return makeError(ErrorCode::Unsupported, decision.reason);
         }
     }
@@ -390,8 +392,9 @@ bool isRfFile(const std::string& name) {
 
 } // namespace
 
-Result<std::vector<std::uint8_t>> ConfigDocument::toEzHexKeepingRemoteRf(const ConfigDocument& remote) const {
-    auto own = toEzHex(true);
+Result<std::vector<std::uint8_t>> ConfigDocument::toEzHexKeepingRemoteRf(const ConfigDocument& remote,
+                                                                          std::string_view grantedModel) const {
+    auto own = toEzHex(true, grantedModel);
     if (!own || !remote.impl_->package) {
         return own;
     }

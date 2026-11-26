@@ -114,3 +114,51 @@ TEST(DeviceComparison, RejectsBadArguments) {
     ASSERT_TRUE(target);
     EXPECT_EQ(document.copyCommands(kTv, *target, {"NoSuchCommand"}).error().code, ErrorCode::NotFound);
 }
+
+TEST(DeviceComparison, CopiesMissingScreenButtonsWithoutReplacingExistingAssignments) {
+    ConfigDocument document = openSample();
+    auto source = document.createDevice({"Source", "Television", "Acme", "S"});
+    auto target = document.createDevice({"Target", "Television", "Acme", "T"});
+    ASSERT_TRUE(source && target);
+    ASSERT_TRUE(document.learnCommand(*source, "Input_HDMI", nec(2, 3)));
+    ASSERT_TRUE(document.learnCommand(*target, "Input_HDMI", nec(2, 3)));
+    ASSERT_TRUE(document.learnCommand(*source, "Subtitle", nec(2, 4)));
+    const auto from = ButtonOwner::device(*source);
+    const auto to = ButtonOwner::device(*target);
+    ASSERT_TRUE(document.setSoftButton(from, 0, "HDMI", *source, "Input_HDMI"));
+    ASSERT_TRUE(document.setSoftButton(from, 3, "Subtitles", *source, "Subtitle"));
+    ASSERT_TRUE(document.setSoftButtonIcon(from, 3, "star"));
+    ASSERT_TRUE(document.setSoftButton(to, 0, "TV input", *target, "Input_HDMI"));
+    const std::string originalCode = document.model().findDevice(*target)->findCommand("Input_HDMI")->code;
+
+    const auto before = document.compareDeviceCommands(*source, *target);
+    const auto* input = find(before, "Input_HDMI");
+    ASSERT_NE(input, nullptr);
+    EXPECT_EQ(input->status, CommandComparison::Status::Same);
+    ASSERT_EQ(input->firstButtons.size(), 1U);
+    EXPECT_EQ(input->firstButtons.front().label, "HDMI");
+    EXPECT_TRUE(input->missingOnSecond);
+
+    auto copied = document.copyCommands(*source, *target, {"Subtitle"}, {"Input_HDMI", "Subtitle"});
+    ASSERT_TRUE(copied) << copied.error().message;
+    EXPECT_EQ(*copied, 1);
+    EXPECT_EQ(document.model().findDevice(*target)->findCommand("Input_HDMI")->code, originalCode);
+    const auto after = document.compareDeviceCommands(*source, *target);
+    input = find(after, "Input_HDMI");
+    ASSERT_NE(input, nullptr);
+    EXPECT_FALSE(input->missingOnSecond);
+    ASSERT_EQ(input->secondButtons.size(), 2U);
+    EXPECT_EQ(input->secondButtons[0].label, "TV input");
+    EXPECT_EQ(input->secondButtons[0].position, 0);
+    EXPECT_EQ(input->secondButtons[1].label, "HDMI");
+    EXPECT_EQ(input->secondButtons[1].position, 1);
+    const auto* subtitle = find(after, "Subtitle");
+    ASSERT_NE(subtitle, nullptr);
+    ASSERT_EQ(subtitle->secondButtons.size(), 1U);
+    EXPECT_EQ(subtitle->secondButtons.front().icon, "star");
+    EXPECT_EQ(subtitle->secondButtons.front().position, 3);
+
+    const std::string xml = document.toXml();
+    ASSERT_TRUE(document.copyCommands(*source, *target, {}, {"Input_HDMI", "Subtitle"}));
+    EXPECT_EQ(document.toXml(), xml);
+}

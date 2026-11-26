@@ -254,8 +254,11 @@ public:
      *        с которыми пульт их устанавливает (у снятой с пульта копии они другие,
      *        и записанные как есть ломают сохранение настроек), а помеченное «не
      *        отправлять на пульт» не входит; false — как есть.
+     * @param grantedModel Модель, названная в разрешении на один экспериментальный прогон
+     *        (D3); пусто — разрешения нет. Решение по-прежнему даёт `canWriteTo()`.
      */
-    [[nodiscard]] Result<std::vector<std::uint8_t>> toEzHex(bool forRemote) const;
+    [[nodiscard]] Result<std::vector<std::uint8_t>> toEzHex(bool forRemote,
+                                                            std::string_view grantedModel = "") const;
 
     /**
      * @brief Конфигурация для записи на пульт, в которой настройки RF-бластеров — с пульта.
@@ -265,8 +268,10 @@ public:
      * вернула бы прежнее состояние. Поэтому они берутся из @p remote — только что
      * прочитанной конфигурации пульта; всё остальное — как в toEzHex(true).
      * @param remote Конфигурация, прочитанная с пульта перед записью.
+     * @param grantedModel То же разрешение на один экспериментальный прогон, что и в toEzHex().
      */
-    [[nodiscard]] Result<std::vector<std::uint8_t>> toEzHexKeepingRemoteRf(const ConfigDocument& remote) const;
+    [[nodiscard]] Result<std::vector<std::uint8_t>> toEzHexKeepingRemoteRf(
+        const ConfigDocument& remote, std::string_view grantedModel = "") const;
 
     /**
      * @brief Устройства, которых нет в карте RF-бластера, хотя бластер привязан.
@@ -660,6 +665,9 @@ public:
     /// @return Способ хранения ИК-данных: свойство семейства целевой модели (D1).
     [[nodiscard]] IrStorage irStorage() const;
 
+    /// @return Возможность добавить или заменить ИК-сигнал либо причина ограничения формата.
+    [[nodiscard]] Result<void> checkIrEditing() const;
+
     /// Выбирает целевой пульт без потери устройств, активностей и исходных IR-таблиц.
     [[nodiscard]] Result<void> setTargetRemote(const std::string& id);
 
@@ -712,11 +720,14 @@ public:
      * @param fromId Откуда.
      * @param toId Куда.
      * @param names Какие команды.
+     * @param screenCommands Для каких команд добавить недостающие экранные кнопки.
+     *        Команды должны быть у получателя или входить в @p names.
      * @return Сколько скопировано; ErrorCode::NotFound — нет устройства или команды;
      *         ErrorCode::Format — устройство то же самое.
      */
     [[nodiscard]] Result<int> copyCommands(const std::string& fromId, const std::string& toId,
-                                           const std::vector<std::string>& names);
+                                           const std::vector<std::string>& names,
+                                           const std::vector<std::string>& screenCommands = {});
 
     // --- Добавление -------------------------------------------------------------
 

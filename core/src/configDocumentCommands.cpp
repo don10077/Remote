@@ -26,6 +26,7 @@
 #include <charconv>
 #include <cstdio>
 #include <random>
+#include <set>
 #include <span>
 
 namespace harmony {
@@ -200,8 +201,8 @@ Result<std::string> ConfigDocument::createDevice(const DeviceDraft& draft) {
 
 Result<void> ConfigDocument::learnCommand(const std::string& deviceId, const std::string& name,
                                           const ir::IrSignal& signal) {
-    if (irStorage() == IrStorage::DeviceSequence) {
-        return detail::sequenceEditError();
+    if (auto editable = checkIrEditing(); !editable) {
+        return editable;
     }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
@@ -235,8 +236,8 @@ Result<void> ConfigDocument::learnCommand(const std::string& deviceId, const std
 Result<bool> ConfigDocument::setProtocolCommand(const std::string& deviceId, const std::string& name,
                                                 const std::string& protocol, std::uint32_t address,
                                                 std::uint32_t command) {
-    if (irStorage() == IrStorage::DeviceSequence) {
-        return detail::sequenceEditError();
+    if (auto editable = checkIrEditing(); !editable) {
+        return std::unexpected(std::move(editable.error()));
     }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
@@ -263,8 +264,8 @@ Result<bool> ConfigDocument::setProtocolCommand(const std::string& deviceId, con
 
 Result<bool> ConfigDocument::storeLearned(const std::string& deviceId, const std::string& name,
                                           const ir::IrSignal& signal) {
-    if (irStorage() == IrStorage::DeviceSequence) {
-        return detail::sequenceEditError();
+    if (auto editable = checkIrEditing(); !editable) {
+        return std::unexpected(std::move(editable.error()));
     }
     if (name.empty()) {
         return makeError(ErrorCode::Format, "the command must have a name");
@@ -666,6 +667,43 @@ bool lessNoCase(const std::string& a, const std::string& b) {
     });
 }
 
+/// Экранные привязки команды в порядке позиций. Макросы имеют другой ActionId.
+std::vector<CommandScreenButton> commandScreenButtons(const model::Device& device, const std::string& command) {
+    const std::string prefix = device.id + "_" + command + "_";
+    std::vector<CommandScreenButton> buttons;
+    for (const auto& group : device.controlGroups) {
+        for (const auto& button : group.buttons) {
+            const std::string_view action = button.actionId;
+            if (!button.name.empty() || button.position < 0 || !action.starts_with(prefix)) {
+                continue;
+            }
+            const auto modifier = action.substr(prefix.size());
+            if (modifier == "Hold" || modifier == "Press") {
+                buttons.push_back({button.label, button.icon, std::string(modifier), button.position});
+            }
+        }
+    }
+    std::ranges::stable_sort(buttons, {}, &CommandScreenButton::position);
+    return buttons;
+}
+
+/// Кнопки без аналога на другом экране. Аналог может быть на другой позиции.
+std::vector<CommandScreenButton> missingButtons(const std::vector<CommandScreenButton>& source,
+                                                std::vector<CommandScreenButton> target) {
+    std::vector<CommandScreenButton> missing;
+    for (const auto& button : source) {
+        const auto match = std::ranges::find_if(target, [&](const CommandScreenButton& other) {
+            return button.label == other.label && button.icon == other.icon && button.modifier == other.modifier;
+        });
+        if (match == target.end()) {
+            missing.push_back(button);
+        } else {
+            target.erase(match);
+        }
+    }
+    return missing;
+}
+
 } // namespace
 
 std::vector<CommandComparison> ConfigDocument::compareDeviceCommands(const std::string& firstId,
@@ -697,16 +735,30 @@ std::vector<CommandComparison> ConfigDocument::compareDeviceCommands(const std::
     }
     for (const auto& command : second->commands) {
         if (first->findCommand(command.name) == nullptr) {
-            result.push_back({command.name, CommandComparison::Status::OnlySecond, {},
-                              describeSignal(commandDetails(secondId, command.name))});
+            CommandComparison item;
+            item.name = command.name;
+            item.status = CommandComparison::Status::OnlySecond;
+            item.second = describeSignal(commandDetails(secondId, command.name));
+            result.push_back(std::move(item));
         }
+    }
+    for (auto& item : result) {
+        if (item.status != CommandComparison::Status::OnlySecond) {
+            item.firstButtons = commandScreenButtons(*first, item.name);
+        }
+        if (item.status != CommandComparison::Status::OnlyFirst) {
+            item.secondButtons = commandScreenButtons(*second, item.name);
+        }
+        item.missingOnFirst = !missingButtons(item.secondButtons, item.firstButtons).empty();
+        item.missingOnSecond = !missingButtons(item.firstButtons, item.secondButtons).empty();
     }
     std::ranges::stable_sort(result, lessNoCase, &CommandComparison::name);
     return result;
 }
 
 Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::string& toId,
-                                         const std::vector<std::string>& names) {
+                                         const std::vector<std::string>& names,
+                                         const std::vector<std::string>& screenCommands) {
     if (irStorage() == IrStorage::DeviceSequence) {
         return detail::sequenceEditError();
     }
@@ -714,7 +766,8 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
     if (from == nullptr) {
         return makeError(ErrorCode::NotFound, "no device %1", {fromId});
     }
-    if (impl_->model.findDevice(toId) == nullptr) {
+    const model::Device* to = impl_->model.findDevice(toId);
+    if (to == nullptr) {
         return makeError(ErrorCode::NotFound, "no device %1", {toId});
     }
     if (fromId == toId) {
@@ -723,6 +776,28 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
     for (const auto& name : names) {
         if (from->findCommand(name) == nullptr) {
             return makeError(ErrorCode::NotFound, "no command “%1”", {name});
+        }
+    }
+    std::vector<std::pair<CommandScreenButton, std::string>> buttons;
+    const std::set<std::string> commandsWithButtons(screenCommands.begin(), screenCommands.end());
+    for (const auto& name : commandsWithButtons) {
+        if (from->findCommand(name) == nullptr ||
+            (to->findCommand(name) == nullptr && std::ranges::find(names, name) == names.end())) {
+            return makeError(ErrorCode::NotFound, "no command “%1”", {name});
+        }
+        for (auto& button : missingButtons(commandScreenButtons(*from, name), commandScreenButtons(*to, name))) {
+            buttons.emplace_back(std::move(button), name);
+        }
+    }
+    std::ranges::stable_sort(buttons, {}, [](const auto& entry) { return entry.first.position; });
+    std::set<int> taken;
+    if (!buttons.empty()) {
+        for (const auto& group : to->controlGroups) {
+            for (const auto& button : group.buttons) {
+                if (button.name.empty()) {
+                    taken.insert(button.position);
+                }
+            }
         }
     }
     int copied = 0;
@@ -750,6 +825,17 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
         if (power) {
             describePower(root, target, toId);
         }
+        for (const auto& [button, command] : buttons) {
+            int place = button.position;
+            if (taken.contains(place)) {
+                place = 0;
+                while (taken.contains(place)) {
+                    ++place;
+                }
+            }
+            taken.insert(place);
+            detail::appendSoftButton(target, place, button.label, toId, command, button.modifier, button.icon);
+        }
         return {};
     });
     if (!changed) {
@@ -761,6 +847,11 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
 // --- Общие помощники устройств (объявлены в configDocumentImpl.h) ---------------------
 
 namespace detail {
+
+std::unexpected<Error> sequenceEditError() {
+    return makeError(ErrorCode::Unsupported,
+                     "this configuration stores IR as Device Sequences: changing the IR data is not supported yet");
+}
 
 std::string uniqueId(const model::RemoteConfig& config) {
     static std::mt19937 generator{std::random_device{}()};

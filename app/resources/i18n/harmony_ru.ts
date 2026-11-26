@@ -533,11 +533,6 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>архивы .EZHex</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>010… (first transmitted bit on the left)</source>
-      <translation>010… (первый передаваемый бит слева)</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>0: square corners. Positive: radius in pixels. Negative: fraction of the shorter side (-0.5: circle).</source>
       <translation>0 — прямые углы. Положительное число — радиус в пикселях. Отрицательное — доля короткой стороны (−0,5 — круг).</translation>
@@ -1076,20 +1071,10 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Адрес</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Address and command</source>
-      <translation>Адрес и команда</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/commandDialog.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Address:</source>
       <translation>Адрес:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Address: 0…%1, command: 0…%2 (decimal or 0x… hexadecimal)</source>
-      <translation>Адрес: 0…%1, команда: 0…%2 (десятичное или 0x… шестнадцатеричное)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -1512,11 +1497,6 @@ Add a device?</source>
       <translation>Биты по порядку:</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Bits in transmission order</source>
-      <translation>Биты в порядке передачи</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Body</source>
       <translation>Корпус</translation>
@@ -1897,11 +1877,6 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Choose a protocol and input format: address and command, IRremote hexadecimal data, or bits in transmission order. You can also read a command from the original remote.</source>
-      <translation>Выберите протокол и способ ввода: адрес и команда, шестнадцатеричные данные IRremote или биты в порядке передачи. Также можно считать команду с исходного пульта.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Choose a protocol.</source>
       <translation>Выберите протокол.</translation>
     </message>
@@ -2203,11 +2178,6 @@ Add a device?</source>
       <translation>Экран команд</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
-      <source>Commands with the same name side by side. Marked commands are copied from the left device to the right one; a command with the same name is replaced.</source>
-      <translation>Одноимённые команды рядом. Отмеченные копируются из левого устройства в правое; одноимённая команда заменяется.</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Commands · %1</source>
       <translation>Команды · %1</translation>
@@ -2234,11 +2204,9 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/irDatabaseService.cpp" />
-      <location filename="../../../app/src/mainWindowButtons.cpp" />
       <location filename="../../../app/src/mainWindowClipboard.cpp" />
       <location filename="../../../app/src/mainWindowImport.cpp" />
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
-      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <source>command|commands</source>
@@ -2515,11 +2483,6 @@ Add a device?</source>
       <translation>Скопировано</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowButtons.cpp" />
-      <source>Copied %1 to “%2”. Undo — %3</source>
-      <translation>Скопировано в «%2»: %1. Отменить — %3</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorZones.cpp" />
       <source>Copied %1 zone(s)</source>
       <translation>Скопировано зон: %1</translation>
@@ -2528,6 +2491,11 @@ Add a device?</source>
       <location filename="../../../app/src/mainWindowClipboard.cpp" />
       <source>Copied %1. Paste — %2 on the commands of another device (also in another configuration)</source>
       <translation>Скопировано: %1. Вставить — %2 в команды другого устройства (можно и в другой конфигурации)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowButtons.cpp" />
+      <source>Copied to “%1”. Undo — %2</source>
+      <translation>Скопировано в «%1». Отмена — %2</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowClipboard.cpp" />
@@ -2542,12 +2510,6 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Copy</source>
       <translation>Копировать</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowButtons.cpp" />
-      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
-      <source>Copy %1 to “%2”</source>
-      <translation>Скопировать %1 в «%2»</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
@@ -2569,6 +2531,17 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <source>Copy marked</source>
       <translation>Скопировать отмеченные</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
+      <source>Copy marked commands and their missing screen buttons from left to right. Different signals are replaced. If a screen position is occupied, the new button goes to a free position.</source>
+      <translation>Отмеченные команды и их недостающие экранные кнопки копируются слева направо. Если сигналы различаются, сигнал справа заменяется. Если место на экране занято, новая кнопка ставится на свободное.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowButtons.cpp" />
+      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
+      <source>Copy marked to “%1”</source>
+      <translation>Скопировать отмеченные в «%1»</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -2935,7 +2908,6 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Data (IRremote)</source>
       <translation>Данные (IRremote)</translation>
     </message>
@@ -3142,6 +3114,11 @@ Copy saved: %2</source>
       <location filename="../../../core/src/configDocumentMacros.cpp" />
       <source>device buttons send commands only to the device itself</source>
       <translation>кнопки устройства шлют команды только ему самому</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
+      <source>Device name:</source>
+      <translation>Имя устройства:</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
@@ -3483,6 +3460,11 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
+      <source>Enter hexadecimal bits in transmission order or a sequence of 0 and 1.</source>
+      <translation>Введите биты в порядке передачи как число с префиксом 0x или как последовательность из 0 и 1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Enter hexadecimal IRremote data for the selected protocol.</source>
       <translation>Введите шестнадцатеричные данные IRremote для выбранного протокола.</translation>
     </message>
@@ -3568,6 +3550,11 @@ Copy saved: %2</source>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Expected one MH configuration and one descriptor</source>
       <translation>Ожидается одна конфигурация MH и один файл описания</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/labels.cpp" />
+      <source>Experimental writing is allowed for this run</source>
+      <translation>Для этого запуска разрешена экспериментальная запись</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -4366,11 +4353,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Вход %1</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Input format:</source>
-      <translation>Способ ввода:</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
       <source>Input switches removed (“%1” has no such input): %2.</source>
       <translation>Удалены переключения входов (у «%1» нет такого входа): %2.</translation>
@@ -4678,6 +4660,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Обучить команды — «%1»</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Learn commands…</source>
       <translation>Обучить команды…</translation>
@@ -4731,6 +4714,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Learn…</source>
       <translation>Обучить…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
+      <source>Leave empty to use the name from the database</source>
+      <translation>Оставьте пустым, чтобы использовать имя из базы</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -4838,6 +4826,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Сделать устройство неактивным</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Manual command</source>
       <translation>Команда вручную</translation>
@@ -4878,14 +4867,14 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Отметить недостающие</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
+      <source>Mark missing commands and screen buttons on the right</source>
+      <translation>Отметить команды и экранные кнопки, которых нет справа</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/copyButtonsDialog.cpp" />
       <source>Mark the activities</source>
       <translation>Отметьте активности</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
-      <source>Mark the commands that only the left device has</source>
-      <translation>Отметить команды, которые есть только у левого устройства</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -7313,9 +7302,15 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>экранные кнопки (%1)</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <location filename="../../../core/src/configDiff.cpp" />
       <source>screen buttons changed</source>
       <translation>изменились экранные кнопки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
+      <source>Screen buttons: %1</source>
+      <translation>Экранные кнопки: %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -7674,6 +7669,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>signal</source>
       <translation>сигнал</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
+      <source>Signal captured from the remote.</source>
+      <translation>Сигнал считан с пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
@@ -8998,6 +8998,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>экранная кнопка шлёт «%1», а у «%2» такой команды нет</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
+      <source>The selected protocol requires %1 bits.</source>
+      <translation>Количество битов для выбранного протокола — %1.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentEdit.cpp" />
       <source>the service activity “turn everything off” cannot be deleted</source>
       <translation>служебную активность «выключить всё» удалить нельзя</translation>
@@ -9210,6 +9215,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
       <source>This configuration has no devices.</source>
       <translation>В этой конфигурации нет устройств.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
+      <source>this configuration stores IR as Device Sequences: changing the IR data is not supported yet</source>
+      <translation>Эта конфигурация хранит ИК-сигналы в формате Device Sequence. Просмотр команд доступен. Изменение ИК-сигналов пока не поддерживается.</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -9744,11 +9754,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>USB network</source>
       <translation type="unfinished" />
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
-      <source>Use only 0 and 1, in transmission order.</source>
-      <translation>Введите только 0 и 1 в порядке передачи.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />

@@ -10,13 +10,17 @@
 
 #include "configFixtures.h"
 
+#include "../app/src/i18n.h"
+#include "../app/src/labels.h"
 #include "../app/src/remoteResources.h"
 #include "../app/src/widgets/configView.h"
 
 #include <QApplication>
 #include <QLabel>
+#include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <gtest/gtest.h>
 
 #include <string>
@@ -119,6 +123,45 @@ TEST_F(BackendCapabilitiesWidgets, ActivityDevicesMarkUnknownPowerOnlyForImport)
     plainView.select(app::ConfigView::Item::Activity, harmony::test::kActivityId);
     QApplication::processEvents();
     EXPECT_FALSE(hasTableText(plainView, "not determined by import"));
+}
+
+TEST_F(BackendCapabilitiesWidgets, DeviceSequenceExplainsWhySignalEditingIsUnavailable) {
+    auto configuration = document("");
+    for (const auto* target : {"900", "1100"}) {
+        ASSERT_TRUE(configuration.setTargetRemote(target));
+        const bool canEdit = std::string_view(target) == "900";
+        app::ConfigView view;
+        view.setConfig(&configuration);
+        view.select(app::ConfigView::Item::Device, harmony::test::kTvId);
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        int editingButtons = 0;
+        for (const auto* button : view.findChildren<QPushButton*>()) {
+            if (button->text() == "Manual…" || button->text() == "Learn…") {
+                ++editingButtons;
+                EXPECT_EQ(button->isEnabled(), canEdit);
+            }
+        }
+        EXPECT_EQ(editingButtons, 2);
+        const auto* notice = view.findChild<QLabel*>("irEditUnavailable");
+        EXPECT_EQ(notice == nullptr, canEdit);
+    }
+    const auto result = configuration.checkIrEditing();
+    ASSERT_FALSE(result);
+    const auto previousLanguage = app::i18n::current();
+    auto* application = qobject_cast<QApplication*>(qApp);
+    ASSERT_NE(application, nullptr);
+    const auto previousTranslators = application->findChildren<QTranslator*>();
+    app::i18n::install(*application, "ru");
+    const auto translation = app::labels::errorText(result.error());
+    app::i18n::install(*application, previousLanguage);
+    for (auto* translator : application->findChildren<QTranslator*>()) {
+        if (!previousTranslators.contains(translator)) {
+            QApplication::removeTranslator(translator);
+            delete translator;
+        }
+    }
+    EXPECT_TRUE(translation.startsWith(QStringLiteral("Эта конфигурация")));
+    EXPECT_TRUE(translation.contains(QStringLiteral("Device Sequence")));
 }
 
 } // namespace

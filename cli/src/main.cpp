@@ -106,7 +106,7 @@ void printUsage(std::ostream& out) {
         << "  harmony-cli remote               information about the connected remote\n"
         << "  harmony-cli backup <file.EZHex>  read the configuration from the remote into a file\n"
         << "                                   (an existing file is kept: a number is added to the name)\n"
-        << "  harmony-cli write <path> --yes [--force]\n"
+        << "  harmony-cli write <path> --yes [--force] [--experimental]\n"
         << "                                   write the configuration to the remote; before that\n"
         << "                                   the remote's current configuration is saved to\n"
         << "                                   harmony-backup-<date>.EZHex in the current folder.\n"
@@ -290,12 +290,15 @@ int main(int argc, char* argv[]) {
     if (command == "write") {
         bool yes = false;
         bool force = false;
+        bool experimental = false;
         for (std::size_t i = 3; i < args.size(); ++i) {
             const std::string_view option(args[i]);
             if (option == "--yes") {
                 yes = true;
             } else if (option == "--force") {
                 force = true;
+            } else if (option == "--experimental") {
+                experimental = true;
             } else {
                 std::cerr << "Unknown option: " << option << "\n";
                 return 1;
@@ -305,7 +308,7 @@ int main(int argc, char* argv[]) {
             std::cerr << "Writing changes the remote's configuration. Confirm: harmony-cli write <path> --yes\n";
             return 1;
         }
-        return runWrite(argumentPath(args, 2), host, force);
+        return runWrite(argumentPath(args, 2), host, force, experimental);
     }
 
     if (command == "settings") {

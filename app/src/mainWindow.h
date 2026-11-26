@@ -125,7 +125,9 @@ private:
     void showSettings(SettingsPage page = SettingsPage::General);
 
     /// Добавляет устройство из базы ИК-кодов (номер в каталоге).
-    void addFromDatabase(int entry);
+    /// @param entry Номер записи в каталоге.
+    /// @param customName Имя устройства, если задано пользователем.
+    void addFromDatabase(int entry, const QString& customName);
 
     /// Показывает окно выбора конфигурации и выполняет выбор.
     void showStartDialog();

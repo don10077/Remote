@@ -253,6 +253,14 @@ QWidget* AddDeviceDialog::makeDatabasePage() {
     layout->addWidget(found_);
     layout->addWidget(results_, 1);
     layout->addWidget(details_);
+    deviceName_ = new QLineEdit(page);
+    deviceName_->setPlaceholderText(tr("Leave empty to use the name from the database"));
+    auto* nameLabel = new QLabel(tr("Device name:"), page);
+    nameLabel->setBuddy(deviceName_);
+    auto* nameRow = new QHBoxLayout;
+    nameRow->addWidget(nameLabel);
+    nameRow->addWidget(deviceName_, 1);
+    layout->addLayout(nameRow);
 
     // Поиск — когда пользователь перестал печатать.
     searchTimer_ = new QTimer(this);
@@ -357,6 +365,10 @@ int AddDeviceDialog::databaseEntry() const {
         return -1;
     }
     return static_cast<int>(results_->currentItem()->data(kDeviceIdRole).toULongLong());
+}
+
+QString AddDeviceDialog::databaseDeviceName() const {
+    return deviceName_ != nullptr ? deviceName_->text().trimmed() : QString();
 }
 
 std::vector<std::string> AddDeviceDialog::selectedDevices() const {

@@ -52,8 +52,15 @@ signals:
     void commandReady(const QString& name, const QString& protocol, quint32 address, quint32 command);
 
 private:
-    /// Собирает сигнал по полям и показывает его.
+    /// Поля, из которых берётся команда, пока пользователь их редактирует.
+    enum class Input { AddressCommand, RawData, OrderedBits };
+
+    /// Собирает сигнал и обновляет остальные представления.
     void rebuild();
+
+    /// @param decoded Распознанный сигнал; nullptr очищает вычисляемые поля.
+    /// @param preserve Поля, текст которых пользователь сейчас редактирует.
+    void showValues(const ir::IrDecoded* decoded, std::optional<Input> preserve = std::nullopt);
 
     /// Сохраняет; @p next — оставить окно для следующей команды.
     void save(bool next);
@@ -74,9 +81,8 @@ private:
     QComboBox* protocol_ = nullptr;
     QLineEdit* address_ = nullptr;
     QLineEdit* command_ = nullptr;
-    QLabel* ranges_ = nullptr;
     QLabel* result_ = nullptr;
-    QComboBox* inputMode_ = nullptr;
+    Input input_ = Input::AddressCommand;
     QLineEdit* raw_ = nullptr;
     QLineEdit* bits_ = nullptr;
     QPushButton* save_ = nullptr;

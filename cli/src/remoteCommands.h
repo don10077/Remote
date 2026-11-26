@@ -15,7 +15,9 @@ namespace harmony::cli {
 int runBackup(const std::filesystem::path& file, const std::string& host);
 
 /// Команда write: проверка, резервная копия с пульта, отличия, запись. 0 / 2 / 3 — ошибки без --force.
-int runWrite(const std::filesystem::path& path, const std::string& host, bool force);
+/// @param experimental Разрешение на один экспериментальный прогон модели (D3); решение даёт ядро.
+int runWrite(const std::filesystem::path& path, const std::string& host, bool force,
+             bool experimental = false);
 
 /// Команда learn: выучить сигнал родного пульта и напечатать протокол и длительности.
 int runLearn(const std::string& host);

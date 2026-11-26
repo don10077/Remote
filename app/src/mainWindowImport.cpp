@@ -163,7 +163,7 @@ void MainWindow::matchStockHubDevices(const irdb::IrDatabase& database) {
     }
 }
 
-void MainWindow::addFromDatabase(int entry) {
+void MainWindow::addFromDatabase(int entry, const QString& customName) {
     const irdb::IrDatabase* database = irDatabase_->database();
     if (!document_ || database == nullptr || entry < 0 || dbImportThread_ != nullptr) {
         return;
@@ -173,7 +173,8 @@ void MainWindow::addFromDatabase(int entry) {
         QMessageBox::warning(this, tr("Add device"), labels::errorText(record.error()));
         return;
     }
-    const QString name = QString::fromStdString(record->manufacturer + " " + record->model);
+    const QString name = customName.isEmpty() ? QString::fromStdString(record->manufacturer + " " + record->model)
+                                              : customName;
     const QString text = tr("Add “%1”").arg(name);
 
     // Сигналы всех команд собираются из протоколов — на медленных машинах это секунды.
@@ -186,9 +187,14 @@ void MainWindow::addFromDatabase(int entry) {
     auto prepared = std::make_shared<Prepared>();
     auto source = std::make_shared<const irdb::DbDevice>(std::move(*record));
     const irdb::ProtocolLibrary* protocols = &database->protocols();
-    QThread* worker = QThread::create([prepared, source, protocols] {
+    QThread* worker = QThread::create([prepared, source, protocols, label = customName.toStdString()] {
         ConfigDocument scratch = ConfigDocument::createNew("import");
         prepared->report = scratch.importDbDevice(*source, *protocols);
+        if (prepared->report && !label.empty()) {
+            if (auto named = scratch.setDeviceLabel(prepared->report->deviceId, label); !named) {
+                prepared->report = std::unexpected(std::move(named.error()));
+            }
+        }
         prepared->scratch.emplace(std::move(scratch));
     });
     worker->setParent(this); // closeEvent дожидается потока
@@ -204,7 +210,7 @@ void MainWindow::addFromDatabase(int entry) {
     busy->show();
 
     const int serial = documentSerial_;
-    connect(worker, &QThread::finished, this, [this, worker, busy, prepared, serial, text, name] {
+    connect(worker, &QThread::finished, this, [this, worker, busy, prepared, serial, text] {
         busy->deleteLater();
         worker->deleteLater();
         dbImportThread_ = nullptr;
@@ -229,6 +235,8 @@ void MainWindow::addFromDatabase(int entry) {
             return;
         }
         configView_->select(ConfigView::Item::Device, report.deviceId);
+        const auto* device = document_->model().findDevice(report.deviceId);
+        const QString addedName = QString::fromStdString(device->displayName());
         QStringList parts;
         parts << labels::plural(report.commands, "command", "commands")
               << labels::plural(report.hardButtons + report.softButtons, "button", "buttons");
@@ -240,7 +248,7 @@ void MainWindow::addFromDatabase(int entry) {
             parts << tr("not converted: %1").arg(report.skipped.size());
         }
         statusBar()->showMessage(tr("Added “%1”: %2. In existing activities it is turned off.")
-                                     .arg(name, parts.join(", ")),
+                                     .arg(addedName, parts.join(", ")),
                                  10000);
     });
     worker->start();

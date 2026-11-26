@@ -123,6 +123,8 @@ if(HARMONY_BUILD_APP)
         remoteResourcesTest.cpp
         noProfileWidgetsTest.cpp
         screenButtonsWidgetsTest.cpp
+        ../app/src/widgets/compareDevicesDialog.cpp
+        ../app/src/widgets/compareDevicesDialog.h
         hardButtonsWidgetsTest.cpp
         backendCapabilitiesWidgetsTest.cpp
         remoteModelChangeTest.cpp

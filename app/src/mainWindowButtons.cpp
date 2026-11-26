@@ -338,13 +338,13 @@ void MainWindow::compareDevices(const QString& deviceId) {
     }
     const std::string from = dialog.fromId();
     const std::string to = dialog.toId();
-    const std::vector<std::string> names = dialog.marked();
+    const auto names = dialog.marked(true);
+    const auto screenCommands = dialog.marked();
     const model::Device* target = document_->model().findDevice(to);
     const QString targetName = target != nullptr ? QString::fromStdString(target->displayName()) : QString();
-    const QString commands = labels::plural(static_cast<qsizetype>(names.size()), "command", "commands");
-    if (applyEdit(tr("Copy %1 to “%2”").arg(commands, targetName),
+    if (applyEdit(tr("Copy marked to “%1”").arg(targetName),
                   [&](ConfigDocument& document) -> Result<void> {
-                      auto copied = document.copyCommands(from, to, names);
+                      auto copied = document.copyCommands(from, to, names, screenCommands);
                       if (!copied) {
                           return std::unexpected(std::move(copied.error()));
                       }
@@ -352,7 +352,7 @@ void MainWindow::compareDevices(const QString& deviceId) {
                   })) {
         configView_->select(ConfigView::Item::Device, to);
         statusBar()->showMessage(
-            tr("Copied %1 to “%2”. Undo — %3").arg(commands, targetName, labels::shortcut(QKeySequence::Undo)), 6000);
+            tr("Copied to “%1”. Undo — %2").arg(targetName, labels::shortcut(QKeySequence::Undo)), 6000);
     }
 }
 

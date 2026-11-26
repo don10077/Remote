@@ -275,7 +275,8 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
         rename->setEnabled(selected.has_value());
         remove->setEnabled(selected.has_value() && !powerOff);
         compose->setEnabled(activity && !powerOff);
-        learn->setEnabled(selected && selected->kind == ConfigView::Item::Device);
+        learn->setEnabled(open && selected && selected->kind == ConfigView::Item::Device &&
+                          document_->checkIrEditing().has_value());
         for (QAction* action : {addDevice, newDevice, addActivity}) {
             action->setEnabled(open);
         }

@@ -144,11 +144,14 @@ void appendHardButton(pugi::xml_node owner, const std::string& key, const std::s
 }
 
 void appendSoftButton(pugi::xml_node owner, int position, const std::string& label, const std::string& deviceId,
-                      const std::string& command) {
+                      const std::string& command, std::string_view modifier, const std::string& icon) {
     pugi::xml_node button = group(owner, kSoftGroup, true).append_child("Button");
     appendText(button, "Label", label);
+    if (!icon.empty()) {
+        appendText(button, "Icon", icon);
+    }
     appendText(button, "Position", std::to_string(position));
-    appendText(button, "ActionId", deviceId + "_" + command + "_Hold");
+    appendText(button, "ActionId", deviceId + "_" + command + "_" + std::string(modifier));
 }
 
 } // namespace detail

@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QVBoxLayout>
 
 namespace harmony::app {
@@ -45,6 +46,31 @@ QString hex(std::uint64_t value, int bits) {
            QString::number(value, 16).rightJustified((bits + 3) / 4, QLatin1Char('0')).toUpper();
 }
 
+/// @return Число в HEX, разложенное на биты в требуемом порядке, или пустой массив при ошибке.
+std::vector<bool> hexBits(QStringView text, std::size_t count, bool lsbFirst) {
+    text = text.trimmed();
+    if (text.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)) {
+        text = text.mid(2);
+    }
+    bool ok = false;
+    const auto value = text.toULongLong(&ok, 16);
+    if (!ok || count == 0 || count > 64 || (count < 64 && value >> count != 0)) {
+        return {};
+    }
+    std::vector<bool> bits;
+    for (std::size_t i = 0; i < count; ++i) {
+        bits.push_back(((value >> (lsbFirst ? i : count - 1 - i)) & 1) != 0);
+    }
+    return bits;
+}
+
+/// @param decoded Сигнал, биты которого показываются в порядке передачи.
+/// @return HEX с количеством битов, например «0x4BB6F00F (32)».
+QString orderedBits(const ir::IrDecoded& decoded) {
+    return QString::fromStdString(ir::bitsToHex(decoded.bits)) +
+           QStringLiteral(" (%1)").arg(decoded.bits.size());
+}
+
 } // namespace
 
 ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QStringList& existing,
@@ -58,13 +84,6 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
     auto* title = new QLabel(tr("Manual command — “%1”").arg(deviceName), this);
     title->setObjectName("pageTitle");
     title->setWordWrap(true);
-    auto* hint = new QLabel(
-        tr("Choose a protocol and input format: address and command, IRremote hexadecimal data, "
-           "or bits in transmission order. You can also read a command from the original remote."),
-        this);
-    hint->setObjectName("pageMeta");
-    hint->setWordWrap(true);
-
     name_ = new QComboBox(this);
     name_->setObjectName("commandName");
     name_->setEditable(true);
@@ -88,6 +107,7 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
     }
 
     protocol_ = new QComboBox(this);
+    protocol_->setObjectName("commandProtocol");
     for (const auto& protocol : ir::encodableProtocols()) {
         protocol_->addItem(labels::protocol(protocol.name), QString::fromStdString(protocol.name));
     }
@@ -97,28 +117,19 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
     command_ = new QLineEdit(this);
     command_->setObjectName("commandCode");
     command_->setPlaceholderText(QStringLiteral("0x08"));
-    ranges_ = new QLabel(this);
-    ranges_->setObjectName("pageMeta");
-    ranges_->setWordWrap(true);
-
     auto* form = new QFormLayout;
     form->setVerticalSpacing(8);
     form->addRow(tr("Name:"), name_);
     form->addRow(tr("Protocol:"), protocol_);
     form->addRow(tr("Address:"), address_);
     form->addRow(tr("Command:"), command_);
-    form->addRow({}, ranges_);
-
-    inputMode_ = new QComboBox(this);
-    inputMode_->setObjectName("commandInputMode");
-    inputMode_->addItems({tr("Address and command"), tr("Data (IRremote)"), tr("Bits in transmission order")});
     raw_ = new QLineEdit(this);
     raw_->setObjectName("commandRaw");
     raw_->setPlaceholderText("0xF708FB04");
     bits_ = new QLineEdit(this);
     bits_->setObjectName("commandBits");
-    bits_->setPlaceholderText(tr("010… (first transmitted bit on the left)"));
-    form->insertRow(2, tr("Input format:"), inputMode_);
+    bits_->setPlaceholderText(QStringLiteral("0x20DF10EF (32)"));
+    bits_->setToolTip(tr("Enter hexadecimal bits in transmission order or a sequence of 0 and 1."));
     form->addRow(tr("Data (IRremote):"), raw_);
     form->addRow(tr("Bits in order:"), bits_);
     read_ = new QPushButton(tr("Read from remote…"), this);
@@ -144,20 +155,11 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
             read_->setText(tr("Read from remote…"));
             const auto decoded = ir::decode(signal);
             // Не оставляем поля предыдущей команды под новым нераспознанным сигналом.
-            protocol_->setCurrentIndex(-1);
-            address_->clear();
-            command_->clear();
-            raw_->clear();
-            bits_->clear();
-            if (decoded) {
-                const int index = protocol_->findData(QString::fromStdString(decoded->protocol == "RC5X" ? "RC5" : decoded->protocol));
-                if (index >= 0) {
-                    protocol_->setCurrentIndex(index);
-                    inputMode_->setCurrentIndex(0);
-                    address_->setText(hex(decoded->address, 16));
-                    command_->setText(hex(decoded->command, 16));
-                }
-            }
+            const QSignalBlocker protocolBlock(protocol_);
+            protocol_->setCurrentIndex(decoded ? protocol_->findData(QString::fromStdString(
+                decoded->protocol == "RC5X" ? "RC5" : decoded->protocol)) : -1);
+            input_ = Input::AddressCommand;
+            showValues(decoded ? &*decoded : nullptr);
             captured_ = signal;
             rebuild();
         });
@@ -170,6 +172,7 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
         });
     }
     result_ = new QLabel(this);
+    result_->setObjectName("commandStatus");
     result_->setWordWrap(true);
     result_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
@@ -191,7 +194,6 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
     layout->setContentsMargins(24, 20, 24, 18);
     layout->setSpacing(10);
     layout->addWidget(title);
-    layout->addWidget(hint);
     layout->addLayout(form);
     layout->addWidget(result_);
     layout->addLayout(buttons);
@@ -210,12 +212,24 @@ ProtocolCommandDialog::ProtocolCommandDialog(const QString& deviceName, const QS
         }
     }
 
-    connect(inputMode_, &QComboBox::currentIndexChanged, this, [this] { captured_.reset(); rebuild(); });
-    connect(raw_, &QLineEdit::textChanged, this, [this] { captured_.reset(); rebuild(); });
-    connect(bits_, &QLineEdit::textChanged, this, [this] { captured_.reset(); rebuild(); });
+    const auto edited = [this](Input source) {
+        input_ = source;
+        captured_.reset();
+        rebuild();
+    };
+    connect(raw_, &QLineEdit::textChanged, this, [edited] { edited(Input::RawData); });
+    connect(bits_, &QLineEdit::textChanged, this, [edited] { edited(Input::OrderedBits); });
+    connect(bits_, &QLineEdit::editingFinished, this, [this] {
+        if (input_ == Input::OrderedBits && signal_) {
+            if (const auto decoded = ir::decode(*signal_)) {
+                const QSignalBlocker blocker(bits_);
+                bits_->setText(orderedBits(*decoded));
+            }
+        }
+    });
     connect(protocol_, &QComboBox::currentIndexChanged, this, [this] { captured_.reset(); rebuild(); });
-    connect(address_, &QLineEdit::textChanged, this, [this] { captured_.reset(); rebuild(); });
-    connect(command_, &QLineEdit::textChanged, this, [this] { captured_.reset(); rebuild(); });
+    connect(address_, &QLineEdit::textChanged, this, [edited] { edited(Input::AddressCommand); });
+    connect(command_, &QLineEdit::textChanged, this, [edited] { edited(Input::AddressCommand); });
     connect(name_, &QComboBox::currentTextChanged, this, &ProtocolCommandDialog::rebuild);
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     connect(save_, &QPushButton::clicked, this, [this] { save(false); });
@@ -237,78 +251,106 @@ QString ProtocolCommandDialog::commandName() const {
 }
 
 void ProtocolCommandDialog::rebuild() {
+    signal_.reset();
     if (captured_) {
-        result_->setText(labels::signalDetails(*captured_));
+        result_->setText(tr("Signal captured from the remote."));
         save_->setEnabled(!listening_ && !commandName().isEmpty());
         saveNext_->setEnabled(false);
         return;
     }
-    signal_.reset();
     if (protocol_->currentIndex() < 0) {
         result_->setText(tr("Choose a protocol."));
+        showValues(nullptr, input_);
         save_->setEnabled(false);
         saveNext_->setEnabled(false);
         return;
     }
-    const auto& info =
-        ir::encodableProtocols()[static_cast<std::size_t>(std::max(0, protocol_->currentIndex()))];
-    ranges_->setText(tr("Address: 0…%1, command: 0…%2 (decimal or 0x… hexadecimal)")
-                         .arg(hex((1ULL << info.addressBits) - 1, info.addressBits),
-                              hex((1ULL << info.commandBits) - 1, info.commandBits)));
-    const auto address = parseNumber(address_->text());
-    const auto command = parseNumber(command_->text());
+    const auto& info = ir::encodableProtocols()[static_cast<std::size_t>(protocol_->currentIndex())];
     QString problem;
-    const int mode = inputMode_->currentIndex();
-    address_->setEnabled(mode == 0);
-    command_->setEnabled(mode == 0);
-    raw_->setEnabled(mode == 1);
-    bits_->setEnabled(mode == 2);
-    if (mode == 0) {
-        if (!address || !command) problem = tr("Enter the address and the command.");
-        else if (auto signal = ir::encode(info.name, *address, *command); signal) signal_ = *signal;
-        else problem = labels::errorText(signal.error());
+    ir::IrDecoded values;
+    if (input_ == Input::AddressCommand) {
+        const auto address = parseNumber(address_->text());
+        const auto command = parseNumber(command_->text());
+        if (!address || !command) {
+            if (!address_->text().isEmpty() || !command_->text().isEmpty()) {
+                problem = tr("Enter the address and the command.");
+            }
+        } else if (auto signal = ir::encode(info.name, *address, *command); signal) {
+            if (auto decoded = ir::decode(*signal)) {
+                values = std::move(*decoded);
+            }
+            values.protocol = info.name;
+            values.address = *address;
+            values.command = *command;
+            signal_ = std::move(*signal);
+        } else {
+            problem = labels::errorText(signal.error());
+        }
     } else {
         std::vector<bool> inputBits;
-        if (mode == 1) {
-            QString text = raw_->text().trimmed();
-            bool ok = false;
-            const auto number = text.toULongLong(&ok, text.startsWith("0x", Qt::CaseInsensitive) ? 0 : 16);
-            const auto sample = ir::encode(info.name, 0, 0);
-            const auto decoded = sample ? ir::decode(*sample) : std::nullopt;
-            if (ok && decoded && (decoded->bits.size() == 64 || number >> decoded->bits.size() == 0)) {
-                for (std::size_t i = 0; i < decoded->bits.size(); ++i)
-                    inputBits.push_back(((number >> (decoded->lsbFirst ? i : decoded->bits.size() - 1 - i)) & 1) != 0);
-            } else problem = tr("Enter hexadecimal IRremote data for the selected protocol.");
+        const auto sample = ir::encode(info.name, 0, 0);
+        const auto shape = sample ? ir::decode(*sample) : std::nullopt;
+        if (input_ == Input::RawData) {
+            if (shape) {
+                inputBits = hexBits(raw_->text(), shape->bits.size(), shape->lsbFirst);
+            }
+            if (inputBits.empty()) {
+                problem = tr("Enter hexadecimal IRremote data for the selected protocol.");
+            }
         } else {
-            for (const QChar ch : bits_->text()) {
-                if (ch.isSpace()) continue;
-                if (ch != '0' && ch != '1') { problem = tr("Use only 0 and 1, in transmission order."); break; }
-                inputBits.push_back(ch == '1');
+            const QString text = bits_->text().trimmed();
+            static const QRegularExpression format(QStringLiteral(R"(^(0x[0-9a-f]+)\s*(?:\(([0-9]+)\))?$)"),
+                                                   QRegularExpression::CaseInsensitiveOption);
+            if (const auto match = format.match(text); shape && match.hasMatch()) {
+                const auto count = static_cast<qsizetype>(shape->bits.size());
+                if (match.capturedView(2).isEmpty() || match.capturedView(2).toLongLong() == count) {
+                    inputBits = hexBits(match.capturedView(1), shape->bits.size(), false);
+                }
+                if (inputBits.empty()) {
+                    problem = tr("The selected protocol requires %1 bits.").arg(count);
+                }
+            } else {
+                for (const QChar ch : text) {
+                    if (ch.isSpace()) continue;
+                    if (ch != '0' && ch != '1') {
+                        problem = bits_->toolTip();
+                        break;
+                    }
+                    inputBits.push_back(ch == '1');
+                }
             }
         }
         if (problem.isEmpty()) {
-            if (auto signal = ir::encodeBits(info.name, inputBits); signal) signal_ = *signal;
+            if (auto signal = ir::encodeBits(info.name, inputBits, &values); signal) signal_ = std::move(*signal);
             else problem = labels::errorText(signal.error());
         }
     }
     if (signal_) {
-        const auto decoded = ir::decode(*signal_);
-        protocolName_ = QString::fromStdString(mode == 0 ? info.name :
-            decoded->protocol == "RC5X" ? "RC5" : decoded->protocol);
-        addressValue_ = mode == 0 ? *address : decoded->address;
-        commandValue_ = mode == 0 ? *command : decoded->command;
-        result_->setText(labels::signalDetails(*signal_));
-        const QSignalBlocker rawBlock(raw_), bitsBlock(bits_);
-        if (mode != 1) raw_->setText(QString::fromStdString(decoded->rawData()));
-        if (mode != 2) {
-            QString text;
-            for (bool bit : decoded->bits) text += bit ? '1' : '0';
-            bits_->setText(text);
-        }
-    } else result_->setText(problem);
+        protocolName_ = QString::fromStdString(values.protocol);
+        addressValue_ = values.address;
+        commandValue_ = values.command;
+    }
+    showValues(signal_ ? &values : nullptr, input_);
+    result_->setText(problem);
     const bool ready = !listening_ && signal_.has_value() && !commandName().isEmpty();
     save_->setEnabled(ready);
     saveNext_->setEnabled(ready);
+}
+
+void ProtocolCommandDialog::showValues(const ir::IrDecoded* decoded, std::optional<Input> preserve) {
+    const QSignalBlocker addressBlock(address_), commandBlock(command_), rawBlock(raw_), bitsBlock(bits_);
+    const int index = protocol_->currentIndex();
+    const auto* info = index >= 0 ? &ir::encodableProtocols()[static_cast<std::size_t>(index)] : nullptr;
+    if (preserve != Input::AddressCommand) {
+        address_->setText(decoded ? hex(decoded->address, info ? info->addressBits : 0) : QString());
+        command_->setText(decoded ? hex(decoded->command, info ? info->commandBits : 0) : QString());
+    }
+    if (preserve != Input::RawData) {
+        raw_->setText(decoded ? QString::fromStdString(decoded->rawData()) : QString());
+    }
+    if (preserve != Input::OrderedBits) {
+        bits_->setText(decoded && !decoded->bits.empty() ? orderedBits(*decoded) : QString());
+    }
 }
 
 void ProtocolCommandDialog::save(bool next) {
@@ -334,15 +376,13 @@ void ProtocolCommandDialog::save(bool next) {
         return;
     }
     // Следующая: имя — следующее по списку, код — на единицу больше.
-    const auto nextAddress = addressValue_;
-    const auto nextCommand = commandValue_;
-    inputMode_->setCurrentIndex(0);
-    address_->setText(hex(nextAddress, 16));
-    command_->setText(hex(nextCommand, 16));
-    if (const auto command = parseNumber(command_->text())) {
+    {
+        const QSignalBlocker addressBlock(address_), commandBlock(command_);
         const auto& info =
             ir::encodableProtocols()[static_cast<std::size_t>(protocol_->currentIndex())];
-        command_->setText(hex(*command + 1, info.commandBits));
+        input_ = Input::AddressCommand;
+        address_->setText(hex(addressValue_, info.addressBits));
+        command_->setText(hex(commandValue_ + 1, info.commandBits));
     }
     const int index = name_->findData(name);
     if (index >= 0 && index + 1 < name_->count()) {
@@ -350,8 +390,10 @@ void ProtocolCommandDialog::save(bool next) {
     } else {
         name_->setEditText({});
     }
-    result_->setText(tr("“%1” saved. Enter the next command.").arg(name) + QLatin1Char('\n') +
-                     result_->text());
+    rebuild();
+    const QString problem = result_->text();
+    result_->setText(tr("“%1” saved. Enter the next command.").arg(name) +
+                     (problem.isEmpty() ? QString() : QLatin1Char('\n') + problem));
     command_->setFocus();
     command_->selectAll();
 }

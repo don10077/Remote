@@ -6,6 +6,7 @@
 #include "configFixtures.h"
 #include "../app/src/remoteResources.h"
 #include "../app/src/widgets/buttonDialog.h"
+#include "../app/src/widgets/compareDevicesDialog.h"
 #include "../app/src/widgets/configView.h"
 
 #include <QApplication>
@@ -133,6 +134,34 @@ TEST_P(ScreenButtonsWidgets, ActivityAddsScreenButtonToFirstFreePosition) { chec
 TEST_P(ScreenButtonsWidgets, DeviceAddsScreenButtonToFirstFreePosition) { checkAddition(true); }
 
 INSTANTIATE_TEST_SUITE_P(TargetModels, ScreenButtonsWidgets, testing::Values("885", "", "650"));
+
+TEST(ScreenButtonsWidgets, ComparisonShowsMissingScreenButtonForSameSignal) {
+    auto document = harmony::test::configFixture();
+    const std::string source = harmony::test::kTvId;
+    const auto target = document.createDevice({"Target", "Television", "Acme", "T"});
+    ASSERT_TRUE(target);
+    ASSERT_TRUE(document.copyCommands(source, *target, {"Home"}));
+    const auto owner = harmony::ButtonOwner::device(source);
+    ASSERT_TRUE(document.setSoftButton(owner, document.freeSoftPosition(owner), "TV home screen", source, "Home"));
+
+    const app::CompareDevicesDialog dialog(document, source);
+    auto* devices = dialog.findChild<QComboBox*>();
+    auto* table = dialog.findChild<QTableWidget*>();
+    ASSERT_NE(devices, nullptr);
+    ASSERT_NE(table, nullptr);
+    const auto targetIndex = devices->findData(QString::fromStdString(*target));
+    ASSERT_GE(targetIndex, 0);
+    devices->setCurrentIndex(targetIndex);
+    const auto rows = table->findItems("Home", Qt::MatchExactly);
+    ASSERT_EQ(rows.size(), 1); // Фильтр «Только отличия» включён по умолчанию.
+    auto* home = rows.front();
+    EXPECT_TRUE(table->item(home->row(), 1)->text().contains("TV home screen"));
+    EXPECT_FALSE(table->item(home->row(), 2)->text().contains("TV home screen"));
+    ASSERT_TRUE(home->flags().testFlag(Qt::ItemIsUserCheckable));
+    home->setCheckState(Qt::Checked);
+    EXPECT_EQ(dialog.marked(), std::vector<std::string>{"Home"});
+    EXPECT_TRUE(dialog.marked(true).empty());
+}
 
 // Список значков в окне — данные семейства (U6): у 900 — 87 имён, у 650 поля нет,
 // без модели — прежний общий список.

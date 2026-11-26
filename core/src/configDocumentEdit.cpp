@@ -63,6 +63,13 @@ IrStorage ConfigDocument::irStorage() const {
     return irStorageOf(targetModel().architecture);
 }
 
+Result<void> ConfigDocument::checkIrEditing() const {
+    if (irStorage() == IrStorage::DeviceSequence) {
+        return detail::sequenceEditError();
+    }
+    return {};
+}
+
 Result<void> ConfigDocument::setTargetRemote(const std::string& id) {
     if (id.empty()) {
         // «Без модели» — свойства нет; поведение такое же, как у модели без профиля.

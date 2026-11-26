@@ -49,10 +49,7 @@ struct IrData {
 };
 
 /// Ошибка «ИК-данные Device Sequence нельзя менять»: писателя последовательностей ещё нет.
-[[nodiscard]] inline std::unexpected<Error> sequenceEditError() {
-    return makeError(ErrorCode::Unsupported,
-                     "this configuration stores IR as Device Sequences: changing the IR data is not supported yet");
-}
+[[nodiscard]] std::unexpected<Error> sequenceEditError();
 
 /// Ошибка «определения действий этого семейства лежат в UserConfiguration.xml»: писателя нет.
 [[nodiscard]] inline std::unexpected<Error> actionEditError() {
@@ -262,7 +259,7 @@ void appendHardButton(pugi::xml_node owner, const std::string& key, const std::s
 
 /// Добавляет экранную кнопку на свободное место @p position.
 void appendSoftButton(pugi::xml_node owner, int position, const std::string& label, const std::string& deviceId,
-                      const std::string& command);
+                      const std::string& command, std::string_view modifier = "Hold", const std::string& icon = {});
 
 /// То же для правок только XML.
 [[nodiscard]] Result<void> mutate(ConfigDocument::Impl& impl,

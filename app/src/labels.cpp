@@ -296,6 +296,8 @@ QString writeVerdict(WriteVerdict verdict) {
             return QCoreApplication::translate("labels", "Writing is confirmed on the real remote");
         case WriteVerdict::Experimental:
             return QCoreApplication::translate("labels", "Writing on this model is not tested yet");
+        case WriteVerdict::ExperimentalGranted:
+            return QCoreApplication::translate("labels", "Experimental writing is allowed for this run");
         case WriteVerdict::WrongFormat:
             return QCoreApplication::translate("labels", "This document format is not written to the remote");
         case WriteVerdict::ModelMismatch:

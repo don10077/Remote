@@ -25,6 +25,8 @@ namespace harmony::app {
 namespace {
 
 constexpr int kNameRole = Qt::UserRole + 1;
+constexpr int kMissingRole = Qt::UserRole + 2;
+constexpr int kCopySignalRole = Qt::UserRole + 3;
 using Status = CommandComparison::Status;
 
 /// Цвет итога сравнения (из палитры — подходит и к тёмной теме).
@@ -49,8 +51,9 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
     title_ = new QLabel(this);
     title_->setObjectName("pageTitle");
     title_->setWordWrap(true);
-    auto* hint = new QLabel(tr("Commands with the same name side by side. Marked commands are copied from the left "
-                               "device to the right one; a command with the same name is replaced."),
+    auto* hint = new QLabel(tr("Copy marked commands and their missing screen buttons from left to right. "
+                               "Different signals are replaced. If a screen position is occupied, the new button "
+                               "goes to a free position."),
                             this);
     hint->setObjectName("pageMeta");
     hint->setWordWrap(true);
@@ -73,6 +76,7 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     table_->verticalHeader()->hide();
+    table_->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     table_->setSelectionMode(QAbstractItemView::NoSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setWordWrap(false);
@@ -82,7 +86,7 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
     summary_->setWordWrap(true);
 
     markMissing_ = new QPushButton(tr("Mark missing"), this);
-    markMissing_->setToolTip(tr("Mark the commands that only the left device has"));
+    markMissing_->setToolTip(tr("Mark missing commands and screen buttons on the right"));
     auto* close = new QPushButton(tr("Close"), this);
     copy_ = new QPushButton(this);
     copy_->setObjectName("primaryButton");
@@ -136,12 +140,14 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
     });
     connect(table_, &QTableWidget::itemChanged, this, &CompareDevicesDialog::updateSummary);
     connect(markMissing_, &QPushButton::clicked, this, [this] {
+        const QSignalBlocker blocker(table_);
         for (int row = 0; row < table_->rowCount(); ++row) {
             QTableWidgetItem* item = table_->item(row, 0);
-            if ((item->flags() & Qt::ItemIsUserCheckable) != 0 && table_->item(row, 2)->text().isEmpty()) {
+            if (item->data(kMissingRole).toBool()) {
                 item->setCheckState(Qt::Checked);
             }
         }
+        updateSummary();
     });
     connect(close, &QPushButton::clicked, this, &QDialog::reject);
     connect(copy_, &QPushButton::clicked, this, &QDialog::accept);
@@ -165,39 +171,61 @@ void CompareDevicesDialog::fill() {
     title_->setText(second.empty() ? tr("Compare “%1”").arg(nameOf(first_))
                                    : tr("“%1” and “%2”").arg(nameOf(first_), nameOf(second)));
     table_->setHorizontalHeaderLabels({tr("Command"), nameOf(first_), nameOf(second), tr("Result")});
+    int same = 0;
+    int different = 0;
+    int onlyFirst = 0;
+    int onlySecond = 0;
+    bool canMarkMissing = false;
     for (const auto& command : document_.compareDeviceCommands(first_, second)) {
-        if (onlyDifferences_->isChecked() && command.status == Status::Same) {
+        QStringList result;
+        switch (command.status) {
+        case Status::Same: ++same; result << tr("same"); break;
+        case Status::Different: ++different; result << tr("different"); break;
+        case Status::OnlyFirst: ++onlyFirst; result << tr("only on the left"); break;
+        case Status::OnlySecond: ++onlySecond; result << tr("only on the right"); break;
+        }
+        const bool screenDiffers = command.missingOnFirst || command.missingOnSecond;
+        if (onlyDifferences_->isChecked() && command.status == Status::Same && !screenDiffers) {
             continue;
+        }
+        if (screenDiffers && (command.status == Status::Same || command.status == Status::Different)) {
+            result << tr("screen buttons changed");
         }
         const int row = table_->rowCount();
         table_->insertRow(row);
         auto* name = new QTableWidgetItem(QString::fromStdString(command.name));
         name->setData(kNameRole, QString::fromStdString(command.name));
-        // Копировать можно то, что есть слева и отличается справа.
-        if (command.status == Status::Different || command.status == Status::OnlyFirst) {
+        const bool copySignal = command.status == Status::Different || command.status == Status::OnlyFirst;
+        const bool missing = command.status == Status::OnlyFirst ||
+                             (command.status == Status::Same && command.missingOnSecond);
+        name->setData(kMissingRole, missing);
+        name->setData(kCopySignalRole, copySignal);
+        canMarkMissing = canMarkMissing || missing;
+        if (copySignal || command.missingOnSecond) {
             name->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
             name->setCheckState(Qt::Unchecked);
         } else {
             name->setFlags(Qt::ItemIsEnabled);
         }
-        QString result;
-        switch (command.status) {
-        case Status::Same: result = tr("same"); break;
-        case Status::Different: result = tr("different"); break;
-        case Status::OnlyFirst: result = tr("only on the left"); break;
-        case Status::OnlySecond: result = tr("only on the right"); break;
-        }
         // Сигнал — как в окне команды: протокол, адрес, команда (по-русски — по-русски).
-        auto summary = [&](const std::string& id, bool present) {
+        auto summary = [&](const std::string& id, bool present, const std::vector<CommandScreenButton>& buttons) {
             if (!present) {
                 return QString();
             }
             const auto signal = document_.commandSignal(id, command.name);
-            return signal ? labels::signalSummary(*signal) : tr("signal is not readable");
+            QString text = signal ? labels::signalSummary(*signal) : tr("signal is not readable");
+            if (!buttons.empty()) {
+                QStringList captions;
+                for (const auto& button : buttons) {
+                    captions << QString::fromStdString(button.label.empty() ? button.icon : button.label);
+                }
+                text += '\n' + tr("Screen buttons: %1").arg(captions.join(", "));
+            }
+            return text;
         };
-        auto* first = new QTableWidgetItem(summary(first_, command.status != Status::OnlySecond));
-        auto* other = new QTableWidgetItem(summary(second, command.status != Status::OnlyFirst));
-        auto* status = new QTableWidgetItem(result);
+        auto* first = new QTableWidgetItem(summary(first_, command.status != Status::OnlySecond, command.firstButtons));
+        auto* other = new QTableWidgetItem(summary(second, command.status != Status::OnlyFirst, command.secondButtons));
+        auto* status = new QTableWidgetItem(result.join('\n'));
         status->setForeground(tint(command.status));
         for (QTableWidgetItem* item : {name, first, other, status}) {
             item->setToolTip(item->text());
@@ -207,41 +235,29 @@ void CompareDevicesDialog::fill() {
         table_->setItem(row, 2, other);
         table_->setItem(row, 3, status);
     }
-    updateSummary();
-}
-
-void CompareDevicesDialog::updateSummary() {
-    int same = 0;
-    int different = 0;
-    int onlyFirst = 0;
-    int onlySecond = 0;
-    for (const auto& command : document_.compareDeviceCommands(first_, toId())) {
-        switch (command.status) {
-        case Status::Same: ++same; break;
-        case Status::Different: ++different; break;
-        case Status::OnlyFirst: ++onlyFirst; break;
-        case Status::OnlySecond: ++onlySecond; break;
-        }
-    }
-    summary_->setText(toId().empty()
+    summary_->setText(second.empty()
                           ? tr("There is no other device to compare with.")
                           : tr("Same: %1 · different: %2 · only on the left: %3 · only on the right: %4.")
                                 .arg(same)
                                 .arg(different)
                                 .arg(onlyFirst)
                                 .arg(onlySecond));
-    const auto count = static_cast<int>(marked().size());
-    copy_->setText(count > 0 ? tr("Copy %1 to “%2”").arg(labels::plural(count, "command", "commands"), nameOf(toId()))
-                             : tr("Copy marked"));
-    copy_->setEnabled(count > 0);
-    markMissing_->setEnabled(onlyFirst > 0);
+    markMissing_->setEnabled(canMarkMissing);
+    updateSummary();
 }
 
-std::vector<std::string> CompareDevicesDialog::marked() const {
+void CompareDevicesDialog::updateSummary() {
+    const bool selected = !marked().empty();
+    copy_->setText(selected ? tr("Copy marked to “%1”").arg(nameOf(toId())) : tr("Copy marked"));
+    copy_->setEnabled(selected);
+}
+
+std::vector<std::string> CompareDevicesDialog::marked(bool signalsOnly) const {
     std::vector<std::string> names;
     for (int row = 0; row < table_->rowCount(); ++row) {
         const QTableWidgetItem* item = table_->item(row, 0);
-        if ((item->flags() & Qt::ItemIsUserCheckable) != 0 && item->checkState() == Qt::Checked) {
+        if ((item->flags() & Qt::ItemIsUserCheckable) != 0 && item->checkState() == Qt::Checked &&
+            (!signalsOnly || item->data(kCopySignalRole).toBool())) {
             names.push_back(item->data(kNameRole).toString().toStdString());
         }
     }

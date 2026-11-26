@@ -175,7 +175,7 @@ void MainWindow::addDevices() {
         return;
     }
     if (result == QDialog::Accepted && dialog.fromDatabase()) {
-        addFromDatabase(dialog.databaseEntry());
+        addFromDatabase(dialog.databaseEntry(), dialog.databaseDeviceName());
         return;
     }
     if (result != QDialog::Accepted || dialog.source() == nullptr) {
@@ -238,6 +238,9 @@ void MainWindow::createDevice() {
         return;
     }
     configView_->select(ConfigView::Item::Device, id);
+    if (!document_->checkIrEditing()) {
+        return;
+    }
     const auto answer = QMessageBox::question(
         this, tr("New device"),
         tr("The device is created but has no commands yet.\n\nLearn commands from "
@@ -250,6 +253,10 @@ void MainWindow::createDevice() {
 
 void MainWindow::learnCommands(const QString& deviceId, const QStringList& commands) {
     if (!document_) {
+        return;
+    }
+    if (const auto editable = document_->checkIrEditing(); !editable) {
+        QMessageBox::warning(this, tr("Learn commands…"), labels::errorText(editable.error()));
         return;
     }
     const model::Device* device = document_->model().findDevice(deviceId.toStdString());
@@ -286,6 +293,10 @@ void MainWindow::learnCommands(const QString& deviceId, const QStringList& comma
 
 void MainWindow::protocolCommand(const QString& deviceId, const QString& command) {
     if (!document_) {
+        return;
+    }
+    if (const auto editable = document_->checkIrEditing(); !editable) {
+        QMessageBox::warning(this, tr("Manual command"), labels::errorText(editable.error()));
         return;
     }
     const std::string id = deviceId.toStdString();

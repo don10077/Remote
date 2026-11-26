@@ -11,6 +11,7 @@
 #include "harmony/core/configDocument.h"
 #include "harmony/core/ir/irSignal.h"
 #include "harmony/core/remotePreferences.h"
+#include "harmony/core/writePolicy.h"
 #include "harmony/transport/usbNetLink.h"
 #include "harmony/transport/remoteServices.h"
 
@@ -167,16 +168,25 @@ int runBackup(const std::filesystem::path& file, const std::string& host) {
  * @param path Что записать.
  * @param host Адрес пульта.
  * @param force Писать и с ошибками проверки, и если копию с пульта не удалось разобрать.
+ * @param experimental Разрешение владельца на один экспериментальный прогон модели (D3).
  * @return 0 — записано, 2 — ошибка, 3 — в конфигурации ошибки (без --force).
  */
-int runWrite(const std::filesystem::path& path, const std::string& host, bool force) {
+int runWrite(const std::filesystem::path& path, const std::string& host, bool force,
+             bool experimental) {
     const auto document = harmony::ConfigDocument::open(path);
     if (!document) {
         std::cerr << "Error: " << document.error().message << "\n";
         return 2;
     }
+    // Право записи решает ядро (canWriteTo). cli только передаёт разрешение владельца
+    // на один прогон модели и не решает сам (W1). Строка живёт до конца функции.
+    const std::string grant = experimental ? std::string(document->targetModel().id) : std::string();
+    if (harmony::canWriteTo(*document, grant).verdict == harmony::WriteVerdict::ExperimentalGranted) {
+        std::cout << "Experimental run: writing to model " << document->targetModel().name
+                  << " is not confirmed on a real remote.\n";
+    }
     // Проверяем, что конфигурация собирается, ещё до связи с пультом.
-    if (auto check = document->toEzHex(true); !check) {
+    if (auto check = document->toEzHex(true, grant); !check) {
         std::cerr << "Error: " << check.error().message << "\n";
         return 2;
     }
@@ -227,7 +237,8 @@ int runWrite(const std::filesystem::path& path, const std::string& host, bool fo
             return 2;
         }
     }
-    const auto ezhex = onRemote ? document->toEzHexKeepingRemoteRf(*onRemote) : document->toEzHex(true);
+    const auto ezhex = onRemote ? document->toEzHexKeepingRemoteRf(*onRemote, grant)
+                                : document->toEzHex(true, grant);
     if (!ezhex) {
         std::cerr << "Error: " << ezhex.error().message << "\n";
         return 2;

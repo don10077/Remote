@@ -65,6 +65,9 @@ public:
     /// @return Номер выбранного устройства в каталоге базы; -1 — не выбрано.
     [[nodiscard]] int databaseEntry() const;
 
+    /// @return Имя добавляемого устройства или пустая строка для имени модели из базы.
+    [[nodiscard]] QString databaseDeviceName() const;
+
 private:
     /// Загружает источник и заполняет список устройств.
     void loadSource(const QString& source);
@@ -95,6 +98,7 @@ private:
     int pickedEntry_ = -1; ///< Модель, найденная по пульту
     QTabWidget* tabs_ = nullptr;
     QLineEdit* search_ = nullptr;
+    QLineEdit* deviceName_ = nullptr;
     QListWidget* results_ = nullptr;
     QLabel* found_ = nullptr;
     QLabel* details_ = nullptr;

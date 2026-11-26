@@ -46,8 +46,10 @@ struct EncodableProtocol {
  * @brief Собирает команду из полного кадра данных в порядке передачи.
  * @param protocol Протокол из encodableProtocols().
  * @param bits Данные, включая проверочные биты, как в IrDecoded::bits.
+ * @param decoded Если задан, получает поля выбранного протокола при успешной сборке.
  * @return Сигнал или ошибка длины/контрольных битов. RC5 toggle нормализуется.
  */
-[[nodiscard]] Result<IrSignal> encodeBits(std::string_view protocol, const std::vector<bool>& bits);
+[[nodiscard]] Result<IrSignal> encodeBits(std::string_view protocol, const std::vector<bool>& bits,
+                                         IrDecoded* decoded = nullptr);
 
 } // namespace harmony::ir

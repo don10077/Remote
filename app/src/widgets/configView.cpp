@@ -1317,6 +1317,19 @@ void ConfigView::showDevice(int index) {
     commandsToolbar->addWidget(detailsButton);
     commandsToolbar->addWidget(removeCommand);
     commandsLayout->addLayout(commandsToolbar);
+    if (document_) {
+        if (const auto editable = document_->checkIrEditing(); !editable) {
+            learn->setEnabled(false);
+            manual->setEnabled(false);
+            const auto reason = labels::errorText(editable.error());
+            learn->setToolTip(reason);
+            manual->setToolTip(reason);
+            auto* notice = new QLabel(reason);
+            notice->setObjectName("irEditUnavailable");
+            notice->setWordWrap(true);
+            commandsLayout->addWidget(notice);
+        }
+    }
     if (!device.commands.empty()) {
         // Протокол устройства: самые частые пары «протокол, адрес» — сразу видно, какие команды выбиваются.
         std::vector<std::pair<std::pair<QString, std::uint32_t>, int>> sorted(groups.begin(), groups.end());

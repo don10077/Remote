@@ -39,8 +39,9 @@ public:
     /// @return Куда копировать.
     [[nodiscard]] std::string toId() const;
 
-    /// @return Отмеченные команды.
-    [[nodiscard]] std::vector<std::string> marked() const;
+    /// @param signalsOnly Исключить строки, в которых копируются только экранные кнопки.
+    /// @return Имена отмеченных команд.
+    [[nodiscard]] std::vector<std::string> marked(bool signalsOnly = false) const;
 
 private:
     /// Заполняет таблицу заново.
