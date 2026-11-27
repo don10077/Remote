@@ -59,6 +59,16 @@ const Problem* problem(const std::vector<Problem>& problems, Problem::Fix fix) {
     return it != problems.end() ? &*it : nullptr;
 }
 
+/// Конфигурация из @p count устройств, целевая модель — @p model.
+std::string devicesXml(const std::string& model, int count) {
+    std::string xml = "<Root><Properties><Property name=\"HarmonyTargetRemote\">" + model +
+                      "</Property></Properties>";
+    for (int i = 0; i < count; ++i) {
+        xml += "<Device><Id>" + std::to_string(i) + "</Id><Type>Television</Type></Device>";
+    }
+    return xml + "</Root>";
+}
+
 /// Места экранных кнопок активности.
 std::vector<int> softPositions(const ConfigDocument& document, const std::string& activity) {
     std::vector<int> out;
@@ -385,4 +395,30 @@ TEST(ConfigDiff, ListsCommandChangesWithCount) {
     EXPECT_EQ(receiver->details[0].args[0], "MuteX");
     EXPECT_EQ(receiver->details[1].format, "commands removed: %1");
     EXPECT_EQ(receiver->details[1].args[0], "Mute");
+}
+
+// Число устройств — своё у каждой модели, и строка каталога называет источник (решение
+// владельца 27.11). Фикстура — 13 устройств; модель 720 — 12 по таблице Logitech.
+TEST(ConfigCheck, DeviceLimitComesFromTheCatalogModel) {
+    const auto opened = ConfigDocument::fromXml(devicesXml("720", 13), "check");
+    ASSERT_TRUE(opened) << opened.error().message;
+    const auto problems = opened->check();
+    const auto reported = std::ranges::find_if(problems, [](const Problem& p) {
+        return p.what.format == "%1 devices, the remote supports %2";
+    });
+    ASSERT_NE(reported, problems.end()) << "модель 720 — 12 устройств, фикстура — 13";
+    EXPECT_EQ(reported->severity, Problem::Severity::Error);
+    EXPECT_EQ(reported->what.args, (std::vector<std::string>{"13", "12"}));
+}
+
+// Числа нет — проверки нет: программа не подставляет общее число там, где источника нет.
+// Фикстура — 16 устройств, чтобы красное было по поведению, а не по числу фикстуры.
+TEST(ConfigCheck, ModelWithoutADeviceNumberIsNotChecked) {
+    const auto opened = ConfigDocument::fromXml(devicesXml("harman-kardon-tc-30", 16), "check");
+    ASSERT_TRUE(opened) << opened.error().message;
+    const auto problems = opened->check();
+    const auto reported = std::ranges::find_if(problems, [](const Problem& p) {
+        return p.what.format == "%1 devices, the remote supports %2";
+    });
+    EXPECT_EQ(reported, problems.end()) << "у строки каталога числа нет: проверять нечем";
 }

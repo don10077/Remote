@@ -13,6 +13,7 @@ add_library(harmony_core
     src/remoteFamily.cpp
     src/modelInfo.cpp
     src/writePolicy.cpp
+    src/profileKeys.cpp
     src/actionLists.cpp
     src/activityDraft.cpp
     src/buttonIcons.cpp
@@ -57,6 +58,10 @@ add_library(harmony_core
     src/keyScans.cpp
     src/keyVocabulary.cpp
     src/keyMapping.cpp
+    src/modelMigration.cpp
+    src/modelMigrationIr.cpp
+    src/modelMigrationPackage.cpp
+    src/modelMigrationRun.cpp
     src/modelKeys.cpp
     src/model/remoteConfig.cpp
     src/propertyCatalog.cpp

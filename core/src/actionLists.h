@@ -42,4 +42,19 @@ inline constexpr std::string_view kActionListsFileName = "ActionLists.xml";
                                                   const std::string& protocolHash,
                                                   const std::string& lastUpdated);
 
+/**
+ * @brief Приводит встроенные определения действий в UserConfiguration.xml в
+ *        соответствие с кнопками.
+ *
+ * Семейство 1100 хранит определения не в отдельном файле, а элементами `<ActionList>` в корне
+ * UserConfiguration.xml. Правила те же, что у `syncActionLists()`: свои определения без кнопок
+ * убираются, недостающие добавляются в конец корня, имена другого вида не трогаются.
+ * @param xml Текст UserConfiguration.xml.
+ * @param config Конфигурация: действия берутся из кнопок устройств и активностей.
+ * @return Текст XML; если менять нечего — исходный текст байт в байт. ErrorCode::Format —
+ *         текст не разбирается или в нём нет корня `<Root>`.
+ */
+[[nodiscard]] Result<std::string> syncEmbeddedActionLists(const std::string& xml,
+                                                          const model::RemoteConfig& config);
+
 } // namespace harmony::detail

@@ -188,12 +188,18 @@ private:
 
     // --- Конфигурация целиком -------------------------------------------------------
 
-    /// Устройств больше, чем помнит пульт.
+    /// Устройств больше, чем поддерживает модель. Число — из строки каталога, и только там,
+    /// где строка называет источник: модели без числа проверка нет (правило 9).
     void checkDeviceLimit() {
-        if (config_.devices.size() > kDeviceLimit) {
+        const RemoteModel* target = catalogModel(document_.targetModel().id);
+        if (target == nullptr || target->maxDevices == 0) {
+            return;
+        }
+        if (config_.devices.size() > static_cast<std::size_t>(target->maxDevices)) {
+            const std::string count = std::to_string(config_.devices.size());
+            const std::string limit = std::to_string(target->maxDevices);
             error(Problem::Where::Config, {}, say("The whole configuration"),
-                  say("%1 devices, the remote supports %2",
-                      {std::to_string(config_.devices.size()), std::to_string(kDeviceLimit)}));
+                  say("%1 devices, the remote supports %2", {count, limit}));
         }
     }
 

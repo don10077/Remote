@@ -103,8 +103,11 @@ QString modelName(const QString& id) {
 
 /// Заголовок экрана выбранной роли (как в списке экранов).
 QString roleTitle(const QString& role) {
-    for (const ScreenRole& r : kScreenRoles)
-        if (role == QLatin1String(r.role)) return RemoteView::screenModeName(QString::fromLatin1(r.id));
+    for (const auto& r : screenRoles()) {
+        if (role == QString::fromUtf8(QByteArray::fromStdString(std::string(r.role)))) {
+            return RemoteView::screenModeName(role);
+        }
+    }
     return role;
 }
 
@@ -494,8 +497,10 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     selectedForm->setVerticalSpacing(6);
     roleBox_ = new QComboBox(this);
     roleBox_->setObjectName("zoneScreenRole");
-    // Названия те же, что у экранов в списке (по id экрана по умолчанию).
-    for (const ScreenRole& r : kScreenRoles) roleBox_->addItem(RemoteView::screenModeName(QString::fromLatin1(r.id)), QString::fromLatin1(r.role));
+    // Названия те же, что у экранов в списке (по фиксированной таблице ролей).
+    for (const auto& r : screenRoles()) {
+        roleBox_->addItem(RemoteView::screenModeName(roleText(r.role)), roleText(r.role));
+    }
     roleBox_->setToolTip(tr("The type of a screen is chosen when it is created."));
     connect(roleBox_, qOverload<int>(&QComboBox::activated), this, [this] {
         if (!hasLayer() || !layer().draft) return;

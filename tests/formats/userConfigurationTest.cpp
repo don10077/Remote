@@ -31,6 +31,11 @@ constexpr const char* kSmallConfig = R"(<?xml version="1.0" encoding="UTF-8"?>
   <User><Id>0</Id></User>
   <Device>
     <Id>100</Id><Type>Television</Type><Manufacturer>LG</Manufacturer><Model>55UK</Model>
+    <ControllerId>0</ControllerId>
+    <Properties>
+      <Property name="AlwaysOn">false</Property>
+      <Property name="ManualPower">true</Property>
+    </Properties>
     <Presentation>
       <Label>Телевизор</Label>
       <ControlGroup name="Misc">
@@ -38,6 +43,25 @@ constexpr const char* kSmallConfig = R"(<?xml version="1.0" encoding="UTF-8"?>
         <Button><Label></Label><Icon>teletext_off</Icon><Position>4</Position><ActionId>100_Text_Press</ActionId></Button>
       </ControlGroup>
     </Presentation>
+    <States>
+      <State><Id>Power</Id><Value>Off</Value><Value>On</Value><Delay>8000</Delay>
+        <DiscreteActions><SetAction><Action><Target>Device</Target>
+          <Operation><Name>SendCommand</Name>
+          <Parameter name="DeviceId">100</Parameter>
+          <Parameter name="Command">PowerOff</Parameter>
+          <Parameter name="Modifier">Press</Parameter></Operation></Action>
+          <Name>Off</Name></SetAction>
+        </DiscreteActions></State>
+      <State><Id>Input</Id><Value>HDMI1</Value><Value>AV</Value></State>
+    </States>
+    <Numeric>
+      <FixedDigits>0</FixedDigits>
+      <FirstDigit><Digit value="1"><Action><Target>Device</Target>
+        <Operation><Name>SendCommand</Name>
+        <Parameter name="DeviceId">100</Parameter>
+        <Parameter name="Command">1</Parameter>
+        <Parameter name="Modifier">Press</Parameter></Operation></Action></Digit></FirstDigit>
+    </Numeric>
     <Commands>
       <Command><Name>PowerToggle</Name><Data><Protocol>2</Protocol><Code>0x0A</Code></Data></Command>
       <Command><Name>Text</Name><Data><Protocol>2</Protocol><Code>0x0B</Code></Data></Command>
@@ -45,9 +69,18 @@ constexpr const char* kSmallConfig = R"(<?xml version="1.0" encoding="UTF-8"?>
   </Device>
   <Activity>
     <Id>200</Id><Type>VirtualTelevisionN</Type>
+    <Properties><Property name="PowerOffUnusedDevices">True</Property></Properties>
     <Presentation><Label>Смотреть ТВ</Label></Presentation>
     <Role><Name>DEFAULT</Name><DeviceId>100</DeviceId></Role>
     <Power><On>100</On><Off>300</Off></Power>
+    <EnterActions>
+      <Action><Target>Device</Target><Operation><Name>SetValue</Name>
+        <Parameter name="DeviceId">100</Parameter><Parameter name="State">Input</Parameter>
+        <Parameter name="Value">HDMI1</Parameter></Operation></Action>
+      <Action><Target>Device</Target><Operation><Name>SendCommand</Name>
+        <Parameter name="DeviceId">100</Parameter><Parameter name="Command">PowerToggle</Parameter>
+        <Parameter name="Modifier">Press</Parameter></Operation></Action>
+    </EnterActions>
   </Activity>
 </Root>)";
 
@@ -112,6 +145,97 @@ TEST(UserConfiguration, ParsesActivity) {
     EXPECT_FALSE(activity.usesDevice("1000"));
 }
 
+// Свойства устройства и его состояния — ровно то, что говорит файл: имена, значения
+// по порядку файла, задержка в миллисекундах. Состояние без <Delay> — не ошибка:
+// в настоящих файлах такие состояния есть.
+TEST(UserConfiguration, ReadsDevicePropertiesAndStates) {
+    const auto config = parseUserConfiguration(kSmallConfig);
+    ASSERT_TRUE(config) << config.error().message;
+
+    const auto& device = config->devices.front();
+    EXPECT_EQ(device.properties, (std::vector<harmony::model::Property>{
+        {"AlwaysOn", "false"}, {"ManualPower", "true"}}));
+
+    ASSERT_EQ(device.states.size(), 2U);
+    EXPECT_EQ(device.states[0].id, "Power");
+    EXPECT_EQ(device.states[0].values, (std::vector<std::string>{"Off", "On"}));
+    EXPECT_EQ(device.states[0].delayMs, 8000);
+    EXPECT_EQ(device.states[1].id, "Input");
+    EXPECT_EQ(device.states[1].values, (std::vector<std::string>{"HDMI1", "AV"}));
+    EXPECT_FALSE(device.states[1].delayMs.has_value());
+
+    // Прежние значения — из тех же состояний: их чтение не менялось.
+    EXPECT_TRUE(device.powerControlled);
+    EXPECT_EQ(device.inputs, (std::vector<std::string>{"HDMI1", "AV"}));
+}
+
+// Свойства активности: файл их хранит как имена и значения, модель их сохраняет.
+// Действие перехода состояния — запись «каким шагом достигается значение»: Target,
+// Operation и параметры в порядке файла. Цифры устройства — тот же шаг для каждой цифры.
+TEST(UserConfiguration, ReadsStateActionsAndNumericKeys) {
+    const auto config = parseUserConfiguration(kSmallConfig);
+    ASSERT_TRUE(config) << config.error().message;
+
+    const auto& device = config->devices.front();
+    ASSERT_EQ(device.states.size(), 2U);
+    ASSERT_EQ(device.states[0].groups.size(), 1U);
+    EXPECT_EQ(device.states[0].groups[0].name, "DiscreteActions");
+    ASSERT_EQ(device.states[0].groups[0].actions.size(), 1U);
+    const auto& action = device.states[0].groups[0].actions[0];
+    EXPECT_EQ(action.kind, "SetAction");
+    EXPECT_EQ(action.value, "Off");
+    ASSERT_EQ(action.steps.size(), 1U);
+    EXPECT_EQ(action.steps[0].target, "Device");
+    EXPECT_EQ(action.steps[0].operation, "SendCommand");
+    EXPECT_EQ(action.steps[0].parameters, (std::vector<harmony::model::Property>{
+        {"DeviceId", "100"}, {"Command", "PowerOff"}, {"Modifier", "Press"}}));
+    EXPECT_TRUE(device.states[1].groups.empty()) << "состояние без действий — пустой список";
+
+    ASSERT_TRUE(device.numeric.has_value());
+    EXPECT_EQ(device.numeric->fixedDigits, 0);
+    EXPECT_EQ(device.numeric->sections, (std::vector<std::string>{"FirstDigit"}));
+    ASSERT_EQ(device.numeric->keys.size(), 1U);
+    EXPECT_EQ(device.numeric->keys[0].first, "FirstDigit");
+    EXPECT_EQ(device.numeric->keys[0].second.value, 1);
+    EXPECT_EQ(device.numeric->keys[0].second.step.operation, "SendCommand");
+
+    EXPECT_EQ(device.controllerId, 0);
+}
+
+TEST(UserConfiguration, ReadsActivityProperties) {
+    const auto config = parseUserConfiguration(kSmallConfig);
+    ASSERT_TRUE(config) << config.error().message;
+
+    const auto& activity = config->activities.front();
+    EXPECT_EQ(activity.properties,
+              (std::vector<harmony::model::Property>{{"PowerOffUnusedDevices", "True"}}));
+}
+
+TEST(UserConfiguration, RejectsBadStateDelay) {
+    const auto config = parseUserConfiguration(
+        R"(<Root><Device><Id>1</Id><States><State><Id>Power</Id>
+            <Delay>abc</Delay></State></States></Device></Root>)");
+    ASSERT_FALSE(config);
+    EXPECT_EQ(config.error().code, ErrorCode::Format);
+    EXPECT_NE(config.error().message.find("abc"), std::string::npos) << config.error().message;
+}
+
+// Шаги запуска активности — тот же ActionStep: активность хранит не только входы, но и
+// команды, которые отправляет при запуске. Вход остаётся чтением того же шага SetValue.
+TEST(UserConfiguration, ReadsActivitySteps) {
+    const auto config = parseUserConfiguration(kSmallConfig);
+    ASSERT_TRUE(config) << config.error().message;
+
+    const auto& activity = config->activities.front();
+    ASSERT_EQ(activity.steps.size(), 2U);
+    EXPECT_EQ(activity.steps[0].operation, "SetValue");
+    EXPECT_EQ(activity.steps[1].operation, "SendCommand");
+    EXPECT_EQ(activity.steps[1].parameters, (std::vector<harmony::model::Property>{
+        {"DeviceId", "100"}, {"Command", "PowerToggle"}, {"Modifier", "Press"}}));
+    EXPECT_EQ(activity.inputs,
+              (std::vector<std::pair<std::string, std::string>>{{"100", "HDMI1"}}));
+}
+
 TEST(UserConfiguration, RejectsBrokenXml) {
     const auto config = parseUserConfiguration("<Root><Device>");
     ASSERT_FALSE(config);
@@ -138,6 +262,35 @@ TEST(UserConfiguration, RejectsBadButtonPosition) {
     ASSERT_FALSE(config);
     EXPECT_EQ(config.error().code, ErrorCode::Format);
     EXPECT_NE(config.error().message.find("abc"), std::string::npos) << config.error().message;
+}
+
+TEST(UserConfiguration, RejectsNonNumericDeviceControllerId) {
+    const auto config = parseUserConfiguration(
+        R"(<Root><Device><Id>1</Id><ControllerId>z</ControllerId></Device></Root>)");
+    ASSERT_FALSE(config);
+    EXPECT_EQ(config.error().code, ErrorCode::Format);
+    EXPECT_NE(config.error().message.find("z"), std::string::npos) << config.error().message;
+}
+
+// Числа в <Numeric> — те же правила, что у <Delay>: не число это ошибка разбора,
+// а не молчаливый 0.
+TEST(UserConfiguration, RejectsNonNumericDigitValue) {
+    const auto config = parseUserConfiguration(
+        R"(<Root><Device><Id>1</Id><Numeric><FixedDigits>0</FixedDigits>
+           <FirstDigit><Digit value="x"><Action></Action></Digit></FirstDigit>
+           </Numeric></Device></Root>)");
+    ASSERT_FALSE(config);
+    EXPECT_EQ(config.error().code, ErrorCode::Format);
+    EXPECT_NE(config.error().message.find("x"), std::string::npos) << config.error().message;
+}
+
+TEST(UserConfiguration, RejectsNonNumericFixedDigits) {
+    const auto config = parseUserConfiguration(
+        R"(<Root><Device><Id>1</Id><Numeric><FixedDigits>y</FixedDigits>
+           </Numeric></Device></Root>)");
+    ASSERT_FALSE(config);
+    EXPECT_EQ(config.error().code, ErrorCode::Format);
+    EXPECT_NE(config.error().message.find("y"), std::string::npos) << config.error().message;
 }
 
 TEST(UserConfiguration, EmptyRootGivesEmptyConfig) {

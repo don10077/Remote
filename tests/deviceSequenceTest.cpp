@@ -208,6 +208,17 @@ std::string deviceSequenceXmlWithActionLists() {
            "</Root>";
 }
 
+/// Тот же XML без определений действий: кнопка ссылается на действие, которого нет.
+std::string deviceSequenceXmlWithoutActionLists() {
+    std::string xml = deviceSequenceXmlWithActionLists();
+    const auto begin = xml.find("<ActionList");
+    const auto end = xml.find("</ActionList>", begin);
+    if (begin != std::string::npos && end != std::string::npos) {
+        xml.erase(begin, end + std::string("</ActionList>").size() - begin);
+    }
+    return xml;
+}
+
 /**
  * @brief Пакет 1100, как его пишет пульт: XML, SsIr.bin и служебные файлы.
  *
@@ -507,6 +518,48 @@ TEST(DeviceSequence, ReopenedExportKeepsModelAndSequences) {
     EXPECT_EQ(details->signal.durations, (std::vector<int>{9000, -4500, 560}));
 }
 
+TEST(DeviceSequence, SaveAddsEmbeddedActionListForEveryButton) {
+    harmony::test::TempFolder temp("embedded-actions-add");
+    auto document = ConfigDocument::fromXml(deviceSequenceXmlWithoutActionLists(), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+    ASSERT_TRUE(document->saveAs(temp.path()));
+
+    const std::string saved = harmony::test::readText(temp.path() / "UserConfiguration.xml");
+    EXPECT_NE(saved.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos) << saved;
+    EXPECT_NE(saved.find("<Parameter name=\"DeviceId\">100</Parameter>"), std::string::npos);
+    EXPECT_NE(saved.find("<Parameter name=\"Command\">PowerToggle</Parameter>"), std::string::npos);
+    EXPECT_NE(saved.find("<Parameter name=\"Modifier\">Hold</Parameter>"), std::string::npos);
+    EXPECT_TRUE(saved.ends_with("</ActionList></Root>")) << "определение добавлено в конец корня";
+    // Определения действий лежат внутри UserConfiguration.xml — отдельного файла нет.
+    EXPECT_FALSE(std::filesystem::exists(temp.path() / "ActionLists.xml"));
+}
+
+TEST(DeviceSequence, SaveDropsOwnEmbeddedActionListsWithoutButtons) {
+    std::string xml = deviceSequenceXmlWithActionLists();
+    const auto at = xml.rfind("</Root>");
+    ASSERT_NE(at, std::string::npos);
+    const std::string stale =
+        "<ActionList name=\"100_Text_Hold\"><Action><Target>Device</Target>"
+        "<Operation><Name>SendCommand</Name><Parameter name=\"DeviceId\">100</Parameter>"
+        "<Parameter name=\"Command\">Text</Parameter><Parameter name=\"Modifier\">Hold</Parameter>"
+        "</Operation></Action></ActionList>";
+    const std::string foreign = "<ActionList name=\"custom_definition\"/>";
+    xml.insert(at, stale + foreign);
+
+    harmony::test::TempFolder temp("embedded-actions-drop");
+    auto document = ConfigDocument::fromXml(xml, "1100");
+    ASSERT_TRUE(document) << document.error().message;
+    ASSERT_TRUE(document->saveAs(temp.path()));
+
+    const std::string saved = harmony::test::readText(temp.path() / "UserConfiguration.xml");
+    EXPECT_EQ(saved.find("100_Text_Hold"), std::string::npos)
+        << "своё определение без кнопки убрано";
+    EXPECT_NE(saved.find("custom_definition"), std::string::npos)
+        << "имя другого вида не трогаем: его назначение неизвестно";
+    EXPECT_NE(saved.find("<ActionList name=\"100_PowerToggle_Hold\">"), std::string::npos)
+        << "определение используемой кнопки осталось";
+}
+
 TEST(DeviceSequence, ExportAfterEditKeepsEmbeddedActionLists) {
     const harmony::formats::ZipArchive source = deviceSequenceArchive();
 
@@ -667,6 +720,33 @@ TEST(DeviceSequence, ActionListsFileFromTheSourceIsPreserved) {
     // Файл был в источнике — он сохраняется, данные источника не теряются.
     const auto* entry = archive.find("userconfig/ActionLists.xml");
     ASSERT_NE(entry, nullptr);
+    EXPECT_NE(textOfContent(archive, "userconfig/ActionLists.xml").find("100_PowerToggle_Hold"),
+              std::string::npos);
+}
+
+// Файл определений был в источнике — данные не дублируются в UserConfiguration.xml:
+// иначе одно и то же действие хранилось бы дважды, а чужой формат переписывался бы молча.
+TEST(DeviceSequence, SourceActionListsFileIsNotDuplicatedIntoUserConfiguration) {
+    harmony::formats::ZipArchive source =
+        deviceSequenceArchive(deviceSequenceXmlWithoutActionLists());
+    const std::string sourceFile =
+        "<Root><ActionList name=\"100_PowerToggle_Hold\"/></Root>";
+    source.entries.push_back(harmony::formats::makeEntry("userconfig/ActionLists.xml", 0100775,
+                                                          bytesOf(sourceFile), 1'700'000'000));
+
+    harmony::formats::EzHex packet;
+    packet.identity = {11, 63};
+    packet.payload = harmony::formats::writeZip(source);
+    auto document = ConfigDocument::fromEzHex(*harmony::formats::writeEzHex(packet), "1100");
+    ASSERT_TRUE(document) << document.error().message;
+
+    const auto bytes = document->toEzHex(false);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    const auto archive = readArchive(*bytes);
+
+    const std::string xml = textOfContent(archive, "userconfig/UserConfiguration.xml");
+    EXPECT_EQ(xml.find("<ActionList"), std::string::npos)
+        << "определение не добавлено в XML: файл источника остаётся единственным местом";
     EXPECT_NE(textOfContent(archive, "userconfig/ActionLists.xml").find("100_PowerToggle_Hold"),
               std::string::npos);
 }

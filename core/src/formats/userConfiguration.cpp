@@ -20,11 +20,17 @@ namespace {
 
 using model::Activity;
 using model::ActivityRole;
+using model::ActionStep;
 using model::Button;
 using model::Command;
 using model::ControlGroup;
 using model::Device;
+using model::DeviceState;
+using model::NumericKey;
+using model::NumericKeyboard;
 using model::RemoteConfig;
+using model::StateAction;
+using model::StateActionGroup;
 
 /// Текст дочернего элемента @p name или пустая строка, если элемента нет.
 std::string childText(const pugi::xml_node& node, const char* name) {
@@ -137,6 +143,18 @@ bool markedNotSent(const pugi::xml_node& node) {
     return false;
 }
 
+/// Один <Action>: Target, Operation и параметры в порядке файла.
+ActionStep parseAction(const pugi::xml_node& action) {
+    ActionStep step;
+    step.target = childText(action, "Target");
+    const pugi::xml_node operation = action.child("Operation");
+    step.operation = childText(operation, "Name");
+    for (const pugi::xml_node parameter : operation.children("Parameter")) {
+        step.parameters.emplace_back(parameter.attribute("name").value(), parameter.text().get());
+    }
+    return step;
+}
+
 /// Читает один элемент <Device>.
 Result<Device> parseDevice(const pugi::xml_node& node) {
     Device device;
@@ -149,6 +167,16 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
     device.model = childText(node, "Model");
     device.notSent = markedNotSent(node);
 
+    // <ControllerId> устройства есть не во всех семействах: у 900 его нет, у 1100 он есть.
+    if (const std::string text = childText(node, "ControllerId"); !text.empty()) {
+        const std::optional<int> controller = parseInt(text);
+        if (!controller) {
+            return makeError(ErrorCode::Format, "device %1 has an invalid controller id “%2”",
+                             {device.id, text});
+        }
+        device.controllerId = *controller;
+    }
+
     const pugi::xml_node presentation = node.child("Presentation");
     device.label = childText(presentation, "Label");
 
@@ -158,14 +186,97 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
     }
     device.controlGroups = std::move(*groups);
 
-    // Состояния, которые пульт отслеживает: питание и текущий вход.
+    // Свойства устройства — имя и значение, как они записаны в файле.
+    for (const pugi::xml_node property : node.child("Properties").children("Property")) {
+        device.properties.emplace_back(property.attribute("name").value(), property.text().get());
+    }
+
+    // Состояния, которые пульт отслеживает: возможные значения и задержка в миллисекундах.
     for (const pugi::xml_node state : node.child("States").children("State")) {
-        const std::string stateId = childText(state, "Id");
-        if (stateId == "Power") {
+        DeviceState parsed;
+        parsed.id = childText(state, "Id");
+        for (const pugi::xml_node value : state.children("Value")) {
+            parsed.values.push_back(value.text().get());
+        }
+        if (const pugi::xml_node delay = state.child("Delay"); delay) {
+            const std::string text = delay.text().get();
+            const std::optional<int> ms = parseInt(text);
+            if (!ms) {
+                return makeError(ErrorCode::Format,
+                                 "device %1: state “%2” has an invalid delay “%3”",
+                                 {device.id, parsed.id, text});
+            }
+            parsed.delayMs = *ms;
+        }
+        // Группы действий состояния: DiscreteActions, RelativeActions, StartAction.
+        for (const pugi::xml_node group : state.children()) {
+            const std::string_view groupName = group.name();
+            if (groupName == "Id" || groupName == "Value" || groupName == "Delay") {
+                continue;
+            }
+            StateActionGroup actions;
+            actions.name = groupName;
+            for (const pugi::xml_node item : group.children()) {
+                StateAction action;
+                if (std::string_view(item.name()) == "Action") {
+                    action.steps.push_back(parseAction(item));
+                } else {
+                    action.kind = item.name();
+                    for (const pugi::xml_node child : item.children()) {
+                        if (std::string_view(child.name()) == "Action") {
+                            action.steps.push_back(parseAction(child));
+                        } else if (std::string_view(child.name()) == "Name") {
+                            action.value = child.text().get();
+                        }
+                    }
+                }
+                actions.actions.push_back(std::move(action));
+            }
+            parsed.groups.push_back(std::move(actions));
+        }
+        device.states.push_back(std::move(parsed));
+    }
+
+    // Цифровая клавиатура устройства: цифры остаются в порядке файла.
+    if (const pugi::xml_node numeric = node.child("Numeric"); numeric) {
+        NumericKeyboard keyboard;
+        const std::string fixedText = childText(numeric, "FixedDigits");
+        const std::optional<int> fixed = parseInt(fixedText);
+        if (!fixed) {
+            return makeError(ErrorCode::Format,
+                             "device %1: <FixedDigits> has an invalid number “%2”",
+                             {device.id, fixedText});
+        }
+        keyboard.fixedDigits = *fixed;
+        for (const pugi::xml_node section : numeric.children()) {
+            // <FixedDigits> — число, а не блок цифр.
+            if (std::string_view(section.name()) == "FixedDigits") {
+                continue;
+            }
+            keyboard.sections.push_back(section.name());
+            for (const pugi::xml_node digit : section.children("Digit")) {
+                const std::string valueText = digit.attribute("value").value();
+                const std::optional<int> value = parseInt(valueText);
+                if (!value) {
+                    return makeError(ErrorCode::Format,
+                                     "device %1: digit “%2” has an invalid value “%3”",
+                                     {device.id, section.name(), valueText});
+                }
+                const ActionStep step = parseAction(digit.child("Action"));
+                keyboard.keys.emplace_back(section.name(),
+                                          NumericKey{.value = *value, .step = step});
+            }
+        }
+        device.numeric = keyboard;
+    }
+
+    // Питание и текущий вход — из тех же состояний: их чтение не менялось.
+    for (const auto& state : device.states) {
+        if (state.id == "Power") {
             device.powerControlled = true;
-        } else if (stateId == "Input") {
-            for (const pugi::xml_node value : state.children("Value")) {
-                device.inputs.emplace_back(value.text().get());
+        } else if (state.id == "Input") {
+            for (const auto& value : state.values) {
+                device.inputs.push_back(value);
             }
         }
     }
@@ -240,28 +351,34 @@ Result<Activity> parseActivity(const pugi::xml_node& node) {
     }
     activity.controlGroups = std::move(*groups);
 
+    // Свойства активности — имя и значение, как они записаны в файле.
+    for (const pugi::xml_node property : node.child("Properties").children("Property")) {
+        activity.properties.emplace_back(property.attribute("name").value(), property.text().get());
+    }
+
     for (const pugi::xml_node roleNode : node.children("Role")) {
         activity.roles.push_back(
             ActivityRole{.name = childText(roleNode, "Name"), .deviceId = childText(roleNode, "DeviceId")});
     }
 
-    // Переключение входов при запуске: SetValue с State=Input.
+    // Шаги запуска активности в порядке файла. Вход — это тот же шаг SetValue
+    // с State=Input: он остаётся производным от шага, а не отдельной записью файла.
     for (const pugi::xml_node action : node.child("EnterActions").children("Action")) {
-        const pugi::xml_node operation = action.child("Operation");
-        if (childText(operation, "Name") != "SetValue") {
+        const ActionStep step = parseAction(action);
+        activity.steps.push_back(step);
+        if (step.operation != "SetValue") {
             continue;
         }
         std::string deviceId;
         std::string state;
         std::string value;
-        for (const pugi::xml_node parameter : operation.children("Parameter")) {
-            const std::string_view name = parameter.attribute("name").value();
+        for (const auto& [name, parameter] : step.parameters) {
             if (name == "DeviceId") {
-                deviceId = parameter.text().get();
+                deviceId = parameter;
             } else if (name == "State") {
-                state = parameter.text().get();
+                state = parameter;
             } else if (name == "Value") {
-                value = parameter.text().get();
+                value = parameter;
             }
         }
         if (state == "Input" && !deviceId.empty()) {

@@ -37,7 +37,7 @@ namespace harmony::formats {
 struct SsirVariant {
     std::vector<std::uint16_t> words;     ///< Слова сигнала до границы следующей структуры
     std::optional<std::size_t> repeatAt;  ///< Индекс слова точки повтора внутри этого сигнала
-    std::vector<std::uint16_t> sharedRepeat; ///< Повтор из сигнала другой команды устройства (слова до его конца)
+    std::vector<std::uint16_t> sharedRepeat; ///< Повтор сигналом другой команды (слова)
 
     bool operator==(const SsirVariant&) const = default;
 };
@@ -78,6 +78,13 @@ struct SsirSequences {
  *         другой команды, но не номер последовательности, поэтому ссылку нечем записать.
  */
 [[nodiscard]] Result<Bytes> buildSsirSequences(const SsirSequences& table);
+
+/**
+ * @brief Вариант из сигнала: длинные длительности — равными словами.
+ * @param signal Сигнал (несущая и длительности +импульс/−пауза).
+ * @return Вариант; точку повтора здесь не ставим — она приходит из данных протокола.
+ */
+[[nodiscard]] SsirVariant variantFromSignal(const ir::IrSignal& signal);
 
 /**
  * @brief Последовательность из сигнала: один вариант, длинные длительности — равными словами.

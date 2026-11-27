@@ -42,8 +42,11 @@ QString ownerRole(const Problem& problem) {
 }
 
 bool isScreenRole(const QString& role) {
-    return std::ranges::any_of(zoneEditorDetail::kScreenRoles,
-                               [&role](const auto& entry) { return QString::fromUtf8(entry.role) == role; });
+    return harmony::isScreenRole(role.toStdString());
+}
+
+bool isCommandScreenRole(const QString& role) {
+    return isScreenRole(role) && role != "transport" && role != "keypad";
 }
 
 } // namespace
@@ -55,18 +58,27 @@ int commandSlots(const QJsonObject& remote, const QString& role) {
 void profileCheck(std::vector<Problem>& problems, const QJsonObject& remote) {
     if (remote.isEmpty()) return;
 
-    // 1. Проблемы профиля: экран режима и его места.
+    // 1. Проблемы профиля: фиксированная таблица, command slots и места command-экрана.
     for (const auto& value : remote.value("screens").toArray()) {
         const auto screen = value.toObject();
         const QString role = screen.value("role").toString();
-        if (!isScreenRole(role)) continue;  // экран, где экранных кнопок нет
-        const int cells = screenSlots(screen);
-        const auto grid = screen.value("grid").toObject();
-        const int places = grid.value("cols").toInt() * grid.value("rows").toInt();
         Problem problem;
         problem.where = Problem::Where::Profile;
         problem.id = remote.value("id").toString().toStdString();
         problem.place = say("profile: %1", {role.toStdString()});
+
+        if (!isScreenRole(role)) {
+            problem.what = say("profile: %1 is outside the table", {role.toStdString()});
+            problems.push_back(std::move(problem));
+            continue;
+        }
+        if (!isCommandScreenRole(role)) {
+            continue;  // fixed screens: кнопки уже заданы ячейками профиля
+        }
+
+        const int cells = screenSlots(screen);
+        const auto grid = screen.value("grid").toObject();
+        const int places = grid.value("cols").toInt() * grid.value("rows").toInt();
         if (cells == 0) {
             problem.what = say("profile: %1 has no command slots", {role.toStdString()});
             problems.push_back(std::move(problem));

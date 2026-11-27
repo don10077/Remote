@@ -75,7 +75,4 @@ struct Problem {
 [[nodiscard]] std::size_t countProblems(const std::vector<Problem>& problems,
                                         Problem::Severity severity);
 
-/// Устройств, которые помнит Harmony 900.
-inline constexpr std::size_t kDeviceLimit = 15;
-
 } // namespace harmony

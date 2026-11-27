@@ -40,6 +40,83 @@ struct SequenceRef {
     int sequence = 0; ///< Номер последовательности в таблице
 };
 
+/// Свойство «имя = значение» из раздела <Properties>.
+using Property = std::pair<std::string, std::string>;
+
+/**
+ * @brief Один шаг действия: кому и что отправляется, как записано в файле.
+ *
+ * Форма сверена с двумя настоящими файлами (900 и 1100): <Action> содержит <Target>,
+ * <Operation><Name> и список <Parameter name="…"> в порядке файла.
+ */
+struct ActionStep {
+    std::string target;                 ///< <Target> — Device
+    std::string operation;              ///< <Operation><Name> — SendCommand или SetValue
+    std::vector<Property> parameters;   ///< <Parameter name="…"> в порядке файла
+
+    [[nodiscard]] bool operator==(const ActionStep&) const = default;
+};
+
+/**
+ * @brief Элемент группы действий состояния: значение и шаги, которые к нему приводят.
+ *
+ * kind — имя элемента из файла (SetAction, ChangeAction, NextAction); для <StartAction>
+ * Action лежит прямо в группе, тогда kind пустой. value — <Name> внутри элемента;
+ * у NextAction его нет.
+ */
+struct StateAction {
+    std::string kind;                   ///< SetAction, ChangeAction, NextAction; пусто — Action
+    std::string value;                  ///< <Name> — значение; пусто — имени нет
+    std::vector<ActionStep> steps;      ///< <Action> в порядке файла
+
+    [[nodiscard]] bool operator==(const StateAction&) const = default;
+};
+
+/// Группа действий состояния: DiscreteActions, RelativeActions или StartAction.
+struct StateActionGroup {
+    std::string name;                   ///< имя группы, как она записана в файле
+    std::vector<StateAction> actions;   ///< элементы группы в порядке файла
+
+    [[nodiscard]] bool operator==(const StateActionGroup&) const = default;
+};
+
+/**
+ * @brief Состояние устройства, которое пульт отслеживает («Power», «Input»).
+ *
+ * Модель хранит имя, возможные значения, задержку и действия переходов так, как они
+ * записаны в файле.
+ */
+struct DeviceState {
+    std::string id;                       ///< Id состояния из <State>
+    std::vector<std::string> values;      ///< Возможные значения в порядке файла
+    std::optional<int> delayMs;           ///< <Delay>; пусто — элемента в файле нет
+    std::vector<StateActionGroup> groups; ///< Группы действий в порядке файла
+
+    [[nodiscard]] bool operator==(const DeviceState&) const = default;
+};
+
+/// Одна цифра цифровой клавиатуры: значение и шаг, который она отправляет.
+struct NumericKey {
+    int value = 0;      ///< <Digit value="N">
+    ActionStep step;    ///< <Action> цифры
+
+    [[nodiscard]] bool operator==(const NumericKey&) const = default;
+};
+
+/**
+ * @brief Цифровая клавиатура устройства (<Numeric>).
+ *
+ * sections — имена блоков файла: у 900 это FirstDigit, у 1100 FirstDigit, MiddleDigit
+ * и LastDigit. Цифры остаются в порядке файла.
+ */
+struct NumericKeyboard {
+    int fixedDigits = 0;                        ///< <FixedDigits>
+    std::vector<std::string> sections;          ///< имена блоков в порядке файла
+    std::vector<std::pair<std::string, NumericKey>> keys; ///< блок → цифра, в порядке файла
+
+    [[nodiscard]] bool operator==(const NumericKeyboard&) const = default;
+};
+
 /**
  * @brief Команда устройства («PowerToggle», «VolumeUp» и т.п.).
  *
@@ -94,6 +171,10 @@ struct Device {
     std::vector<ControlGroup> controlGroups; ///< Кнопки устройства на экране пульта
     std::vector<Command> commands;           ///< ИК-команды устройства
     std::vector<std::string> inputs; ///< Входы, которые пульт умеет переключать («HDMI1», ...)
+    std::vector<DeviceState> states; ///< Состояния устройства в порядке файла (<States>)
+    std::vector<Property> properties; ///< Свойства устройства (<Properties>)
+    std::optional<int> controllerId;  ///< <ControllerId> устройства; пусто — элемента в файле нет
+    std::optional<NumericKeyboard> numeric; ///< Цифровая клавиатура (<Numeric>); пусто — блока нет
     bool powerControlled = false;    ///< Пульт знает, включено ли оно (есть состояние Power)
     bool notSent = false;            ///< «Не отправлять на пульт» (см. kNotSentMarker)
 
@@ -141,6 +222,8 @@ struct Activity {
     std::vector<ControlGroup> controlGroups; ///< Кнопки активности на экране пульта
     /// Входы, которые активность переключает при запуске: устройство → вход.
     std::vector<std::pair<std::string, std::string>> inputs;
+    std::vector<ActionStep> steps;      ///< Шаги запуска (<EnterActions><Action>) в порядке файла
+    std::vector<Property> properties; ///< Свойства активности (<Properties>)
     bool notSent = false; ///< «Не отправлять на пульт» (см. kNotSentMarker)
 
     /**
@@ -160,9 +243,6 @@ struct Activity {
      */
     [[nodiscard]] bool usesDevice(const std::string& deviceId) const;
 };
-
-/// Свойство «имя = значение» из раздела <Properties>.
-using Property = std::pair<std::string, std::string>;
 
 /**
  * @brief Полная конфигурация пульта.

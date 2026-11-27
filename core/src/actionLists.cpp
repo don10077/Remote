@@ -5,6 +5,7 @@
 
 #include "actionLists.h"
 
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/macro.h"
 #include "xmlDom.h"
 
@@ -74,6 +75,47 @@ void insertActionList(pugi::xml_node root, pugi::xml_node before, const std::str
     appendText(operation, "Parameter", parts.modifier).append_attribute("name") = "Modifier";
 }
 
+/**
+ * @brief Приводит определения действий в корне к набору имён, на которые ссылаются кнопки.
+ *
+ * Свои определения без кнопок убираются, недостающие добавляются перед @p before
+ * (пусто — в конец корня). Записи с именами другого вида не трогаются: их назначение
+ * нам неизвестно.
+ * @return true, если дерево изменилось.
+ */
+bool syncDefinitions(pugi::xml_node root, const std::vector<std::string>& used,
+                     pugi::xml_node before) {
+    const std::set<std::string> usedSet(used.begin(), used.end());
+    bool changed = false;
+
+    // Убираем действия, на которые больше не ссылается ни одна кнопка.
+    std::set<std::string> present;
+    for (pugi::xml_node list = root.child("ActionList"); list;) {
+        pugi::xml_node next = list.next_sibling("ActionList");
+        const std::string name = list.attribute("name").value();
+        // Свои макросы («<id>_macro_<N>») без кнопок тоже убираются.
+        if (!usedSet.contains(name) && (splitAction(name) || isMacroAction(name))) {
+            root.remove_child(list);
+            changed = true;
+        } else {
+            present.insert(name);
+        }
+        list = next;
+    }
+
+    // Недостающие — перед @p before (или в конце корня).
+    for (const std::string& name : used) {
+        if (present.contains(name)) {
+            continue;
+        }
+        if (const auto parts = splitAction(name)) {
+            insertActionList(root, before, name, *parts);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 /// Записывает хеш протоколов в свойство и в <Protocols><Hash>, если он отличается.
 void setHash(pugi::xml_node root, const std::string& hash) {
     pugi::xml_node properties = root.child("Properties");
@@ -123,37 +165,32 @@ Result<std::string> syncActionLists(const std::string& existing, const model::Re
         }
     }
 
-    const std::vector<std::string> used = usedActions(config);
-    const std::set<std::string> usedSet(used.begin(), used.end());
-
-    // Убираем действия, на которые больше не ссылается ни одна кнопка.
-    // Записи с именами другого вида не трогаем: их назначение нам неизвестно.
-    std::set<std::string> present;
-    for (pugi::xml_node list = root.child("ActionList"); list;) {
-        pugi::xml_node next = list.next_sibling("ActionList");
-        const std::string name = list.attribute("name").value();
-        // Свои макросы («<id>_macro_<N>») без кнопок тоже убираются.
-        if (!usedSet.contains(name) && (splitAction(name) || isMacroAction(name))) {
-            root.remove_child(list);
-        } else {
-            present.insert(name);
-        }
-        list = next;
-    }
-
     // Недостающие — после последнего действия (перед свойствами файла).
-    pugi::xml_node before = root.child("Properties");
-    for (const std::string& name : used) {
-        if (present.contains(name)) {
-            continue;
-        }
-        if (const auto parts = splitAction(name)) {
-            insertActionList(root, before, name, *parts);
-        }
-    }
+    syncDefinitions(root, usedActions(config), root.child("Properties"));
 
     if (!protocolHash.empty()) {
         setHash(root, protocolHash);
+    }
+    return saveDom(document);
+}
+
+Result<std::string> syncEmbeddedActionLists(const std::string& xml,
+                                            const model::RemoteConfig& config) {
+    pugi::xml_document document;
+    if (auto loaded = loadDom(document, xml); !loaded) {
+        return wrapError(ErrorCode::Format, loaded.error(), "%1",
+                         {std::string(formats::kUserConfigurationFileName)});
+    }
+    pugi::xml_node root = document.child("Root");
+    if (!root) {
+        return makeError(ErrorCode::Format, "%1: no root element <Root>",
+                         {std::string(formats::kUserConfigurationFileName)});
+    }
+
+    // Ничего не изменилось — отдаём исходный текст байт в байт: сохранение без правок
+    // не должно переписывать файл.
+    if (!syncDefinitions(root, usedActions(config), {})) {
+        return xml;
     }
     return saveDom(document);
 }

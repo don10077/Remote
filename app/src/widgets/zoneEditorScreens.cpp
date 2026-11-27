@@ -264,9 +264,11 @@ void ZoneEditorDialog::updateRoleChoices() {
     const QString selected = roleBox_->currentData().toString();
     QSignalBlocker block(roleBox_);
     roleBox_->clear();
-    for (const ScreenRole& r : kScreenRoles) {
-        if (existing.contains(QString::fromLatin1(r.role))) continue;
-        roleBox_->addItem(RemoteView::screenModeName(QString::fromLatin1(r.id)), QString::fromLatin1(r.role));
+    for (const auto& r : screenRoles()) {
+        if (existing.contains(roleText(r.role))) {
+            continue;
+        }
+        roleBox_->addItem(RemoteView::screenModeName(roleText(r.role)), roleText(r.role));
     }
     const int keep = roleBox_->findData(selected);
     if (keep >= 0) roleBox_->setCurrentIndex(keep);
@@ -368,8 +370,11 @@ void ZoneEditorDialog::createNewScreen() {
     const Layer draft = layer(); // confirmDiscard() может перечитать модель
 
     QString base = draft.role;
-    for (const ScreenRole& r : kScreenRoles)
-        if (draft.role == QLatin1String(r.role)) base = QString::fromLatin1(r.id);
+    for (const auto& r : screenRoles()) {
+        if (draft.role == roleText(r.role)) {
+            base = roleText(r.role);
+        }
+    }
     QSet<QString> taken;
     for (const auto& value : remote_.value(QStringLiteral("screens")).toArray())
         taken.insert(value.toObject().value(QStringLiteral("id")).toString());

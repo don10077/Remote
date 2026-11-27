@@ -53,10 +53,11 @@ TEST(IrDatabase, BuildsCatalogueSortedByManufacturer) {
     test::TempFolder dir("irdb");
     const auto database = buildFixture(dir.path());
 
-    ASSERT_EQ(database.entries().size(), 3U);
+    ASSERT_EQ(database.entries().size(), 4U);
     EXPECT_EQ(database.entries()[0].manufacturer, "Samsung");
     EXPECT_EQ(database.entries()[1].manufacturer, "Sony");
     EXPECT_EQ(database.entries()[2].manufacturer, "Yamaha");
+    EXPECT_EQ(database.entries()[3].manufacturer, "Zephyr");
     EXPECT_EQ(database.source(), "test");
     EXPECT_EQ(database.formatVersion(), 3U);
     EXPECT_NE(database.buildInfo().find("skippedLines"), std::string::npos);
@@ -400,6 +401,31 @@ TEST(IrDatabase, ImportUsesProtocolsWhenRawTableIsFull) {
 
     ASSERT_TRUE(report) << report.error().message;
     EXPECT_EQ(report->protocolCommands, report->commands);
+}
+
+// Количество команд на устройство ничем не ограничено: весь список становится
+// экраннными кнопками, ничего не обрезается.
+TEST(IrDatabase, ImportKeepsEveryCommandAsAScreenButton) {
+    test::TempFolder dir("irdb");
+    const auto database = buildFixture(dir.path());
+    const auto longDevice = database.device(entryOf(database, "zephyr"));
+    ASSERT_TRUE(longDevice);
+    ASSERT_EQ(longDevice->commands.size(), 100U);
+
+    ConfigDocument document = ConfigDocument::createNew("Long");
+    const auto report = document.importDbDevice(*longDevice, database.protocols());
+    ASSERT_TRUE(report) << report.error().message;
+    const model::Device* device = document.model().findDevice(report->deviceId);
+    ASSERT_NE(device, nullptr);
+
+    std::size_t screen = 0;
+    for (const auto& group : device->controlGroups) {
+        for (const auto& button : group.buttons) {
+            EXPECT_TRUE(button.name.empty()) << "аппаратных клавиш здесь нет";
+            ++screen;
+        }
+    }
+    EXPECT_EQ(screen, 100U) << "список экраннных кнопок не обрезается";
 }
 
 TEST(IrDatabase, CompilesEveryFixtureCommandToRemoteProgram) {

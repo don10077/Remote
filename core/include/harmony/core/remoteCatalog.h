@@ -29,7 +29,9 @@ std::optional<LinkKind> linkFromName(std::string_view name);
 std::string_view linkName(LinkKind link);
 
 /// Сведения физического пульта. Каталог хранится в `remoteCatalog.json`, профиль
-/// (`profile.json`) — только оформление; связь между ними — id модели.
+/// (`profile.json`) — только оформление; связь между ними — id модели. Число устройств —
+/// заявка страницы Logitech, а не свойство формата (support/remote-limits.md): по нему
+/// можно предупреждать, и строка обязана называть источник.
 struct RemoteModel {
     std::string_view id;
     std::string_view name;
@@ -41,7 +43,16 @@ struct RemoteModel {
     bool configWriteTested = false; ///< Правка конфигурации и запись на пульт проверены на настоящем пульте; единственный источник для canWriteTo().
     bool supportsExtender = false;  ///< Может ли модель иметь модуль Z-Wave. Единственное место ответа: в коде нет ни списка моделей, ни слова «экстендер» (I7).
     bool hubDefault = false;        ///< Строка называет конфигурацию хаба: файл хаба не несёт аппаратного id (I5).
+    int maxDevices = 0;             ///< 0 — числа нет: модель не проверяется.
+    std::string_view maxDevicesSource; ///< Вид источника (kMaxDevicesSources); пусто — числа нет.
 };
+
+/// Виды источника числа устройств: заявка страницы Logitech, измерение на пульте, решение
+/// программы. Строка каталога обязана называть источник (правило 9): число без источника
+/// не используется, и модель без числа не проверяется.
+inline constexpr std::array<std::string_view, 3> kMaxDevicesSources = {
+    "product table", "measured on remote", "program decision"};
+inline constexpr std::string_view kProductTableSource = "product table";
 
 /// @return Все записи каталога, включая модели без профиля.
 std::span<const RemoteModel> remoteCatalog();

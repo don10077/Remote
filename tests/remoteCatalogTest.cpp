@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <string_view>
@@ -221,4 +222,29 @@ TEST(RemoteCatalog, ConnectionFollowsFileWhenTheFieldIsSet) {
     remoteProfiles.push_back({"my-hub", "My hub", "", "hub"});
     EXPECT_EQ(modelLink("my-hub"), LinkKind::Hub);
     remoteProfiles = saved;
+}
+
+// Строка каталога с числом устройств обязана называть источник (правило 9): заявка страницы
+// Logitech, manual или решение программы. Модель без числа не проверяется — программа не
+// подставляет общее число там, где источника нет.
+TEST(RemoteCatalog, DeviceNumbersNameTheirSource) {
+    for (const auto& model : remoteCatalog()) {
+        if (model.maxDevices == 0) {
+            EXPECT_TRUE(model.maxDevicesSource.empty()) << model.id;
+            continue;
+        }
+        EXPECT_TRUE(std::ranges::find(kMaxDevicesSources, model.maxDevicesSource)
+                    != kMaxDevicesSources.end()) << model.id;
+    }
+
+    // Числа моделей, на которые пишем, — из таблицы владельца 27.11.2026 (страницы Logitech).
+    EXPECT_EQ(catalogModel("900")->maxDevices, 15);
+    EXPECT_EQ(catalogModel("1000")->maxDevices, 15);
+    EXPECT_EQ(catalogModel("1100")->maxDevices, 15);
+    EXPECT_EQ(catalogModel("1100")->maxDevicesSource, kProductTableSource)
+        << "число остаётся заявкой страницы, а не свойством формата";
+    // Число другой модели из той же таблицы: 720 — 12.
+    EXPECT_EQ(catalogModel("720")->maxDevices, 12);
+    // Строка без источника остаётся без числа.
+    EXPECT_EQ(catalogModel("harman-kardon-tc-30")->maxDevices, 0);
 }

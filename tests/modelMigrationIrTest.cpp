@@ -9,6 +9,7 @@
 #include "harmony/core/error.h"
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/ir/irSignal.h"
+#include "harmony/core/modelMigrationIr.h"
 
 #include <gtest/gtest.h>
 
@@ -108,4 +109,135 @@ TEST(ModelMigrationIr, SignalBecomesOneVariantAndSurvivesReadingBack) {
     const auto longBack = harmony::formats::firstFrameSignal(longBuilt);
     ASSERT_TRUE(longBack);
     EXPECT_EQ(*longBack, longGap);
+}
+
+// ————— Решения переноса, принятые владельцем 26.11 (тесты написаны до кода) —————
+
+// Общий повтор — решение владельца 27.11: ссылку не переносим, делаем отдельную команду.
+// Слова, которые назвал читатель, становятся собственной копией варианта: кадр нажатия,
+// пара слов границы сегмента, слова копии. Точка повтора — первое слово после пары, так её
+// ставит файл (фикстура `deviceSequenceTest`), поэтому поведение то же и предупреждать не о
+// чем. Ссылки в собственном варианте быть не может: писатель её и не пишет.
+TEST(ModelMigrationIr, CarriesSharedRepeatWordsAsOwnCopy) {
+    const harmony::ir::IrSignal press{38000, {9000, -4500}};
+    harmony::SourceCommand command;
+    command.name = "VolumeUp";
+    command.signal = press;
+    command.sharedRepeatWords = {0x8000 | 9000, 2250, 0x0001, 0x0000};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{command});
+    ASSERT_EQ(result.size(), 1U);
+    EXPECT_TRUE(result[0].warnings.empty()) << "копия собственная — предупреждать не о чем";
+
+    const auto pressWords = harmony::formats::variantFromSignal(press).words;
+    ASSERT_EQ(result[0].sequence.variants.size(), 1U);
+    const auto& copy = result[0].sequence.variants.front();
+
+    std::vector<std::uint16_t> expected = pressWords;
+    expected.push_back(0x0001);
+    expected.push_back(0x0000);
+    expected.insert(expected.end(), command.sharedRepeatWords.begin(),
+                    command.sharedRepeatWords.end());
+    EXPECT_EQ(copy.words, expected) << "кадр нажатия, пара границы и слова читателя";
+    EXPECT_EQ(copy.repeatAt, pressWords.size() + 2)
+        << "точка повтора — слово после пары границы сегмента";
+    EXPECT_TRUE(copy.sharedRepeat.empty()) << "ссылки в собственном варианте нет";
+}
+
+// Слова читателя для общего повтора есть, а кадра нажатия нет: программу нельзя пустить
+// писать молча — она называет причину и не придумывает кадр (правило 9).
+TEST(ModelMigrationIr, OwnCopyWarnsWhenTheReaderNamedNoPressFrame) {
+    harmony::SourceCommand command;
+    command.name = "VolumeUp";
+    command.sharedRepeatWords = {0x8000 | 9000, 2250};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{command});
+    ASSERT_EQ(result.size(), 1U);
+    ASSERT_EQ(result[0].warnings.size(), 1U) << result[0].warning();
+    EXPECT_NE(result[0].warning().find("VolumeUp"), std::string::npos) << "названа команда";
+    EXPECT_NE(result[0].warning().find("frame"), std::string::npos) << "названо, чего нет";
+    EXPECT_TRUE(result[0].sequence.variants.empty())
+        << "варианта нет: писатель не получит пустой сигнал";
+}
+
+// Бит переключения: вторую фотографию строим только когда протокол знает bit.
+TEST(ModelMigrationIr, ToggleVariantBuiltWhenProtocolKnowsTheBit) {
+    harmony::SourceCommand cmd;
+    cmd.name = "Mute";
+    cmd.signal = harmony::ir::IrSignal{38000, {8800, -4400, 1000, -1000}};
+    cmd.protocol = "RC5";
+    cmd.toggleVariant = harmony::ir::IrSignal{38000, {8800, -4400, 2000, -1000}};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{cmd});
+    ASSERT_EQ(result.size(), 1U);
+    ASSERT_EQ(result[0].sequence.variants.size(), 2U);
+    EXPECT_EQ(result[0].sequence.variants[1].words,
+              harmony::formats::variantFromSignal(*cmd.toggleVariant).words);
+    EXPECT_TRUE(result[0].warnings.empty());
+}
+
+// Фотография без протокола: переносим как есть и предупреждаем, что поведение может
+// отличаться — откуда взять бит, программе неоткуда.
+TEST(ModelMigrationIr, RawSignalCarriedAsIsWithWarning) {
+    harmony::SourceCommand cmd;
+    cmd.name = "Recorded";
+    cmd.signal = harmony::ir::IrSignal{38000, {5900, -7300}};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{cmd});
+    ASSERT_EQ(result.size(), 1U);
+    ASSERT_EQ(result[0].warnings.size(), 1U);
+    EXPECT_NE(result[0].warning().find("recorded"), std::string::npos)
+        << "предупреждение называет, что переносится как есть";
+    EXPECT_EQ(result[0].sequence.variants.size(), 1U);
+}
+
+// Ссылки Press/Hold получают новые номера цели: номера источника не переиспользуются.
+// У 900 одна запись описывает и нажатие, и удержание, поэтому обе ссылки указывают на
+// одну последовательность; команда без сигнала ссылок не получает.
+TEST(ModelMigrationIr, RemapsCommandReferences) {
+    harmony::SourceCommand first;
+    first.name = "PowerToggle";
+    first.signal = harmony::ir::IrSignal{38000, {9000, -4500, 1000, -1000}};
+
+    harmony::SourceCommand second;
+    second.name = "VolumeUp";
+    second.signal = harmony::ir::IrSignal{38000, {9000, -2250, 1000, -1000}};
+
+    harmony::SourceCommand empty;
+    empty.name = "NoSignal";
+
+    auto result = harmony::mapIrCommands(
+        std::vector<harmony::SourceCommand>{first, second, empty});
+    harmony::remapCommandReferences(result, 3, 10);
+
+    ASSERT_EQ(result.size(), 3U);
+    ASSERT_TRUE(result[0].press);
+    ASSERT_TRUE(result[0].hold);
+    EXPECT_EQ(result[0].press->device, 3);
+    EXPECT_EQ(result[0].press->sequence, 10);
+    EXPECT_EQ(result[0].hold->device, 3);
+    EXPECT_EQ(result[0].hold->sequence, 10);
+    ASSERT_TRUE(result[1].press);
+    ASSERT_TRUE(result[1].hold);
+    EXPECT_EQ(result[1].press->sequence, 11) << "номер берётся из раскладки цели, а не источника";
+    EXPECT_EQ(result[1].hold->sequence, 11);
+    EXPECT_FALSE(result[2].press) << "команде без сигнала ссылать не на что";
+    EXPECT_FALSE(result[2].hold);
+}
+
+// Точка повтора ставится только из данных протокола; её не выдумывают.
+TEST(ModelMigrationIr, RepeatPointComesOnlyFromProtocolInfo) {
+    harmony::SourceCommand known;
+    known.name = "RC6Key";
+    known.signal = harmony::ir::IrSignal{38000, {8800, -4400, 1000, -1000}};
+    known.protocol = "RC6";
+    known.repeatAt = 2;
+
+    harmony::SourceCommand unknown;
+    unknown.name = "RawKey";
+    unknown.signal = harmony::ir::IrSignal{38000, {5900, -7300}};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{known, unknown});
+    EXPECT_EQ(result[0].sequence.variants.front().repeatAt, std::optional<std::size_t>(2));
+    EXPECT_EQ(result[1].sequence.variants.front().repeatAt, std::nullopt);
 }

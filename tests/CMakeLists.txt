@@ -48,6 +48,9 @@ add_executable(harmony_tests
     writePolicyTest.cpp
     writePolicyGateTest.cpp
     modelMigrationIrTest.cpp
+    modelMigrationTest.cpp
+    modelMigrationPackageTest.cpp
+    modelMigrationRunTest.cpp
     keyMappingTest.cpp
     ir/broadlinkRecordingTest.cpp
     ir/irProtocolTest.cpp
@@ -61,6 +64,7 @@ add_executable(harmony_tests
     model/remoteConfigTest.cpp
     macroTest.cpp
     propertiesTest.cpp
+    profileKeysTest.cpp
     remotePreferencesTest.cpp
     transport/harmony900LinkTest.cpp
     transport/harmonyHidReaderTest.cpp

@@ -152,7 +152,8 @@ TEST(BinaryHidImport, UnknownModelStillUsesFamilyTable) {
 
 TEST(BinaryHidImport, MissingFamilyTableWarnsThroughImportReportNotProperties) {
     expectKeys(9, 22, {0x2c}, {"Scan2C"}, "Command1");
-    const auto warning = "Клавиша Scan2C (скан-код 44, архитектура 9) без имени в таблице семейства";
+    const auto warning =
+        "Key Scan2C (scan code 44, architecture 9) has no name in the family table";
     const auto imported = harmony::formats::importBinaryHid(
         harmony::formats::parseEzHex(keyFixture(9, 22, {0x2c}))->payload);
     ASSERT_TRUE(imported) << imported.error().message;
@@ -235,7 +236,8 @@ TEST(BinaryHidImport, ImportedNamesComeFromTheirFamilyTables) {
 // Страница, где подписей больше, чем экранных кнопок: соответствие неоднозначно (S3),
 // пустые места восстановить нельзя — это надо показать.
 TEST(BinaryHidImport, PageWithFewerButtonsThanLabelsWarnsThroughImportReport) {
-    const auto warning = "Страница 1: подписей 2, кнопок 1, пустые места не определены";
+    const auto warning =
+        "Page 1: labels 2, buttons 1, empty places are not defined";
     const auto imported = harmony::formats::importBinaryHid(
         harmony::formats::parseEzHex(softLabelFixture(14, 75, 0x2c, {{30, 90}, {100, 50}}))->payload);
     ASSERT_TRUE(imported) << imported.error().message;

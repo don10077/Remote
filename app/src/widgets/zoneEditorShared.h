@@ -8,6 +8,8 @@
 
 #include "../zoneEditing.h"
 
+#include "harmony/core/screenRoles.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -24,15 +26,15 @@
 
 namespace harmony::app::zoneEditorDetail {
 
-/// Роль экрана, которую можно добавить: роль в profile.json и id экрана по умолчанию.
-struct ScreenRole {
-    const char* role;
-    const char* id;
-};
+using ScreenRole = harmony::ScreenRole;
 
-inline constexpr ScreenRole kScreenRoles[] = {{"activity", "activities"}, {"favorites", "favorites"},
-                                       {"devices", "devices"},     {"command", "command"},
-                                       {"media", "transport"},     {"numpad", "keypad"}};
+inline const std::array<ScreenRole, 6>& screenRoles() {
+    return kScreenRoleTable;
+}
+
+inline QString roleText(std::string_view value) {
+    return QString::fromUtf8(QByteArray::fromStdString(std::string(value)));
+}
 
 /// Служебный элемент экрана: ячейка `ScreenLabel` с одним из этих id; первый id — для новой ячейки.
 struct ServiceItem {

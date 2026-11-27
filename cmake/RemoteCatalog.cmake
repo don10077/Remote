@@ -43,8 +43,27 @@ foreach(i RANGE ${last})
         endif()
     endforeach()
 
+    # Число устройств: нет ключа — 0, то есть проверки нет. Источник числа обязателен, когда
+    # число есть: строка каталога называет, откуда оно взято.
+    string(JSON maxDevices ERROR_VARIABLE maxDevicesError GET "${catalog}" ${i} maxDevices)
+    if(maxDevicesError OR maxDevices STREQUAL "")
+        set(maxDevices 0)
+    endif()
+    string(JSON maxDevicesSource ERROR_VARIABLE sourceError GET "${catalog}" ${i} maxDevicesSource)
+    if(sourceError)
+        set(maxDevicesSource "")
+    endif()
+    if(NOT maxDevices STREQUAL "0" AND maxDevicesSource STREQUAL "")
+        message(FATAL_ERROR "remoteCatalog.json: model ${id} has a device number without a source")
+    endif()
+
     # Именованная инициализация: порядок полей структуры больше не важен.
-    string(APPEND entries
-        "RemoteModel{.id = \"${id}\", .name = \"${name}\", .skins = {${skins}}, .architecture = ${architecture}, .link = ${linkExpr}, .readable = ${read}, .rawRestore = ${rawRestore}, .configWriteTested = ${configWriteTested}, .supportsExtender = ${supportsExtender}, .hubDefault = ${hubDefault}},\n")
+    string(APPEND entries "RemoteModel{.id = \"${id}\", .name = \"${name}\", .skins = {${skins}},")
+    string(APPEND entries " .architecture = ${architecture}, .link = ${linkExpr},")
+    string(APPEND entries " .readable = ${read}, .rawRestore = ${rawRestore},")
+    string(APPEND entries " .configWriteTested = ${configWriteTested},")
+    string(APPEND entries " .supportsExtender = ${supportsExtender}, .hubDefault = ${hubDefault},")
+    string(APPEND entries " .maxDevices = ${maxDevices},")
+    string(APPEND entries " .maxDevicesSource = \"${maxDevicesSource}\"},\n")
 endforeach()
 file(WRITE "${PROJECT_BINARY_DIR}/core/generated/harmony/core/remoteCatalog.inc" "${entries}")

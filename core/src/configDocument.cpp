@@ -404,6 +404,18 @@ namespace detail {
 Result<ConfigDocument::Files> currentFiles(const ConfigDocument::Impl& impl) {
     ConfigDocument::Files files;
     files.userConfiguration = impl.xml;
+    // 1100 хранит определения действий внутри UserConfiguration.xml: при сохранении они
+    // приводятся в соответствие с кнопками так же, как отдельный ActionLists.xml у 900.
+    // Если файл определений был в источнике, данные источника не дублируются в XML: такой
+    // документ несёт чужой формат, и его содержимое сохраняется как прочитано.
+    if (actionStorage(impl) == ActionStorage::EmbeddedInUserConfiguration &&
+        !impl.actionListsFromSource) {
+        auto synced = syncEmbeddedActionLists(files.userConfiguration, impl.model);
+        if (!synced) {
+            return std::unexpected(std::move(synced.error()));
+        }
+        files.userConfiguration = std::move(*synced);
+    }
     const IrData& ir = *impl.ir;
     if (ir.irProto.present) {
         auto irProto = irProtoBytes(ir.irProto);
@@ -428,17 +440,6 @@ Result<ConfigDocument::Files> currentFiles(const ConfigDocument::Impl& impl) {
 } // namespace detail
 
 namespace {
-
-const char* transportName(model::Transport transport) {
-    switch (transport) {
-    case model::Transport::Bluetooth: return "Bluetooth";
-    case model::Transport::Network: return "Network";
-    case model::Transport::HomeAssistant: return "HomeAssistant";
-    case model::Transport::Unknown: return "Unknown";
-    case model::Transport::Ir: break;
-    }
-    return "Ir";
-}
 
 /// Конфигурация хаба в виде UserConfiguration.xml: редактор правит её как обычную.
 std::string hubAsXml(const model::RemoteConfig& config, std::string_view format = detail::kHubSourceFormat) {
@@ -489,10 +490,8 @@ std::string hubAsXml(const model::RemoteConfig& config, std::string_view format 
             pugi::xml_node item = commands.append_child("Command");
             appendText(item, "Name", command.name);
             // ИК-таблиц у хаба нет: протокол 0 и пустой код, настоящая запись — в Native.
-            pugi::xml_node data = item.append_child("Data");
-            appendText(data, "Protocol", "0");
-            appendText(data, "Code", "");
-            appendText(item, "Transport", transportName(command.transport));
+            detail::appendCommandData(item, command, IrStorage::ProtocolCode);
+            appendText(item, "Transport", detail::transportName(command.transport));
             appendText(item, "ProtocolName", command.protocolName);
             appendText(item, "Native", command.native);
             if (command.fromDatabase) {
@@ -845,6 +844,12 @@ Result<void> writeAll(ConfigDocument::Impl& impl, const std::filesystem::path& f
                          {pathToUtf8(restored ? folder : staging)});
     }
     impl.actionLists = std::move(files->actionLists);
+    // Встроенные определения — часть UserConfiguration.xml: документ должен помнить то,
+    // что записано, чтобы следующее сохранение не собирало их заново из другого состояния.
+    if (detail::actionStorage(impl) == ActionStorage::EmbeddedInUserConfiguration &&
+        !impl.actionListsFromSource) {
+        impl.xml = std::move(files->userConfiguration);
+    }
     return removeStaging(folder, staging);
 }
 

@@ -243,24 +243,19 @@ void RemoteView::rebuildScreenZones() {
 }
 
 QString RemoteView::screenModeName(const QString& mode) {
-    // Литералы, чтобы lupdate нашёл строки; id режимов в файлах не меняются.
+    // Литералы, чтобы lupdate нашёл строки; фиксированная таблица из screenRoles.h.
     static const QHash<QString, const char*> names = {
-        {"activities", QT_TR_NOOP("Activities")},
-        {"command", QT_TR_NOOP("Commands")},
+        {"activity", QT_TR_NOOP("Activity")},
+        {"activities", QT_TR_NOOP("Activity")},
         {"favorites", QT_TR_NOOP("Favorites")},
-        {"transport", QT_TR_NOOP("Media")},
-        {"keypad", QT_TR_NOOP("Keypad")},
         {"devices", QT_TR_NOOP("Devices")},
-        {"options", QT_TR_NOOP("Options")},
+        {"command", QT_TR_NOOP("Command")},
+        {"transport", QT_TR_NOOP("Transport")},
+        {"keypad", QT_TR_NOOP("Keypad")},
     };
     const auto found = names.constFind(mode);
-    if (found != names.cend()) return tr(found.value());
-    // Добавленные экраны: «command2» — «Команды 2».
-    int end = static_cast<int>(mode.size());
-    while (end > 0 && mode[end - 1].isDigit()) --end;
-    if (end > 0 && end < mode.size()) {
-        const auto base = names.constFind(mode.left(end));
-        if (base != names.cend()) return tr(base.value()) + QLatin1Char(' ') + mode.mid(end);
+    if (found != names.cend()) {
+        return tr(found.value());
     }
     return mode;
 }

@@ -5,6 +5,7 @@
 #include "../app/src/labels.h"
 #include "../app/src/theme.h"
 #include "harmony/core/remoteProfile.h"
+#include "harmony/core/screenRoles.h"
 #include "harmony/core/modelInfo.h"
 #include "harmony/core/writePolicy.h"
 
@@ -26,10 +27,16 @@
 #include <QLabel>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <gtest/gtest.h>
 
 namespace {
+// Порядок назван списком в тесте: иначе сравнение использует решение ядра
+// и не проверяет таблицу.
+const std::array<std::string, 6> kFixedRoleOrder{
+    "activity", "favorites", "devices", "command", "transport", "keypad"};
+
 /** Отправить щелчок в координатах виджета без зависимости от оконного менеджера. */
 void click(harmony::app::RemoteView& view, const QPointF& point) {
     QMouseEvent event(QEvent::MouseButtonPress, point, point, Qt::LeftButton,
@@ -125,16 +132,26 @@ TEST(RemoteView, BundledProfilesMatchPhotosAndHaveExplicitZones) {
             if (zone.value("kind").toString() == "Key") commandKeys.append(id);
         }
         // Назначаемые кнопки экранов модели ("key" ячеек) идут после физических:
-        // экраны по алфавиту id, ячейки в порядке profile.json.
+        // фиксированная таблица ролей, ячейки в порядке profile.json.
         const auto screens = object.value("screens").toArray();
         ASSERT_FALSE(screens.isEmpty());
-        QMap<QString, QJsonArray> cellsByScreen;
-        for (const auto& screen : screens)
-            cellsByScreen.insert(screen.toObject().value("id").toString(), screen.toObject().value("cells").toArray());
-        for (const auto& cells : std::as_const(cellsByScreen)) {
+        std::array<QJsonArray, 6> cellsByRole;
+        for (const auto& screen : screens) {
+            const auto screenObject = screen.toObject();
+            const auto role = screenObject.value("role").toString().toStdString();
+            const auto found = std::find(kFixedRoleOrder.begin(), kFixedRoleOrder.end(), role);
+            if (found == kFixedRoleOrder.end()) {
+                continue;
+            }
+            const std::size_t index = static_cast<std::size_t>(found - kFixedRoleOrder.begin());
+            cellsByRole[index] = screenObject.value("cells").toArray();
+        }
+        for (const auto& cells : std::as_const(cellsByRole)) {
             for (const auto& entry : cells) {
                 const QString key = entry.toObject().value("key").toString();
-                if (!key.isEmpty() && !commandKeys.contains(key)) commandKeys.append(key);
+                if (!key.isEmpty() && !commandKeys.contains(key)) {
+                    commandKeys.append(key);
+                }
             }
         }
         EXPECT_EQ(harmony::app::RemoteView::hardKeyIds(QString::fromUtf8(profile.id.data())), commandKeys);
@@ -300,7 +317,9 @@ TEST(RemoteView, ScreenKeysSwitchScreensAndAreAssignable) {
     click(view, at(302, 14)); // сердце: избранное
     EXPECT_EQ(view.screenMode(), "favorites");
     EXPECT_EQ(view.screen(), RemoteView::Screen::SoftButtons);
-    EXPECT_EQ(RemoteView::screenModeName("transport"), "Media");
+    EXPECT_EQ(RemoteView::screenModeName("transport"), "Transport");
+    EXPECT_EQ(RemoteView::screenModeName("options"), "options");
+    EXPECT_EQ(RemoteView::screenModeName("command2"), "command2");
 }
 
 TEST(RemoteView, ComposedScreensReferenceExistingSprites) {

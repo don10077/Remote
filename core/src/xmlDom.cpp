@@ -170,4 +170,41 @@ void appendSetValue(pugi::xml_node actions, const std::string& deviceId, std::st
     appendText(operation, "Parameter", value).append_attribute("name") = "Value";
 }
 
+void appendCommandData(pugi::xml_node command, const model::Command& item, IrStorage storage) {
+    if (storage != IrStorage::DeviceSequence) {
+        pugi::xml_node data = command.append_child("Data");
+        appendText(data, "Protocol", std::to_string(item.protocol));
+        appendText(data, "Code", item.code);
+        return;
+    }
+    if (!item.press && !item.hold) {
+        // Ссылки нет: последовательности для команды не перенесено.
+        return;
+    }
+    pugi::xml_node data = command.append_child("Data");
+    appendText(data, "ControllerId", std::to_string(item.controllerId));
+    const auto appendRef = [&](const char* name, const model::SequenceRef& ref) {
+        pugi::xml_node node = data.append_child(name);
+        appendText(node, "DeviceIndex", std::to_string(ref.device));
+        appendText(node, "SequenceIndex", std::to_string(ref.sequence));
+    };
+    if (item.press) {
+        appendRef("Press", *item.press);
+    }
+    if (item.hold) {
+        appendRef("Hold", *item.hold);
+    }
+}
+
+const char* transportName(model::Transport transport) {
+    switch (transport) {
+    case model::Transport::Bluetooth: return "Bluetooth";
+    case model::Transport::Network: return "Network";
+    case model::Transport::HomeAssistant: return "HomeAssistant";
+    case model::Transport::Unknown: return "Unknown";
+    case model::Transport::Ir: break;
+    }
+    return "Ir";
+}
+
 } // namespace harmony::detail

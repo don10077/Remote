@@ -1,0 +1,458 @@
+/**
+ * @file modelMigration.cpp
+ * @brief X4: перенос устройств, активностей и назначений на целевую модель.
+ *
+ * Тесты — `tests/modelMigrationTest.cpp`.
+ */
+
+#include "harmony/core/modelMigration.h"
+
+#include "harmony/core/buttonIcons.h"
+#include "harmony/core/keyVocabulary.h"
+#include "xmlDom.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace harmony {
+
+const MigrationItem* MigrationReport::find(std::string_view name, MigrationKind kind) const {
+    for (const auto& item : items) {
+        if (item.kind == kind && item.name == name) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<MigrationItem> MigrationReport::reported() const {
+    std::vector<MigrationItem> found;
+    for (const auto& item : items) {
+        if (item.outcome == MigrationOutcome::Reported) {
+            found.push_back(item);
+        }
+    }
+    return found;
+}
+
+std::vector<MigrationItem> MigrationReport::converted() const {
+    std::vector<MigrationItem> found;
+    for (const auto& item : items) {
+        if (item.outcome == MigrationOutcome::Converted) {
+            found.push_back(item);
+        }
+    }
+    return found;
+}
+
+bool MigrationReport::blocksExport() const {
+    return !reported().empty();
+}
+
+void MigrationReport::add(MigrationKind kind, const std::string& name, MigrationOutcome outcome,
+                          std::string reason, bool blocks) {
+    items.push_back(MigrationItem{kind, name, outcome, std::move(reason), blocks});
+}
+
+namespace {
+
+void add(MigrationReport& report, MigrationKind kind, const std::string& name,
+         MigrationOutcome outcome, std::string reason, bool blocks = false) {
+    report.add(kind, name, outcome, std::move(reason), blocks);
+}
+
+bool iconIsKnown(const ModelInfo& model, std::string_view icon) {
+    const auto names = buttonIcons(model);
+    return std::find(names.begin(), names.end(), icon) != names.end();
+}
+
+const KeyPlacement* placementOf(const std::vector<KeyPlacement>& plan, const std::string& name) {
+    const auto canonical = canonicalKeyName(name);
+    for (const auto& item : plan) {
+        if (item.name == name || (canonical && item.name == std::string(*canonical))) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+/// Переносит кнопки одной страницы: физической клавишей или экранной ячейкой цели.
+void migrateButtons(MigrationReport& report, const ModelInfo& model, const ModelKeys& keys,
+                    const std::string& targetRole, std::span<const ScreenCell> cells,
+                    const std::vector<model::ControlGroup>& source,
+                    std::vector<model::ControlGroup>& target) {
+    std::vector<std::string> names;
+    for (const auto& group : source) {
+        for (const auto& button : group.buttons) {
+            if (!button.name.empty()) {
+                names.push_back(button.name);
+            }
+        }
+    }
+    const auto plan = planKeyMapping(keys, names, cells, targetRole);
+
+    // Места, которые план уже занял; экранная кнопка без имени берёт следующее свободное.
+    std::map<std::string, std::set<int>> used;
+    for (const auto& item : plan) {
+        for (const int position : item.positions) {
+            used[item.screen].insert(position);
+        }
+    }
+
+    for (const auto& group : source) {
+        model::ControlGroup out;
+        out.name = group.name;
+        for (const auto& button : group.buttons) {
+            model::Button item = button; // копия: ничего не убирается молча
+            if (!button.icon.empty() && !iconIsKnown(model, button.icon)) {
+                add(report, MigrationKind::Icon, button.icon, MigrationOutcome::Reported,
+                    "the target family does not know this icon", true);
+                item.icon.clear();
+            }
+
+            if (!button.name.empty()) {
+                const auto* place = placementOf(plan, button.name);
+                if (place == nullptr) {
+                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Reported,
+                        "the name “" + button.name + "” has no dictionary source", true);
+                    out.buttons.push_back(std::move(item));
+                } else if (place->physical) {
+                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Carried,
+                        "physical key of the target model");
+                    out.buttons.push_back(std::move(item));
+                } else if (place->positions.empty()) {
+                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Reported,
+                        place->warning, true);
+                    out.buttons.push_back(std::move(item));
+                } else {
+                    std::string reason = "screen: placed at position";
+                    if (place->positions.size() > 1) {
+                        reason += "s";
+                    }
+                    for (std::size_t index = 0; index < place->positions.size(); ++index) {
+                        reason += index == 0 ? " " : ", ";
+                        reason += std::to_string(place->positions[index]);
+                    }
+
+                    for (const int position : place->positions) {
+                        model::Button placed = item;
+                        placed.name.clear();
+                        if (placed.label.empty()) {
+                            placed.label = place->name;
+                        }
+                        placed.position = position;
+                        out.buttons.push_back(std::move(placed));
+                    }
+                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Converted,
+                        reason);
+                }
+            } else {
+                // Экранная кнопка: имени клавиши в файле нет, поэтому она остаётся экранной.
+                // Место берётся свободным внутри экрана того режима, который показывает
+                // кнопки этого владельца.
+                const int capacity = capacityForScreen(cells, targetRole);
+                const int free = firstFreePlace(used[targetRole], capacity);
+                if (free < 0) {
+                    const std::string sourceName = button.label.empty() ? button.actionId
+                                                                       : button.label;
+                    add(report, MigrationKind::Button, sourceName, MigrationOutcome::Reported,
+                        "the command screen has no place for “" + sourceName + "”", true);
+                    out.buttons.push_back(std::move(item));
+                    continue;
+                }
+                used[targetRole].insert(free);
+                item.position = free;
+                out.buttons.push_back(std::move(item));
+                add(report, MigrationKind::Button,
+                    button.label.empty() ? button.actionId : button.label,
+                    MigrationOutcome::Converted,
+                    "screen: placed at position " + std::to_string(free));
+            }
+        }
+        target.push_back(std::move(out));
+    }
+}
+
+// Кнопка в форме целевого семейства: физическая клавиша — имя без позиции (так пишет
+// 1100), экранная кнопка — подпись, значок и позиция ячейки.
+void appendMigratedButton(pugi::xml_node group, const model::Button& button) {
+    pugi::xml_node node = group.append_child("Button");
+    const bool physical = !button.name.empty();
+    if (physical) {
+        node.append_attribute("name") = button.name.c_str();
+    }
+    detail::appendText(node, "Label", button.label);
+    if (!button.icon.empty()) {
+        detail::appendText(node, "Icon", button.icon);
+    }
+    if (!physical) {
+        detail::appendText(node, "Position", std::to_string(button.position));
+    }
+    detail::appendText(node, "ActionId", button.actionId);
+}
+
+/// Один шаг действия: Target, Operation и параметры в порядке файла.
+void appendActionStep(pugi::xml_node parent, const model::ActionStep& step) {
+    pugi::xml_node action = parent.append_child("Action");
+    detail::appendText(action, "Target", step.target);
+    pugi::xml_node operation = action.append_child("Operation");
+    detail::appendText(operation, "Name", step.operation);
+    for (const auto& [name, value] : step.parameters) {
+        pugi::xml_node parameter = operation.append_child("Parameter");
+        parameter.append_attribute("name") = name.c_str();
+        parameter.text() = value;
+    }
+}
+
+void appendMigratedGroup(pugi::xml_node owner, const model::ControlGroup& group) {
+    pugi::xml_node node = owner.append_child("ControlGroup");
+    node.append_attribute("name") = group.name.c_str();
+    for (const auto& button : group.buttons) {
+        appendMigratedButton(node, button);
+    }
+}
+
+} // namespace
+
+MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& targetModel,
+                           const ModelKeys& targetKeys, std::span<const ScreenCell> deviceCells,
+                           std::span<const ScreenCell> activityCells,
+                           std::span<const MigratedDeviceCommands> commands) {
+    MigratedModel result;
+
+    for (const auto& device : source.devices) {
+        model::Device out;
+        out.id = device.id;
+        out.type = device.type;
+        out.manufacturer = device.manufacturer;
+        out.model = device.model;
+        out.label = device.label;
+        out.inputs = device.inputs;
+        out.states = device.states;
+        out.properties = device.properties;
+        out.controllerId = device.controllerId;
+        out.numeric = device.numeric;
+        out.powerControlled = device.powerControlled;
+        out.notSent = device.notSent;
+
+        const MigratedDeviceCommands* mapped = nullptr;
+        for (const auto& entry : commands) {
+            if (entry.deviceId == device.id) {
+                mapped = &entry;
+                break;
+            }
+        }
+
+        for (const auto& command : device.commands) {
+            model::Command outCommand;
+            outCommand.name = command.name;
+            outCommand.transport = command.transport;
+            outCommand.controllerId = command.controllerId;
+            if (mapped != nullptr) {
+                for (const auto& migrated : mapped->commands) {
+                    if (migrated.name != command.name) {
+                        continue;
+                    }
+                    outCommand.press = migrated.press;
+                    outCommand.hold = migrated.hold;
+                    if (!migrated.press || !migrated.hold) {
+                        add(result.report, MigrationKind::Command, command.name,
+                            MigrationOutcome::Reported,
+                            migrated.warning().empty() ? "the command has no sequence to carry"
+                                                       : migrated.warning(),
+                            true);
+                    } else {
+                        add(result.report, MigrationKind::Command, command.name,
+                            MigrationOutcome::Carried, "target sequence references");
+                    }
+                }
+            } else {
+                add(result.report, MigrationKind::Command, command.name, MigrationOutcome::Reported,
+                    "the command was not passed to the IR migration", true);
+            }
+            out.commands.push_back(std::move(outCommand));
+        }
+
+        add(result.report, MigrationKind::Device, device.label, MigrationOutcome::Carried,
+            "carried as recorded");
+        migrateButtons(result.report, targetModel, targetKeys, "devices", deviceCells,
+                       device.controlGroups, out.controlGroups);
+        result.target.devices.push_back(std::move(out));
+    }
+
+    for (const auto& activity : source.activities) {
+        model::Activity out;
+        out.id = activity.id;
+        out.type = activity.type;
+        out.label = activity.label;
+        out.roles = activity.roles;
+        out.powerOn = activity.powerOn;
+        out.powerOff = activity.powerOff;
+        out.inputs = activity.inputs;
+        out.properties = activity.properties;
+        out.steps = activity.steps;
+        out.notSent = activity.notSent;
+
+        add(result.report, MigrationKind::Activity, activity.label, MigrationOutcome::Carried,
+            "carried as recorded");
+        migrateButtons(result.report, targetModel, targetKeys, "activity", activityCells,
+                       activity.controlGroups, out.controlGroups);
+        result.target.activities.push_back(std::move(out));
+    }
+
+    return result;
+}
+
+std::string migratedModelXml(const MigratedModel& migrated, const ModelInfo& targetModel) {
+    using detail::appendCommandData;
+    using detail::appendProperty;
+    using detail::appendSetValue;
+    using detail::appendText;
+    using detail::transportName;
+    const IrStorage storage = irStorageOf(targetModel.architecture);
+
+    pugi::xml_document document;
+    pugi::xml_node root = document.append_child("Root");
+    // Только версия: свойства файла пульта (LastUpdated и другие) модель не хранит.
+    appendProperty(root.append_child("Properties"), "version", "1.0");
+
+    for (const auto& device : migrated.target.devices) {
+        pugi::xml_node node = root.append_child("Device");
+        appendText(node, "Id", device.id);
+        appendText(node, "Type", device.type);
+        appendText(node, "Manufacturer", device.manufacturer);
+        appendText(node, "Model", device.model);
+        // Device Sequence хранит контроллер у устройства, Protocol Code — нет: в файле 1100
+        // <ControllerId> есть у каждого устройства, в файле 900 его нет.
+        if (storage == IrStorage::DeviceSequence) {
+            // Источник семейства Protocol Code контроллера не называет: пишется id
+            // единственного контроллера цели — в настоящем файле 1100 он 0.
+            appendText(node, "ControllerId", std::to_string(device.controllerId.value_or(0)));
+        }
+        if (!device.properties.empty()) {
+            pugi::xml_node properties = node.append_child("Properties");
+            for (const auto& [name, value] : device.properties) {
+                appendProperty(properties, name.c_str(), value);
+            }
+        }
+        pugi::xml_node presentation = node.append_child("Presentation");
+        appendText(presentation, "Label", device.label);
+        for (const auto& group : device.controlGroups) {
+            appendMigratedGroup(presentation, group);
+        }
+        if (!device.states.empty() || !device.inputs.empty()) {
+            pugi::xml_node states = node.append_child("States");
+            bool hasInputState = false;
+            for (const auto& state : device.states) {
+                hasInputState = hasInputState || state.id == "Input";
+                pugi::xml_node item = states.append_child("State");
+                appendText(item, "Id", state.id);
+                for (const auto& value : state.values) {
+                    appendText(item, "Value", value);
+                }
+                if (state.delayMs) {
+                    appendText(item, "Delay", std::to_string(*state.delayMs));
+                }
+                // Группы действий состояния — в порядке файла; шаг остаётся той же
+                // командой того же устройства, потому что id и имена не меняются.
+                for (const auto& group : state.groups) {
+                    pugi::xml_node actions = item.append_child(group.name.c_str());
+                    for (const auto& action : group.actions) {
+                        pugi::xml_node entry = action.kind.empty()
+                            ? actions : actions.append_child(action.kind.c_str());
+                        for (const auto& step : action.steps) {
+                            appendActionStep(entry, step);
+                        }
+                        if (!action.value.empty()) {
+                            appendText(entry, "Name", action.value);
+                        }
+                    }
+                }
+            }
+            // Модель без состояний (собранные в программе устройства) сохраняет вход
+            // списком значений: его пишет прежний путь.
+            if (!hasInputState && !device.inputs.empty()) {
+                pugi::xml_node state = states.append_child("State");
+                appendText(state, "Id", "Input");
+                for (const auto& input : device.inputs) {
+                    appendText(state, "Value", input);
+                }
+            }
+        }
+        // Цифровая клавиатура — после States, как в файле 1100.
+        if (device.numeric) {
+            pugi::xml_node numeric = node.append_child("Numeric");
+            appendText(numeric, "FixedDigits", std::to_string(device.numeric->fixedDigits));
+            for (const auto& section : device.numeric->sections) {
+                pugi::xml_node block = numeric.append_child(section.c_str());
+                for (const auto& [name, key] : device.numeric->keys) {
+                    if (name != section) {
+                        continue;
+                    }
+                    pugi::xml_node digit = block.append_child("Digit");
+                    digit.append_attribute("value") = key.value;
+                    appendActionStep(digit, key.step);
+                }
+            }
+        }
+        pugi::xml_node commands = node.append_child("Commands");
+        for (const auto& command : device.commands) {
+            pugi::xml_node item = commands.append_child("Command");
+            appendText(item, "Name", command.name);
+            appendCommandData(item, command, storage);
+            // Ir пульт не пишет: транспорт есть только у других каналов.
+            if (command.transport != model::Transport::Ir) {
+                appendText(item, "Transport", transportName(command.transport));
+            }
+        }
+    }
+
+    for (const auto& activity : migrated.target.activities) {
+        pugi::xml_node node = root.append_child("Activity");
+        appendText(node, "Id", activity.id);
+        appendText(node, "Type", activity.type);
+        if (!activity.properties.empty()) {
+            pugi::xml_node properties = node.append_child("Properties");
+            for (const auto& [name, value] : activity.properties) {
+                appendProperty(properties, name.c_str(), value);
+            }
+        }
+        pugi::xml_node presentation = node.append_child("Presentation");
+        appendText(presentation, "Label", activity.label);
+        for (const auto& group : activity.controlGroups) {
+            appendMigratedGroup(presentation, group);
+        }
+        pugi::xml_node enter = node.append_child("EnterActions");
+        if (!activity.steps.empty()) {
+            // Шаги переносятся как записано: на новом пульте активность делает то же,
+            // а не только переключает вход.
+            for (const auto& step : activity.steps) {
+                appendActionStep(enter, step);
+            }
+        } else {
+            // Модель, собранная в программе, хранит только входы: их пишет прежний путь.
+            for (const auto& [deviceId, input] : activity.inputs) {
+                appendSetValue(enter, deviceId, "Input", input);
+            }
+        }
+        for (const auto& role : activity.roles) {
+            pugi::xml_node item = node.append_child("Role");
+            appendText(item, "Name", role.name);
+            appendText(item, "DeviceId", role.deviceId);
+        }
+        pugi::xml_node power = node.append_child("Power");
+        for (const auto& id : activity.powerOn) {
+            appendText(power, "On", id);
+        }
+        for (const auto& id : activity.powerOff) {
+            appendText(power, "Off", id);
+        }
+    }
+    return detail::saveDom(document);
+}
+
+} // namespace harmony

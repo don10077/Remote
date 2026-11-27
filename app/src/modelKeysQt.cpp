@@ -4,7 +4,11 @@
  *
  * Ядро (`harmony::modelKeys()`, K4) не читает содержимое оформлений, поэтому имена собирает
  * приложение из снимка ресурсов. Порядок — тот же, что у ответа ядра: зоны в
- * порядке файла, затем ячейки экранов (экраны по алфавиту id, ячейки по файлу).
+ * порядке файла, затем ячейки экранов по фиксированной таблице ролей, ячейки по файлу.
+ *
+ * 27.11: правило порядка живёт в ядре (`harmony/core/profileKeys.h`), потому что консольная
+ * утилита читает файл профиля сама и не имеет Qt-снимка. Здесь приложение передаёт ядру свой
+ * снимок текстом — одно решение для приложения и для `harmony-cli`.
  *
  * Проверка «размер фото совпал с `hardware.size`» здесь не делается: фото нужно только для
  * показа. Для пульта, который `reload()` принял, она выполняется сама собой — `checkModel()`
@@ -18,8 +22,10 @@
 #include "remoteResources.h"
 
 #include "harmony/core/keyVocabulary.h"
+#include "harmony/core/profileKeys.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 #include <map>
@@ -32,45 +38,23 @@ namespace resources = remoteResources;
 
 namespace {
 
-/// Зоны вида `Key` в порядке файла. Пустой список — оформлению modelId нет или оно не принято.
-std::vector<std::string> zoneNames(const QString& modelId) {
-    const auto remote = resources::remote(modelId);
-    const auto hardware = remote.value("hardware").toObject();
-    std::vector<std::string> names;
-    for (const auto& entry : hardware.value("zones").toArray()) {
-        const auto zone = entry.toObject();
-        const QString key = zone.value("id").toString();
-        if (zone.value("kind").toString() == "Key" && !key.isEmpty())
-            names.push_back(key.toStdString());
-    }
-    return names;
-}
-
-/// Поле `key` ячеек экранов: экраны по алфавиту id, ячейки в порядке файла.
-std::vector<std::string> cellKeys(const QString& modelId) {
-    const auto remote = resources::remote(modelId);
-    std::map<QString, QJsonArray> cellsByScreen;   // map сортирует по ключу — экраны по алфавиту
-    for (const auto& entry : remote.value("screens").toArray()) {
-        const auto screen = entry.toObject();
-        cellsByScreen[screen.value("id").toString()] = screen.value("cells").toArray();
-    }
-    std::vector<std::string> keys;
-    for (const auto& [screen, cells] : cellsByScreen)
-        for (const auto& entry : cells) {
-            const QString key = entry.toObject().value("key").toString();
-            if (!key.isEmpty())
-                keys.push_back(key.toStdString());
-        }
-    return keys;
+/// Имена профиля через ядро: приложение даёт свой снимок текстом, порядок решает ядро.
+harmony::ProfileNames namesOf(const QString& modelId) {
+    const auto text = QJsonDocument(resources::remote(modelId)).toJson().toStdString();
+    const auto names = harmony::profileNames(text);
+    // Снимок `remote()` всегда объект профиля, поэтому отказ здесь невозможен. Если он всё
+    // же случится, список остаётся пустым: ядро прочитает это как «профиля нет», а не как
+    // «у модели клавиш нет» — список не будет назван исчерпывающим.
+    return names ? *names : harmony::ProfileNames{};
 }
 
 } // namespace
 
 harmony::ModelKeys modelKeysFor(const QString& modelId, const harmony::model::RemoteConfig* config) {
-    const auto zones = zoneNames(modelId);
-    const auto cells = cellKeys(modelId);
+    const auto names = namesOf(modelId);
     // Пустой modelId — модель не выбрана: modelInfo() ничего не подставляет (Q11).
-    return harmony::modelKeys(harmony::modelInfo(modelId.toStdString()), zones, cells, config);
+    return harmony::modelKeys(harmony::modelInfo(modelId.toStdString()), names.zones,
+                              names.screenKeys, config);
 }
 
 QStringList modelKeyIds(const QString& modelId, const harmony::model::RemoteConfig* config) {

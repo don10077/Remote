@@ -8,6 +8,8 @@
  */
 
 #include "harmony/core/error.h"
+#include "harmony/core/model/remoteConfig.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <pugixml.hpp>
 
@@ -71,5 +73,17 @@ void setProperty(pugi::xml_node properties, const char* name, std::string_view v
  */
 void appendSetValue(pugi::xml_node actions, const std::string& deviceId, std::string_view state,
                     std::string_view value);
+
+/**
+ * @brief Добавляет <Data> команды так, как её хранит семейство.
+ *
+ * Protocol Code — <Protocol> и <Code>. Device Sequence — <ControllerId> и ссылки
+ * <Press>/<Hold> на записанные последовательности SsIr.bin. Ссылки нет — <Data> не
+ * пишется: номер последовательности неоткуда, а пустую ссылку читатель считает ошибкой.
+ */
+void appendCommandData(pugi::xml_node command, const model::Command& item, IrStorage storage);
+
+/// Каноническое имя транспорта в том виде, как его пишет писатель XML.
+[[nodiscard]] const char* transportName(model::Transport transport);
 
 } // namespace harmony::detail

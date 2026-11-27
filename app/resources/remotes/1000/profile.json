@@ -1245,7 +1245,7 @@
   },
   {
    "id": "transport",
-   "role": "media",
+   "role": "transport",
    "ref": [
     320,
     240
@@ -1618,7 +1618,7 @@
   },
   {
    "id": "keypad",
-   "role": "numpad",
+   "role": "keypad",
    "ref": [
     320,
     240

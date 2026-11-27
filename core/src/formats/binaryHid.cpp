@@ -519,9 +519,10 @@ private:
                     // часть мест пуста и её не восстановить (C2). Без программы рисования
                     // подписей нет вовсе, и сравнивать не с чем: предупреждения нет.
                     if (!labels.empty())
-                        warnings_.push_back("Страница " + std::to_string(page + 1) + ": подписей " +
-                                            std::to_string(labels.size()) + ", кнопок " +
-                                            std::to_string(soft.size()) + ", пустые места не определены");
+                        warnings_.push_back("Page " + std::to_string(page + 1) + ": labels " +
+                                            std::to_string(labels.size()) + ", buttons " +
+                                            std::to_string(soft.size()) +
+                                            ", empty places are not defined");
                     continue;
                 }
                 for (std::size_t i = 0; i < soft.size(); ++i) {
@@ -593,11 +594,12 @@ private:
                 const bool generic = command.starts_with("Command");
                 if (!unknown && (generic || command == key_name))
                     continue;
-                const auto text = unknown ? "Клавиша " + key_name + " (скан-код " + std::to_string(scan) +
-                                                ", архитектура " + std::to_string(family_.architecture) +
-                                                ") без имени в таблице семейства"
-                                          : "Команда " + command + " назначена на клавишу " + key_name +
-                                                ": имя команды не совпадает с именем клавиши в таблице семейства";
+                const auto text = unknown
+                    ? "Key " + key_name + " (scan code " + std::to_string(scan) +
+                      ", architecture " + std::to_string(family_.architecture) +
+                      ") has no name in the family table"
+                    : "Command " + command + " is assigned to key " + key_name +
+                      ": the command name does not match the key name in the family table";
                 if (reported.insert(text).second)
                     warnings_.push_back(text);
             }

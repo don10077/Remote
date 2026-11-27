@@ -65,10 +65,12 @@ struct SequenceRef {
 } // namespace
 
 std::uint32_t SsirSequence::frequency() const {
+    if (carrierPeriodNs == 0) {
+        return 0;
+    }
     // Округление к ближайшему: период 26316 нс — это 38 кГц, а не 37999.
-    return carrierPeriodNs == 0
-               ? 0
-               : static_cast<std::uint32_t>((1'000'000'000ull + carrierPeriodNs / 2) / carrierPeriodNs);
+    const std::uint64_t roundNs = 1'000'000'000ull + carrierPeriodNs / 2;
+    return static_cast<std::uint32_t>(roundNs / carrierPeriodNs);
 }
 
 std::size_t SsirSequences::sequenceCount() const {
@@ -205,8 +207,8 @@ Result<Bytes> buildSsirSequences(const SsirSequences& table) {
                 }
                 if (!variant.sharedRepeat.empty()) {
                     return makeError(ErrorCode::Unsupported,
-                                     "SsIr.bin: a shared repeat cannot be written — the variant keeps "
-                                     "the words of another signal, not its sequence number");
+                                     "SsIr.bin: a shared repeat cannot be written - the variant "
+                                     "keeps the words of another signal, not its sequence number");
                 }
                 signalWords += variant.words.size();
             }
@@ -314,11 +316,7 @@ Result<Bytes> buildSsirSequences(const SsirSequences& table) {
     return out;
 }
 
-SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
-    SsirSequence sequence;
-    sequence.carrierPeriodNs = static_cast<std::uint32_t>(
-        std::lround(1e9 / std::max<std::uint32_t>(signal.frequency, 1)));
-
+SsirVariant variantFromSignal(const ir::IrSignal& signal) {
     SsirVariant variant;
     for (const int duration : signal.durations) {
         const int length = std::abs(duration);
@@ -333,7 +331,14 @@ SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
             variant.words.push_back(static_cast<std::uint16_t>(part | (duration > 0 ? 0x8000 : 0)));
         }
     }
-    sequence.variants.push_back(std::move(variant));
+    return variant;
+}
+
+SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
+    SsirSequence sequence;
+    sequence.carrierPeriodNs = static_cast<std::uint32_t>(
+        std::lround(1e9 / std::max<std::uint32_t>(signal.frequency, 1)));
+    sequence.variants.push_back(variantFromSignal(signal));
     return sequence;
 }
 

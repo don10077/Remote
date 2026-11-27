@@ -2,9 +2,9 @@
 
 /**
  * @file irdbFixture.h
- * @brief Синтетическая база ИК-кодов для тестов: три протокола и три устройства,
- *        собранные в коде. Ожидания тестов следуют из этой конструкции, а не из
- *        содержимого публичного архива (правило 19).
+ * @brief Синтетическая база ИК-кодов для тестов: протоколы и устройства, собранные в
+ *        коде. Ожидания тестов следуют из этой конструкции, а не из содержимого
+ *        публичного архива (правило 19).
  *
  * Протоколы повторяют нужные поля формата AllProtocols.json: сегменты данных,
  * постоянные сегменты и код команды «G:<имя>:(…)(…)(…):n». Устройства — строки
@@ -244,7 +244,20 @@ inline std::string devices() {
                {"NextActions", json::array({press("1")})},
                {"PreviousActions", json::array()}}})}};
 
-    return (samsung.dump() + "\n") + (sony.dump() + "\n") + (yamaha.dump() + "\n");
+    // --- Zephyr: 100 команд одним протоколом, типы Unknown — аппаратных клавиш нет.
+    json longCommands = json::array();
+    for (unsigned i = 0; i < 100; ++i) {
+        longCommands.push_back(command("C" + std::to_string(i), "Unknown",
+                                       keyCode("GoVideo 32 Bit", 0x1F1F4000U + i), 72));
+    }
+    const json zephyr = {
+        {"id", 30001},
+        {"device", {{"Manufacturer", "Zephyr"}, {"Model", "Pilot100"}, {"DeviceType", 1}}},
+        {"commands", std::move(longCommands)},
+        {"features", json::array()}};
+
+    return (samsung.dump() + "\n") + (sony.dump() + "\n") + (yamaha.dump() + "\n") +
+           (zephyr.dump() + "\n");
 }
 
 /// Записывает файл в gzip: усечённый .gz распознаётся как повреждённый источник.

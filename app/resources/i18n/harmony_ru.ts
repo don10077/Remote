@@ -93,7 +93,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
       <source>%1 [*] — %2 — Harmony</source>
-      <translation type="unfinished" />
+      <translation>%1 [*] — %2 — Harmony</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -113,7 +113,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>%1 connects by %2: reading and saving go through the transfer path, this operation is not available for it</source>
-      <translation type="unfinished" />
+      <translation>%1 подключается по %2: чтение и сохранение идут по пути передачи, эта операция для него недоступна</translation>
     </message>
     <message>
       <location filename="../../../app/src/zoneEditing.cpp" />
@@ -148,7 +148,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>%1 is confirmed on %2, not on %3</source>
-      <translation type="unfinished" />
+      <translation>%1 подтверждено на %2, а не на %3</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
@@ -194,17 +194,17 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>%1 reply answers another command</source>
-      <translation type="unfinished" />
+      <translation>ответ %1 относится к другой команде</translation>
     </message>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>%1 reply is shorter than its header</source>
-      <translation type="unfinished" />
+      <translation>ответ %1 короче своего заголовка</translation>
     </message>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>%1 reply names another service</source>
-      <translation type="unfinished" />
+      <translation>ответ %1 называет другой сервис</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
@@ -219,7 +219,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../core/src/formats/binaryHid.cpp" />
       <source>%1 with %2 slots follows the frame of family %3, but its section meanings are not confirmed by data</source>
-      <translation type="unfinished" />
+      <translation>%1 с %2 слотами следует структуре семейства %3, но значение его секций не подтверждено данными</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/commandDialog.cpp" />
@@ -426,6 +426,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/zoneEditing.cpp" />
       <source>%1: the id is used twice</source>
       <translation>%1: идентификатор используется дважды</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationPackage.cpp" />
+      <source>%1: the package has no such file</source>
+      <translation>%1: в пакете нет такого файла</translation>
     </message>
     <message>
       <location filename="../../../app/src/zoneEditing.cpp" />
@@ -635,7 +640,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>&lt;b&gt;Remotes with a USB network (%1) connect via USB and show up as a network adapter.&lt;/b&gt;</source>
-      <translation type="unfinished" />
+      <translation>&lt;b&gt;Пульты с USB-сетью (%1) подключаются по USB и показываются как сетевой адаптер.&lt;/b&gt;</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -791,7 +796,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>A screen button can show an icon from the remote's own graphics instead of a label. Only icons that the firmware of the model's family has are offered: the remote cannot draw others.</source>
-      <translation type="unfinished" />
+      <translation>Экранная кнопка может показывать значок из собственной графики пульта вместо подписи. Предлагаются только значки, которые есть в прошивке семейства модели: другие пульт нарисовать не может.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -862,7 +867,6 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <location filename="../../../app/src/labels.cpp" />
-      <location filename="../../../app/src/modern/remoteView.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/writePreviewDialog.cpp" />
       <source>Activities</source>
@@ -889,6 +893,7 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Активности:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/modern/remoteView.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Activity</source>
       <translation>Активность</translation>
@@ -1329,7 +1334,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
       <source>Assignments on keys not available on the selected model: %1 — %2. Assignments are kept and will appear as warnings. Press OK to change the target.</source>
-      <translation type="unfinished" />
+      <translation>Назначения на клавишах, которых нет у выбранной модели: %1 — %2. Назначения сохраняются и будут показаны предупреждениями. Нажмите OK, чтобы изменить цель.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
@@ -1655,7 +1660,7 @@ Add a device?</source>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Cannot create or finish the backup file</source>
-      <translation type="unfinished" />
+      <translation>Не удалось создать или завершить файл резервной копии</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -1725,7 +1730,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Change button colour</source>
-      <translation type="unfinished" />
+      <translation>Изменить цвет кнопки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -2012,7 +2017,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Colour:</source>
-      <translation type="unfinished" />
+      <translation>Цвет:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2021,6 +2026,7 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <location filename="../../../app/src/modern/remoteView.cpp" />
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -2097,17 +2103,17 @@ Add a device?</source>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>command “%1” has no hold sequence</source>
-      <translation type="unfinished" />
+      <translation>команда «%1» не имеет последовательности удержания</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>command “%1” has no press sequence</source>
-      <translation type="unfinished" />
+      <translation>команда «%1» не имеет последовательности нажатия</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>command “%1” has no press sequence: Device Sequence commands need &lt;Press&gt; in &lt;Data&gt;</source>
-      <translation type="unfinished" />
+      <translation>команда «%1» не имеет последовательности нажатия: командам Device Sequence нужен &lt;Press&gt; в &lt;Data&gt;</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
@@ -2132,7 +2138,6 @@ Add a device?</source>
       <translation>Команда:</translation>
     </message>
     <message>
-      <location filename="../../../app/src/modern/remoteView.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Commands</source>
       <translation>Команды</translation>
@@ -2281,7 +2286,7 @@ Add a device?</source>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Configuration container does not match the connected device</source>
-      <translation type="unfinished" />
+      <translation>Контейнер конфигурации не совпадает с подключённым устройством</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
@@ -2406,7 +2411,7 @@ Add a device?</source>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Connected device architecture does not match its transfer target</source>
-      <translation type="unfinished" />
+      <translation>Архитектура подключённого устройства не совпадает с его целью передачи</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -2450,7 +2455,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Connection:</source>
-      <translation type="unfinished" />
+      <translation>Соединение:</translation>
     </message>
     <message>
       <location filename="../../../app/src/remoteSession.cpp" />
@@ -2920,7 +2925,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Data packet is shorter than its header</source>
-      <translation type="unfinished" />
+      <translation>Пакет данных короче своего заголовка</translation>
     </message>
     <message>
       <location filename="../../../core/src/ir/irProtocol.cpp" />
@@ -3065,9 +3070,19 @@ Copy saved: %2</source>
       <translation>Устройство %1</translation>
     </message>
     <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1 has an invalid controller id “%2”</source>
+      <translation>устройство %1: неверный id контроллера «%2»</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>device %1 has no input “%2”</source>
       <translation>у устройства %1 нет входа «%2»</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: &lt;FixedDigits&gt; has an invalid number “%2”</source>
+      <translation>устройство %1: &lt;FixedDigits&gt; содержит неверное число «%2»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
@@ -3077,32 +3092,42 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid controller id “%3”</source>
-      <translation type="unfinished" />
+      <translation>устройство %1: команда «%2» имеет неверный id контроллера «%3»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid hold device index “%3”</source>
-      <translation type="unfinished" />
+      <translation>устройство %1: команда «%2» имеет неверный индекс устройства удержания «%3»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid hold sequence index “%3”</source>
-      <translation type="unfinished" />
+      <translation>устройство %1: команда «%2» имеет неверный индекс последовательности удержания «%3»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid press device index “%3”</source>
-      <translation type="unfinished" />
+      <translation>устройство %1: команда «%2» имеет неверный индекс устройства нажатия «%3»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid press sequence index “%3”</source>
-      <translation type="unfinished" />
+      <translation>устройство %1: команда «%2» имеет неверный индекс последовательности нажатия «%3»</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/userConfiguration.cpp" />
       <source>device %1: command “%2” has an invalid protocol “%3”</source>
       <translation>устройство %1: у команды «%2» некорректный протокол «%3»</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: digit “%2” has an invalid value “%3”</source>
+      <translation>устройство %1: цифра «%2» имеет неверное значение «%3»</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/userConfiguration.cpp" />
+      <source>device %1: state “%2” has an invalid delay “%3”</source>
+      <translation>устройство %1: состояние «%2» имеет неверную задержку «%3»</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
@@ -3264,7 +3289,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/linuxUsbSetup.cpp" />
       <source>Done. Remotes that are read over USB HID can be read right away. Reconnect a remote with a USB network (%1): from now on the computer gives it an address by itself every time it is plugged in.</source>
-      <translation type="unfinished" />
+      <translation>Готово. Пульты, которые читаются по USB HID, можно читать сразу. Переподключите пульт с USB-сетью (%1): теперь компьютер сам выдаёт ему адрес при каждом подключении.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -3613,22 +3638,22 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>file skin %1 belongs to model %2, the document targets %3</source>
-      <translation type="unfinished" />
+      <translation>skin файла %1 относится к модели %2, документ рассчитан на %3</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>file skin %1 does not belong to model %2</source>
-      <translation type="unfinished" />
+      <translation>skin файла %1 не относится к модели %2</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>file SsIr.bin could not be read</source>
-      <translation type="unfinished" />
+      <translation>файл SsIr.bin не удалось прочитать</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>file SsIr.bin is missing — Device Sequence commands cannot be copied without it</source>
-      <translation type="unfinished" />
+      <translation>файл SsIr.bin отсутствует — команды Device Sequence без него скопировать нельзя</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -3638,7 +3663,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen.</source>
-      <translation type="unfinished" />
+      <translation>Цвет заливки этой кнопки или плитки, например #2a6fdb. Пусто: общий цвет экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -3906,7 +3931,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>Harmony edits the configuration of a Logitech Harmony remote without Logitech's software and cloud. You change the configuration on the computer and write it to the remote when it is ready.</source>
-      <translation type="unfinished" />
+      <translation>Harmony редактирует конфигурацию пульта Logitech Harmony без программ и облака Logitech. Вы меняете конфигурацию на компьютере и записываете её на пульт, когда она готова.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
@@ -3916,7 +3941,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Harmony Hub over the network</source>
-      <translation type="unfinished" />
+      <translation>Harmony Hub по сети</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/disclaimerDialog.cpp" />
@@ -3956,7 +3981,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
       <source>Harmony — %1</source>
-      <translation type="unfinished" />
+      <translation>Harmony — %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/windowsUsbConnection.cpp" />
@@ -4041,7 +4066,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../core/src/formats/binaryHid.cpp" />
       <source>HID import: %1</source>
-      <translation type="unfinished" />
+      <translation>Импорт HID: %1</translation>
     </message>
     <message>
       <location filename="../../../transport/src/hidChannel.cpp" />
@@ -4146,12 +4171,12 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>hold of command “%1” names device %2, but SsIr.bin has %3 device tables</source>
-      <translation type="unfinished" />
+      <translation>удержание команды «%1» называет устройство %2, но в SsIr.bin %3 таблиц устройств</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>hold of command “%1” names sequence %2, but device %3 has %4 sequences</source>
-      <translation type="unfinished" />
+      <translation>удержание команды «%1» называет последовательность %2, но у устройства %3 %4 последовательностей</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -4196,7 +4221,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>How the program talks to the remote.</source>
-      <translation type="unfinished" />
+      <translation>Как программа общается с пультом.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -4265,7 +4290,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <source>Icon names are not verified for this model; the list is the dictionary of the family where they were collected.</source>
-      <translation type="unfinished" />
+      <translation>Имена значков для этой модели не подтверждены; список — словарь семейства, откуда они собраны.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -4892,11 +4917,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Отмечено: %1</translation>
     </message>
     <message>
-      <location filename="../../../app/src/modern/remoteView.cpp" />
-      <source>Media</source>
-      <translation>Мультимедиа</translation>
-    </message>
-    <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Media button</source>
       <translation>Кнопка Media</translation>
@@ -4954,32 +4974,32 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../transport/src/linkFactory.cpp" />
       <source>Model %1 (%2): no connection is defined for this model</source>
-      <translation type="unfinished" />
+      <translation>модель %1 (%2): для этой модели соединение не определено</translation>
     </message>
     <message>
       <location filename="../../../transport/src/linkFactory.cpp" />
       <source>Model %1 (%2): the hub configuration is read from its file, no connection is opened</source>
-      <translation type="unfinished" />
+      <translation>модель %1 (%2): конфигурация хаба читается из её файла, соединение не открывается</translation>
     </message>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Model %1 has no family description, so no file is confirmed for it on the file protocol</source>
-      <translation type="unfinished" />
+      <translation>модель %1 не имеет описания семейства, поэтому ни один файл для неё по файловому протоколу не подтверждён</translation>
     </message>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Model %1 is not confirmed to answer %2 on the file protocol</source>
-      <translation type="unfinished" />
+      <translation>модель %1 не подтверждена как отвечающая на %2 по файловому протоколу</translation>
     </message>
     <message>
       <location filename="../../../transport/src/linkFactory.cpp" />
       <source>Model %1 is not in the catalog: the connection is chosen by the connected hardware (auto)</source>
-      <translation type="unfinished" />
+      <translation>модель %1 не в каталоге: соединение выбирается по подключённому оборудованию (auto)</translation>
     </message>
     <message>
       <location filename="../../../transport/src/linkFactory.cpp" />
       <source>Model %1: unknown connection</source>
-      <translation type="unfinished" />
+      <translation>модель %1: неизвестное соединение</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
@@ -5079,7 +5099,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>MyHarmony over the network</source>
-      <translation type="unfinished" />
+      <translation>MyHarmony по сети</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
@@ -5233,7 +5253,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>No connection</source>
-      <translation type="unfinished" />
+      <translation>Нет соединения</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
@@ -5340,7 +5360,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../transport/src/linkFactory.cpp" />
       <source>No model chosen: the connection is chosen by the connected hardware (auto)</source>
-      <translation type="unfinished" />
+      <translation>Модель не выбрана: соединение выбирается по подключённому оборудованию (auto)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/findByRemoteDialog.cpp" />
@@ -5356,7 +5376,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/mainWindow.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>No model selected</source>
-      <translation type="unfinished" />
+      <translation>Модель не выбрана</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
@@ -5366,7 +5386,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../core/src/configDocumentPackage.cpp" />
       <source>no reader accepts this container</source>
-      <translation type="unfinished" />
+      <translation>ни один читатель не принимает этот контейнер</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentButtons.cpp" />
@@ -5402,7 +5422,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>No target model, or it is not in the catalog</source>
-      <translation type="unfinished" />
+      <translation>Нет целевой модели, или её нет в каталоге</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
@@ -5747,7 +5767,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Open reply does not carry a handle and a size</source>
-      <translation type="unfinished" />
+      <translation>Ответ на open не несёт дескриптор и размер</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -5767,7 +5787,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Open the editor after reading from the remote</source>
-      <translation type="unfinished" />
+      <translation>Открыть редактор после чтения с пульта</translation>
     </message>
     <message>
       <location filename="../../../app/src/appUpdater.cpp" />
@@ -5794,11 +5814,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/startDialog.cpp" />
       <source>Open…</source>
       <translation>Открыть…</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/modern/remoteView.cpp" />
-      <source>Options</source>
-      <translation>Опции</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -5838,7 +5853,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Over USB, a remote with a USB network (%1) appears as a network adapter at %2, port %3. Change this only if the remote is reachable differently.</source>
-      <translation type="unfinished" />
+      <translation>По USB пульт с USB-сетью (%1) виден как сетевой адаптер по адресу %2, порт %3. Меняйте это, только если пульт доступен иначе.</translation>
     </message>
     <message>
       <location filename="../../../app/src/modern/remotePanel.cpp" />
@@ -5869,7 +5884,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>page %1, place %2</source>
-      <translation type="unfinished" />
+      <translation>страница %1, место %2</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -5910,7 +5925,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Parameters do not fit in one 64-byte report</source>
-      <translation type="unfinished" />
+      <translation>Параметры не помещаются в один 64-байтовый отчёт</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -6169,12 +6184,12 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>press of command “%1” names device %2, but SsIr.bin has %3 device tables</source>
-      <translation type="unfinished" />
+      <translation>нажатие команды «%1» называет устройство %2, но в SsIr.bin %3 таблиц устройств</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>press of command “%1” names sequence %2, but device %3 has %4 sequences</source>
-      <translation type="unfinished" />
+      <translation>нажатие команды «%1» называет последовательность %2, но у устройства %3 %4 последовательностей</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -6215,17 +6230,22 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>profile: %1</source>
-      <translation type="unfinished" />
+      <translation>профиль: %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>profile: %1 describes %2 cells, the grid has %3 places</source>
-      <translation type="unfinished" />
+      <translation>профиль: %1 описывает %2 ячеек, в сетке %3 мест</translation>
     </message>
     <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>profile: %1 has no command slots</source>
-      <translation type="unfinished" />
+      <translation>профиль: %1 не имеет слотов команд</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/profileCheck.cpp" />
+      <source>profile: %1 is outside the table</source>
+      <translation>профиль: роль экрана «%1» вне фиксированной таблицы</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -6453,7 +6473,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>Reading %1: model %2, architecture %3, protocol %4, skin %5, transport %6</source>
-      <translation type="unfinished" />
+      <translation>Чтение %1: модель %2, архитектура %3, протокол %4, skin %5, транспорт %6</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -6757,7 +6777,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Remote profile: %1</source>
-      <translation type="unfinished" />
+      <translation>Профиль пульта: %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -6853,7 +6873,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>Remotes with a USB network (%1) connect by USB and show up as a network adapter. The program finds the remote at %2 by itself; the state is shown at the top right. Its menu has “Test connection” and the other remote commands.</source>
-      <translation type="unfinished" />
+      <translation>Пульты с USB-сетью (%1) подключаются по USB и показываются как сетевой адаптер. Программа сама находит пульт по адресу %2; состояние показано в правом верхнем углу. В его меню есть «Проверить соединение» и другие команды пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -7330,7 +7350,7 @@ The remote was not changed. You can send this file to the developers.</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Screen default</source>
-      <translation type="unfinished" />
+      <translation>Цвет экрана по умолчанию</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -7733,7 +7753,7 @@ The remote was not changed. You can send this file to the developers.</source>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>SsIr.bin is missing: Device Sequence commands need the signal table from the original remote backup</source>
-      <translation type="unfinished" />
+      <translation>SsIr.bin отсутствует: командам Device Sequence нужна таблица сигналов из исходной резервной копии пульта</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
@@ -7743,7 +7763,27 @@ The remote was not changed. You can send this file to the developers.</source>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>SsIr.bin is not a Device Sequence table</source>
-      <translation type="unfinished" />
+      <translation>SsIr.bin не является таблицей Device Sequence</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/ssirSequences.cpp" />
+      <source>SsIr.bin: a shared repeat cannot be written - the variant keeps the words of another signal, not its sequence number</source>
+      <translation>SsIr.bin: общий повтор записать нельзя — вариант хранит слова другого сигнала, а не его номер последовательности</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/ssirSequences.cpp" />
+      <source>SsIr.bin: a variant has nothing to send</source>
+      <translation>SsIr.bin: варианту нечего отправлять</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/ssirSequences.cpp" />
+      <source>SsIr.bin: the sequence table has no devices</source>
+      <translation>SsIr.bin: в таблице последовательностей нет устройств</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/ssirSequences.cpp" />
+      <source>SsIr.bin: the table does not fit in 24-bit offsets</source>
+      <translation>SsIr.bin: таблица не помещается в 24-битные смещения</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -8016,6 +8056,11 @@ Translate the strings and restart the program — the language will appear in th
       <translation>Хеш таблицы протоколов резервной копии не совпадает</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the base snapshot names model %1, not the target model %2: the base must be a read of the remote being written</source>
+      <translation>основной снимок называет модель %1, а не целевую модель %2: основа должна быть чтением пульта, на который записывают</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/documentSource.cpp" />
       <source>the built-in example is missing from the program</source>
       <translation>встроенный пример не найден в программе</translation>
@@ -8039,6 +8084,11 @@ Translate the strings and restart the program — the language will appear in th
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>The capture says %1, but the data is a different container</source>
       <translation>В снятии указано %1, но данные — другой контейнер</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the check found errors</source>
+      <translation>проверка нашла ошибки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorZones.cpp" />
@@ -8301,7 +8351,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>The file identity does not belong to the target model</source>
-      <translation type="unfinished" />
+      <translation>Идентификация файла не относится к целевой модели</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -8364,7 +8414,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the hold sequence of command “%1” has no IR frame</source>
-      <translation type="unfinished" />
+      <translation>последовательность удержания команды «%1» не имеет IR-кадра</translation>
     </message>
     <message>
       <location filename="../../../transport/src/hubConfigReader.cpp" />
@@ -8479,12 +8529,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the imported HID command has no readable waveform</source>
-      <translation type="unfinished" />
+      <translation>импортированная HID-команда не имеет читаемой формы сигнала</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the imported HID command waveform is invalid</source>
-      <translation type="unfinished" />
+      <translation>форма сигнала импортированной HID-команды неверна</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -8592,9 +8642,19 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Главное окно</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationPackage.cpp" />
+      <source>the migrated document has an empty UserConfiguration.xml</source>
+      <translation>перенесённый документ имеет пустой UserConfiguration.xml</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the migrated file is not ready to write: %1</source>
+      <translation>перенесённый файл не готов к записи: %1</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the model has no key “%1”: the assignment will not work</source>
-      <translation type="unfinished" />
+      <translation>у модели нет клавиши «%1»: назначение не сработает</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
@@ -8617,14 +8677,40 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Новый язык включится после перезапуска программы.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationPackage.cpp" />
+      <source>the package base contradicts the catalog: skin %1 belongs to family %2, the file says %3</source>
+      <translation>основа пакета противоречит каталогу: skin %1 относится к семейству %2, файл говорит %3</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationPackage.cpp" />
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the package base names no catalog model (skin %1): a snapshot of the target remote is required</source>
+      <translation>основа пакета не называет модель каталога (skin %1): нужен снимок целевого пульта</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the press sequence of command “%1” has no IR frame</source>
-      <translation type="unfinished" />
+      <translation>последовательность нажатия команды «%1» не имеет IR-кадра</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the problem is already gone</source>
       <translation>проблемы уже нет</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/profileKeys.cpp" />
+      <source>the profile screen role “%1” is outside the table</source>
+      <translation>роль экрана профиля «%1» вне фиксированной таблицы</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/profileKeys.cpp" />
+      <source>the profile text is not a profile object</source>
+      <translation>текст профиля не является объектом профиля</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/profileKeys.cpp" />
+      <source>the profile text is not JSON</source>
+      <translation>текст профиля не является JSON</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -8860,7 +8946,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>The remote refused %1 (the answer carries %2)</source>
-      <translation type="unfinished" />
+      <translation>Пульт отказал в %1 (ответ содержит %2)</translation>
     </message>
     <message>
       <location filename="../../../transport/src/remoteServices.cpp" />
@@ -9048,6 +9134,16 @@ They will not be sent to the remote either. When the device is made active again
       <translation>В строке состояния видно, сколько проблем в конфигурации; щёлкните число, чтобы открыть проверку. Любое изменение можно отменить стрелками в заголовке или %1.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the target model %1 has no configuration writer for family %2</source>
+      <translation>у целевой модели %1 нет писателя конфигурации для семейства %2</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the target model %1 is not in the catalog</source>
+      <translation>целевой модели %1 нет в справочнике</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <source>The ticked devices have no switchable inputs.</source>
       <translation>У отмеченных устройств нет переключаемых входов.</translation>
@@ -9105,7 +9201,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the waveform of this native HID command has not been decoded</source>
-      <translation type="unfinished" />
+      <translation>форма сигнала этой native HID-команды не расшифрована</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
@@ -9229,12 +9325,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>This document format is not written to the remote</source>
-      <translation type="unfinished" />
+      <translation>Этот формат документа не записывается на пульт</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <source>This family has no icon names; its screen buttons draw text.</source>
-      <translation type="unfinished" />
+      <translation>У этого семейства нет имён значков; его экранные кнопки рисуют текст.</translation>
     </message>
     <message>
       <location filename="../../../core/src/irdb/protocolLibrary.cpp" />
@@ -9470,6 +9566,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
+      <location filename="../../../app/src/modern/remoteView.cpp" />
       <source>Transport</source>
       <translation>Транспорт</translation>
     </message>
@@ -9621,7 +9718,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Unknown colour. Use a name or #rrggbb.</source>
-      <translation type="unfinished" />
+      <translation>Неизвестный цвет. Используйте название или #rrggbb.</translation>
     </message>
     <message>
       <location filename="../../../transport/src/harmonyHidReader.cpp" />
@@ -9631,7 +9728,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>Unknown model %1</source>
-      <translation type="unfinished" />
+      <translation>Неизвестная модель %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
@@ -9738,7 +9835,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>USB HID</source>
-      <translation type="unfinished" />
+      <translation>USB HID</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
@@ -9753,7 +9850,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>USB network</source>
-      <translation type="unfinished" />
+      <translation>USB-сеть</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10012,7 +10109,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Without a background picture the screen keeps the default header and footer: the title, page, clock and battery are always drawn there.</source>
-      <translation type="unfinished" />
+      <translation>Без фонового рисунка экран сохраняет обычный верх и низ: заголовок, страница, часы и батарея рисуются там всегда.</translation>
     </message>
     <message>
       <location filename="../../../core/src/ir/irSignal.cpp" />
@@ -10060,12 +10157,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Writing is confirmed on the real remote</source>
-      <translation type="unfinished" />
+      <translation>Запись подтверждена на настоящем пульте</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Writing on this model is not tested yet</source>
-      <translation type="unfinished" />
+      <translation>Запись на эту модель ещё не проверена</translation>
     </message>
     <message>
       <location filename="../../../app/src/remoteSession.cpp" />

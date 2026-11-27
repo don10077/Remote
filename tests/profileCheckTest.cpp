@@ -67,6 +67,11 @@ QJsonObject band(const QString& name) {
                        {"rect", QJsonArray{0, 0, 80, 30}}};
 }
 
+QJsonObject fixedCell(const QString& name) {
+    return QJsonObject{{"id", name}, {"key", name}, {"kind", "ScreenKey"}, {"radius", 0.0},
+                       {"rect", QJsonArray{0, 0, 20, 20}}};
+}
+
 /// Профиль модели: id, name и экраны. `hardware.zones` пустой — проверка экранов этого не требует.
 QJsonObject profile(const QString& id, const QJsonArray& screens) {
     return QJsonObject{{"id", id}, {"name", "Harmony Profile"},
@@ -144,10 +149,37 @@ TEST(ProfileCheck, PanelsDoNotCountAsCommandSlots) {
     }));
 }
 
-// 5. Экран без экранных кнопок (роль не из kScreenRoles) не проверяется.
-TEST(ProfileCheck, ScreenWithoutScreenButtonsIsIgnored) {
+// 5. Роль вне фиксированной таблицы — предупреждение: редактор не может создать такой экран.
+TEST(ProfileCheck, RoleOutsideFixedTableWarns) {
     const auto document = harmony::test::configFixture();
     const auto remote = profile("1100", QJsonArray{screen("home", 2, 3, QJsonArray{text("Title")})});
+    const auto problems = checkWithProfile(document, remote);
+    ASSERT_EQ(problems.size(), 1U);
+    const harmony::Problem& problem = problems.front();
+    EXPECT_EQ(problem.where, harmony::Problem::Where::Profile);
+    EXPECT_EQ(problem.place.args, (std::vector<std::string>{"home"}));
+    EXPECT_EQ(problem.what.format, "profile: %1 is outside the table");
+    EXPECT_EQ(problem.what.args, (std::vector<std::string>{"home"}));
+}
+
+// 6. Фиксированная таблица не принимает `media`: это старый role, не экран схемы.
+TEST(ProfileCheck, OldMediaRoleIsOutsideTheFixedTable) {
+    const auto document = harmony::test::configFixture();
+    const auto remote = profile("1100", QJsonArray{screen("media", 2, 3, QJsonArray{fixedCell("Play")})});
+    const auto problems = checkWithProfile(document, remote);
+    ASSERT_EQ(problems.size(), 1U);
+    const harmony::Problem& problem = problems.front();
+    EXPECT_EQ(problem.where, harmony::Problem::Where::Profile);
+    EXPECT_EQ(problem.place.args, (std::vector<std::string>{"media"}));
+    EXPECT_EQ(problem.what.format, "profile: %1 is outside the table");
+    EXPECT_EQ(problem.what.args, (std::vector<std::string>{"media"}));
+}
+
+// 7. Фиксированный экран `transport` не требует command slots: там уже есть фиксированные кнопки.
+TEST(ProfileCheck, FixedTransportScreenDoesNotRequireCommandSlots) {
+    const auto document = harmony::test::configFixture();
+    const auto remote = profile("1100", QJsonArray{screen("transport", 0, 0,
+        QJsonArray{fixedCell("Play")})});
     const auto base = document.check();
     const auto problems = checkWithProfile(document, remote);
     EXPECT_EQ(problems.size(), base.size());

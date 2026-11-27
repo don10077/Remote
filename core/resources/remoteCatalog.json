@@ -9,7 +9,9 @@
     "link": "usb-net",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": true
+    "configWriteTested": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "harman-kardon-tc-30",
@@ -24,7 +26,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "1000",
@@ -37,7 +41,9 @@
     "read": false,
     "rawRestore": true,
     "configWriteTested": false,
-    "supportsExtender": true
+    "supportsExtender": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "1000i",
@@ -49,7 +55,9 @@
     "link": "usb-net",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "1100",
@@ -63,7 +71,9 @@
     "read": true,
     "rawRestore": true,
     "configWriteTested": false,
-    "supportsExtender": true
+    "supportsExtender": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "1100i",
@@ -75,7 +85,9 @@
     "link": "usb-net",
     "read": false,
     "rawRestore": false,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "200",
@@ -87,7 +99,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 3,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "200i",
@@ -99,7 +113,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 3,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "300",
@@ -111,7 +127,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 4,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "300i",
@@ -123,7 +141,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 4,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "350",
@@ -135,7 +155,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 8,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "515",
@@ -147,7 +169,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 5,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "520",
@@ -159,7 +183,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "522",
@@ -171,7 +197,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "525",
@@ -183,7 +211,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "550",
@@ -195,7 +225,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "552",
@@ -207,7 +239,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "555",
@@ -219,7 +253,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "600",
@@ -231,7 +267,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 5,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "600i",
@@ -243,7 +281,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 5,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "628",
@@ -255,7 +295,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "650",
@@ -267,7 +309,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 8,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "650i",
@@ -279,7 +323,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 8,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "655",
@@ -291,7 +337,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "659",
@@ -303,7 +351,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "665",
@@ -315,7 +365,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 10,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "670",
@@ -327,7 +379,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "675",
@@ -339,7 +393,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "676",
@@ -351,7 +407,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "680",
@@ -363,7 +421,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "688",
@@ -375,7 +435,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "700",
@@ -387,7 +449,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 8,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "700i",
@@ -399,7 +463,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 8,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "720",
@@ -411,7 +477,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "745",
@@ -423,7 +491,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "748",
@@ -435,7 +505,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "768",
@@ -447,7 +519,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "785",
@@ -459,7 +533,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "800",
@@ -471,7 +547,9 @@
     "link": "mh",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "880",
@@ -483,7 +561,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "880-pro",
@@ -495,7 +575,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "882",
@@ -507,7 +589,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "885",
@@ -519,7 +603,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "890",
@@ -532,7 +618,9 @@
     "read": true,
     "rawRestore": true,
     "configWriteTested": false,
-    "supportsExtender": true
+    "supportsExtender": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "890-pro",
@@ -545,7 +633,9 @@
     "read": true,
     "rawRestore": true,
     "configWriteTested": false,
-    "supportsExtender": true
+    "supportsExtender": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "892",
@@ -557,7 +647,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "895",
@@ -570,7 +662,9 @@
     "read": true,
     "rawRestore": true,
     "configWriteTested": false,
-    "supportsExtender": true
+    "supportsExtender": true,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "897",
@@ -582,7 +676,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "950",
@@ -594,7 +690,9 @@
     "link": "mh",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "home-hub",
@@ -607,7 +705,9 @@
     "read": false,
     "rawRestore": true,
     "configWriteTested": false,
-    "hubDefault": true
+    "hubDefault": true,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "link",
@@ -619,7 +719,9 @@
     "link": "hub",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "link-emea",
@@ -631,7 +733,9 @@
     "link": "hub",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "one",
@@ -643,7 +747,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "touch",
@@ -655,7 +761,9 @@
     "link": "mh",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "ultimate",
@@ -667,7 +775,9 @@
     "link": "mh",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "ultimate-hub",
@@ -679,7 +789,9 @@
     "link": "hub",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "ultimate-one",
@@ -691,7 +803,9 @@
     "link": "mh",
     "read": false,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 15,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "xbox360",
@@ -703,7 +817,9 @@
     "link": "usb-net",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 12,
+    "maxDevicesSource": "product table"
   },
   {
     "id": "monster-av-100",
@@ -716,7 +832,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "monster-avl-200",
@@ -729,7 +847,9 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   },
   {
     "id": "monster-avl-300",
@@ -746,6 +866,8 @@
     "link": "usb-hid",
     "read": true,
     "rawRestore": true,
-    "configWriteTested": false
+    "configWriteTested": false,
+    "maxDevices": 0,
+    "maxDevicesSource": ""
   }
 ]

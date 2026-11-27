@@ -1,0 +1,418 @@
+/**
+ * @file modelMigrationRunTest.cpp
+ * @brief X5: служба ядра, которая соединяет читателя, X2, X4 и пакет цели.
+ *
+ * Тесты написаны до кода и были красными: `harmony/core/modelMigrationRun.h` не
+ * существовал — это красное «функции не было», а не красное по поведению. Ожидания
+ * следуют из конструкции фикстур (правило 19); настоящие файлы здесь не проверяются.
+ */
+
+#include "harmony/core/modelMigrationRun.h"
+
+#include "harmony/core/formats/ezhex.h"
+#include "harmony/core/formats/irTables.h"
+#include "harmony/core/formats/ssirSequences.h"
+#include "harmony/core/formats/zipArchive.h"
+#include "harmony/core/ir/nativeProtocol.h"
+#include "harmony/core/keyMapping.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using harmony::ConfigDocument;
+using harmony::Problem;
+using harmony::ErrorCode;
+using harmony::formats::Bytes;
+using harmony::formats::ZipArchive;
+using harmony::MigrationInput;
+using harmony::MigrationKind;
+using harmony::MigrationOutcome;
+using harmony::ScreenCell;
+
+constexpr std::int64_t kTime = 1'700'000'000;
+
+Bytes bytesOf(std::string_view text) { return {text.begin(), text.end()}; }
+
+/// Снимок пульта как .EZHex: заголовок с identity и ZIP с файлами.
+Bytes packet(int architecture, int skin, const ZipArchive& archive) {
+    harmony::formats::EzHex file;
+    file.identity.architecture = architecture;
+    file.identity.skin = skin;
+    file.payload = harmony::formats::writeZip(archive);
+    const auto bytes = harmony::formats::writeEzHex(file);
+    EXPECT_TRUE(bytes) << (bytes ? "" : bytes.error().message);
+    return bytes ? *bytes : Bytes{};
+}
+
+ZipArchive with(std::vector<std::pair<std::string, Bytes>> entries) {
+    ZipArchive archive;
+    for (auto& [name, content] : entries) {
+        archive.entries.push_back(harmony::formats::makeEntry(name, 0100775, content, kTime));
+    }
+    return archive;
+}
+
+std::string textOf(const ZipArchive& archive, std::string_view name) {
+    const auto* entry = archive.find(std::string(name));
+    if (entry == nullptr) {
+        return {};
+    }
+    const auto content = harmony::formats::entryContent(*entry);
+    return content ? std::string(content->begin(), content->end()) : std::string();
+}
+
+/**
+ * @brief Источник (skin 61 → 900): команда по протоколу NEC, команда по протоколу RC5 и,
+ *        когда @p losses, выученная команда, сигнала которой в SsIr.bin нет. Кнопка «DVR»
+ *        у цели не физическая клавиша, и для неё есть именованная ячейка экрана.
+ */
+std::unique_ptr<ConfigDocument> sourceDocument(bool losses = false) {
+    const auto nec = harmony::ir::nativeCommand("NEC", 4, 8);
+    const auto rc5 = harmony::ir::nativeCommand("RC5", 1, 5);
+    if (!nec || !rc5) {
+        ADD_FAILURE() << "the reader must know these protocols";
+        return nullptr;
+    }
+
+    harmony::formats::IrTable table;
+    table.entries.push_back(nec->protocol);
+    table.entries.push_back(rc5->protocol);
+
+    std::string xml =
+        "<Root><Properties><Property name=\"version\">1.0</Property></Properties>"
+        "<User><Id>0</Id></User>"
+        "<Device><Id>100</Id><Type>Television</Type><Manufacturer>Test</Manufacturer>"
+        "<Model>Set</Model>"
+        "<Presentation><Label>ТВ</Label><ControlGroup name=\"Misc\"><Button name=\"DVR\">"
+        "<Label>DVR</Label><Position>3</Position><ActionId>100_Power_Press</ActionId></Button>"
+        "</ControlGroup></Presentation><Commands><Command><Name>Power</Name>"
+        "<Data><Protocol>0</Protocol>"
+        "<Code>" + harmony::ir::codeText(nec->code, 0) + "</Code></Data></Command>"
+        "<Command><Name>Volume</Name><Data><Protocol>1</Protocol><Code>"
+        + harmony::ir::codeText(rc5->code, 1) + "</Code></Data></Command>";
+    if (losses) {
+        xml += "<Command><Name>Ghost</Name><Data><Protocol>-1</Protocol>"
+               "<Code>0xFFFF0000</Code></Data></Command>";
+    }
+    xml += "</Commands></Device></Root>";
+
+    const auto source = packet(15, 61, with({
+        {"userconfig/UserConfiguration.xml", bytesOf(xml)},
+        {"userconfig/IrProto.bin", harmony::formats::writeIrProto(table)},
+        {"userconfig/SsIr.bin", harmony::formats::writeSsIr(harmony::formats::IrTable{})},
+    }));
+    auto document = ConfigDocument::fromEzHex(source, "900");
+    if (!document) {
+        ADD_FAILURE() << document.error().message;
+        return nullptr;
+    }
+    return std::make_unique<ConfigDocument>(std::move(*document));
+}
+
+/// Снимок целевого пульта (skin 63 → 1100): блоки этого экземпляра и файлы данных.
+Bytes basePacket(int skin = 63, int architecture = 11) {
+    return packet(architecture, skin, with({
+        {"userconfig/UserConfiguration.xml", bytesOf(
+            "<Root><Properties><Property name=\"version\">1.0</Property>"
+            "<Property name=\"ProtocolCacheHash\">0x12345678</Property></Properties>"
+            "<User><Id>777</Id></User><Controller><Id>0</Id>"
+            "<Type>Device Sequence</Type></Controller>"
+            "<Device><Id>1</Id><Presentation><Label>BaseOnly</Label></Presentation></Device>"
+            "</Root>")},
+        {"userconfig/SsIr.bin", Bytes{1, 0, 0, 0, 0}},
+        {"userconfig/SsRf.bin", Bytes{5, 6, 7}},
+        {".version", bytesOf("0x04 0x00 0x00 0x00\r\n")},
+    }));
+}
+
+MigrationInput input(const ConfigDocument& source, const std::string& target,
+                     const std::vector<ScreenCell>& cells, const Bytes& base) {
+    return MigrationInput{.source = source, .targetModel = target, .profileKeys = {},
+                          .deviceCells = cells, .activityCells = {}, .baseEzHex = base};
+}
+
+const std::vector<ScreenCell> kDeviceCells = {ScreenCell{"devices", "DVR", 3, false}};
+
+// ————— Фикстура общего повтора (правило 19) —————
+
+// Раскладка SsIr.bin: заголовок, сигнал нажатия, несущая, сигнал общего повтора, запись,
+// таблица устройства, корень. Конец сигнала — ближайшая следующая структура пула, поэтому
+// сигнал повтора стоит так, чтобы структура начиналась сразу после него: иначе читатель
+// прочитал бы его как точку повтора внутри своего сигнала, а не как ссылку на чужую запись.
+constexpr std::size_t kSignalPress = 0x10;
+constexpr std::size_t kSharedCarrier = 0x20;
+constexpr std::size_t kSignalShared = 0x38;
+constexpr std::size_t kSharedRecord = 0x40;
+constexpr std::size_t kSharedDevice = 0x50;
+constexpr std::size_t kSharedRoot = 0x60;
+
+/// Слова кадра нажатия и слова общего повтора; конец сигнала — следующая структура пула.
+const std::vector<std::uint16_t> kPressWords = {0x8000 | 9000, 4500, 0x0001, 0x0000};
+const std::vector<std::uint16_t> kSharedWords = {0x8000 | 9000, 2250, 0x0001, 0x0000};
+
+void putNumber(Bytes& image, std::size_t at, std::uint32_t value, int size) {
+    if (image.size() < at + static_cast<std::size_t>(size)) {
+        image.resize(at + static_cast<std::size_t>(size), 0);
+    }
+    for (int i = 0; i < size; ++i) {
+        image[at + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(value >> (8 * i));
+    }
+}
+
+/// SsIr.bin 1100: одна команда, вариант которой ссылается на сигнал другой записи.
+Bytes sharedRepeatFile() {
+    Bytes file(kSharedRoot + 4, 0);
+    putNumber(file, 0, 1, 2);              // версия
+    putNumber(file, 2, kSharedRoot, 3);
+
+    for (std::size_t i = 0; i < kPressWords.size(); ++i) {
+        putNumber(file, kSignalPress + 2 * i, kPressWords[i], 2);
+    }
+    for (std::size_t i = 0; i < kSharedWords.size(); ++i) {
+        putNumber(file, kSignalShared + 2 * i, kSharedWords[i], 2);
+    }
+
+    putNumber(file, kSharedCarrier, 0, 1);
+    putNumber(file, kSharedCarrier + 1, 26316, 3);   // 38 кГц
+    putNumber(file, kSharedCarrier + 4, 13158, 3);
+
+    putNumber(file, kSharedRecord, 1, 1);            // одна несущая
+    putNumber(file, kSharedRecord + 1, kSharedCarrier, 3);
+    putNumber(file, kSharedRecord + 4, 1, 1);        // один вариант
+    putNumber(file, kSharedRecord + 5, kSignalPress, 3);
+    putNumber(file, kSharedRecord + 8, kSignalShared, 3);   // ссылка на чужой сигнал
+    for (int i = 0; i < 3; ++i) {
+        putNumber(file, kSharedRecord + 11 + static_cast<std::size_t>(i), 0, 1);
+    }
+
+    putNumber(file, kSharedDevice, 0, 1);
+    putNumber(file, kSharedDevice + 1, 1, 2);        // одна последовательность
+    putNumber(file, kSharedDevice + 3, kSharedRecord, 3);
+
+    putNumber(file, kSharedRoot, 1, 1);
+    putNumber(file, kSharedRoot + 1, kSharedDevice, 3);
+    return file;
+}
+
+/// XML той же команды: устройство 100, последовательность 0, ссылка на запись SsIr.bin.
+std::string sharedRepeatXml() {
+    return "<Root><Properties><Property name=\"version\">1.0</Property>"
+           "<Property name=\"HarmonyTargetRemote\">1100</Property></Properties>"
+           "<Controller><Id>0</Id><Type>Device Sequence</Type></Controller>"
+           "<Device><Id>100</Id><Type>Television</Type><Manufacturer>Test</Manufacturer>"
+           "<Model>Set</Model><Presentation><Label>TV</Label></Presentation><Commands>"
+           "<Command><Name>VolumeUp</Name><Data><ControllerId>0</ControllerId>"
+           "<Press><DeviceIndex>0</DeviceIndex><SequenceIndex>0</SequenceIndex></Press>"
+           "</Data></Command></Commands></Device></Root>";
+}
+
+} // namespace
+
+// Семейства, чью конфигурацию писатель собирает, подтверждены файлами: 11 и 15. Для arch 14
+// писателя нет, и служба называет причину, а не пишет файл, который не читается.
+TEST(ModelMigrationRun, RefusesFamilyWithoutWriter) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+
+    const auto result =
+        harmony::runModelMigration(input(*source, "665", kDeviceCells, basePacket()));
+    ASSERT_FALSE(result) << "the writer for family 14 does not exist";
+    EXPECT_EQ(result.error().code, ErrorCode::Unsupported);
+    EXPECT_NE(result.error().message.find("writer"), std::string::npos) << result.error().message;
+}
+
+// Основа обязана быть снимком того пульта, на который записывают: снимок 1000 добавил бы
+// в файл чужого пользователя и чужой контроллер.
+TEST(ModelMigrationRun, RefusesBaseOfAnotherRemote) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+
+    const auto result = harmony::runModelMigration(input(*source, "1100", kDeviceCells,
+                                                          basePacket(49, 15)));
+    ASSERT_FALSE(result);
+    EXPECT_NE(result.error().message.find("1000"), std::string::npos) << result.error().message;
+    EXPECT_NE(result.error().message.find("1100"), std::string::npos) << result.error().message;
+}
+
+// Факты называет читатель: протокол, точка повтора и бит переключения. Где читатель факт
+// не назвал, служба его не придумывает, а пишет причину.
+TEST(ModelMigrationRun, FactsComeFromTheReaderAndNothingIsAdded) {
+    const auto source = sourceDocument(true);
+    ASSERT_TRUE(source);
+
+    harmony::MigrationReport report;
+    const auto facts = harmony::readerFacts(*source, report);
+    ASSERT_EQ(facts.size(), 1U);
+    ASSERT_EQ(facts[0].commands.size(), 3U);
+
+    // NEC: программа протокола знает кадр повтора, но не знает бит переключения.
+    const auto& nec = facts[0].commands[0];
+    EXPECT_EQ(nec.protocol, std::optional<std::string>("NEC"));
+    EXPECT_TRUE(nec.repeatAt.has_value()) << "точка повтора — из данных протокола";
+    EXPECT_FALSE(nec.toggleVariant.has_value()) << "для NEC программа бита переключения не даёт";
+    // Числа — из исполнения программы протокола NEC (адрес 0x04, команда 0x08):
+    // нажатие даёт 69 слов, весь сигнал читателя — 75 слов, то есть кадр повтора
+    // начинается словом 69. Служба не придумывает индекс, он назван программой.
+    EXPECT_EQ(nec.repeatAt, std::optional<std::size_t>(69));
+    EXPECT_EQ(harmony::formats::variantFromSignal(nec.signal).words.size(), 75U);
+
+    // RC5: программа знает позицию бита, поэтому вторая «фотография» есть и она
+    // отличается от нажатия — иначе это не бит переключения, а то же самое.
+    const auto& rc5 = facts[0].commands[1];
+    EXPECT_EQ(rc5.protocol, std::optional<std::string>("RC5"));
+    EXPECT_TRUE(rc5.toggleVariant.has_value());
+    EXPECT_TRUE(rc5.toggleVariant && *rc5.toggleVariant != rc5.signal);
+
+    // Выученная команда: сигнала в таблице нет — фактов нет, причина названа отчётом.
+    const auto& ghost = facts[0].commands[2];
+    EXPECT_TRUE(ghost.signal.durations.empty());
+    EXPECT_FALSE(ghost.repeatAt.has_value());
+    EXPECT_FALSE(ghost.toggleVariant.has_value());
+    const auto* item = report.find("Ghost", MigrationKind::Command);
+    ASSERT_TRUE(item);
+    EXPECT_EQ(item->outcome, MigrationOutcome::Reported);
+    EXPECT_TRUE(item->blocks);
+}
+
+// Перенесённый пакет открывается тем же читателем: модель цели определена по содержимому,
+// команды остались с теми же ссылками, определения семейства пишет в сам XML.
+TEST(ModelMigrationRun, SaveReopenKeepsTargetAndBehaviour) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+
+    const auto result =
+        harmony::runModelMigration(input(*source, "1100", kDeviceCells, basePacket()));
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_TRUE(result->ready());
+    EXPECT_FALSE(result->package.empty());
+
+    const auto container = harmony::formats::parseEzHex(result->package);
+    ASSERT_TRUE(container);
+    const auto archive = harmony::formats::readZip(container->payload);
+    ASSERT_TRUE(archive);
+    const auto xml = textOf(*archive, "userconfig/UserConfiguration.xml");
+    EXPECT_NE(xml.find("<ActionList"), std::string::npos)
+        << "семейство 11 хранит определения внутри UserConfiguration.xml";
+    EXPECT_NE(xml.find("<User><Id>777</Id>"), std::string::npos) << "блоки основы остались";
+    EXPECT_EQ(archive->find("userconfig/IrProto.bin"), nullptr)
+        << "файл исходного формата в пакет цели не попал";
+
+    const auto reopened = ConfigDocument::fromEzHex(result->package, "result");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->targetRemote(), "1100");
+    ASSERT_EQ(reopened->model().devices.size(), 1U);
+    EXPECT_EQ(reopened->model().devices[0].label, "ТВ");
+
+    const auto& carried = reopened->model().devices[0].commands;
+    ASSERT_EQ(carried.size(), 2U);
+    EXPECT_TRUE(carried[0].press.has_value());
+    EXPECT_EQ(carried[0].press->device, 0);
+    EXPECT_EQ(carried[0].press->sequence, 0);
+    EXPECT_TRUE(carried[1].press.has_value());
+    EXPECT_EQ(carried[1].press->sequence, 1);
+
+    for (const auto& problem : reopened->check()) {
+        if (problem.severity == Problem::Severity::Error) {
+            ADD_FAILURE() << problem.what.message;
+        }
+    }
+}
+
+// Служба не изменяет документ источника: отмена или ошибка оставляет модель, назначения
+// и пакет неизменными.
+TEST(ModelMigrationRun, CancelKeepsOriginalDocument) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    const std::string before = source->toXml();
+    const std::string beforeModel = source->targetRemote();
+
+    const auto result =
+        harmony::runModelMigration(input(*source, "1100", kDeviceCells, basePacket()));
+    ASSERT_TRUE(result) << result.error().message;
+
+    EXPECT_EQ(source->toXml(), before);
+    EXPECT_EQ(source->targetRemote(), beforeModel);
+}
+
+// Готовым файл объявляется только когда отчёт ничего не потерял: файл с потерями не
+// получает статус готового к записи и не применяется.
+TEST(ModelMigrationRun, ReadyOnlyWhenNothingIsLost) {
+    const auto source = sourceDocument(true);
+    ASSERT_TRUE(source);
+
+    const auto result =
+        harmony::runModelMigration(input(*source, "1100", kDeviceCells, basePacket()));
+    ASSERT_TRUE(result) << result.error().message;
+    EXPECT_FALSE(result->ready());
+    EXPECT_TRUE(result->package.empty()) << "файл с потерями не собирается как готовый";
+    EXPECT_NE(result->migrated.report.find("Ghost", MigrationKind::Command), nullptr);
+
+    const auto applied = harmony::applyMigration(*source, *result);
+    ASSERT_FALSE(applied);
+    EXPECT_NE(applied.error().message.find("Ghost"), std::string::npos) << applied.error().message;
+}
+
+// Применение и Undo: после применения документ — пульт цели, после Undo возвращаются
+// прежняя модель и прежний пакет.
+TEST(ModelMigrationRun, UndoRestoresOriginalPackageAndTarget) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+
+    const auto run = harmony::runModelMigration(input(*source, "1100", kDeviceCells, basePacket()));
+    ASSERT_TRUE(run) << run.error().message;
+    const auto applied = harmony::applyMigration(*source, *run);
+    ASSERT_TRUE(applied) << applied.error().message;
+    EXPECT_EQ(applied->document.targetRemote(), "1100");
+
+    const auto restored = harmony::undoMigration(*applied);
+    ASSERT_TRUE(restored) << restored.error().message;
+    EXPECT_EQ(restored->targetRemote(), source->targetRemote());
+    const auto own = source->toEzHex(false);
+    ASSERT_TRUE(own);
+    EXPECT_EQ(applied->originalPackage, *own);
+}
+
+// Общий повтор через путь службы (решение владельца 27.11): слова называет читатель, X2
+// делает собственную копию варианта, и писатель её принимает. Ссылки в файле цели нет,
+// поэтому точка повтора — первое слово копии, после пары границы сегмента.
+TEST(ModelMigrationRun, SharedRepeatWordsBecomeOwnCopyThroughTheService) {
+    ConfigDocument::Files files;
+    files.userConfiguration = sharedRepeatXml();
+    files.ssIr = sharedRepeatFile();
+    const auto source = ConfigDocument::fromFiles(files, "1100");
+    ASSERT_TRUE(source) << source.error().message;
+
+    harmony::MigrationReport report;
+    const auto facts = harmony::readerFacts(*source, report);
+    ASSERT_EQ(facts.size(), 1U);
+    ASSERT_EQ(facts[0].commands.size(), 1U);
+    EXPECT_EQ(facts[0].commands[0].sharedRepeatWords, kSharedWords)
+        << "слова назвал читатель, служба передала их X2";
+
+    const auto run = harmony::runModelMigration(input(*source, "1100", {}, basePacket()));
+    ASSERT_TRUE(run) << run.error().message;
+    ASSERT_EQ(run->table.devices.size(), 1U);
+    ASSERT_EQ(run->table.devices[0].size(), 1U);
+
+    const auto& copy = run->table.devices[0][0].variants[0];
+    EXPECT_TRUE(copy.sharedRepeat.empty()) << "ссылки в файле цели нет";
+
+    std::vector<std::uint16_t> expected = {0x8000 | 9000, 4500, 0x0001, 0x0000};
+    expected.insert(expected.end(), kSharedWords.begin(), kSharedWords.end());
+    EXPECT_EQ(copy.words, expected) << "кадр нажатия, пара границы и слова читателя";
+    EXPECT_EQ(copy.repeatAt, std::optional<std::size_t>(4))
+        << "точка повтора — первое слово после пары";
+
+    // Копия собственная: писатель её пишет, предупреждать не о чем, терять нечего.
+    EXPECT_FALSE(run->migrated.report.blocksExport()) << "отчёт ничего не потерял";
+    EXPECT_TRUE(run->ready());
+}

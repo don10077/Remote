@@ -7,6 +7,7 @@ add_executable(harmony_cli
     src/fileCommands.cpp
     src/hubCommands.cpp
     src/irdbCommands.cpp
+    src/migrationCommands.cpp
     src/remoteCommands.cpp
     src/transferCommands.cpp)
 set_target_properties(harmony_cli PROPERTIES OUTPUT_NAME "harmony-cli")

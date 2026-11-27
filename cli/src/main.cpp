@@ -15,6 +15,7 @@
 #include "fileCommands.h"
 #include "hubCommands.h"
 #include "irdbCommands.h"
+#include "migrationCommands.h"
 #include "remoteCommands.h"
 #include "transferCommands.h"
 #include "harmony/core/version.h"
@@ -113,6 +114,25 @@ void printUsage(std::ostream& out) {
         << "                                   Refused if the check finds errors or the remote's\n"
         << "                                   configuration cannot be read; --force writes anyway\n"
         << "                                   (Ctrl-C cancels while reading or writing)\n"
+        << "  harmony-cli migrate <source> <target model> --base <snapshot of the target remote>\n"
+        << "                                   [--profile <profile.json>] [--out <file.EZHex>]\n"
+        << "                                   [--yes] [--experimental]\n"
+       
+            << "                                   carry the configuration to another model: the report\n"
+       
+            << "                                   says what was carried, what changed and what cannot\n"
+        << "                                   be carried; a file with losses is not written.\n"
+       
+            << "                                   The base must be a read of the remote being written\n"
+       
+            << "                                   (harmony-cli backup). The profile file gives names,\n"
+        << "                                   the place of a screen button comes from the rule:\n"
+       
+            << "                                   named cell its own place, others the first free one.\n"
+       
+            << "                                   Without --yes nothing is written to the remote; --yes\n"
+        << "                                   requires --out and writes through `write` (a fresh\n"
+        << "                                   backup, the write right is decided by the core)\n"
         << "  harmony-cli learn                learn a signal of the original remote: point it\n"
         << "                                   at the Harmony and press a button\n"
         << "  harmony-cli settings [<path>]    remote settings (beep, backlight, font, theme, clock,\n"
@@ -204,6 +224,8 @@ int main(int argc, char* argv[]) {
     const std::string_view command = args[1];
     if (command == "models" || command == "transfer-info" || command == "transfer-read" || command == "transfer-write")
         return runTransferCommand(args, host);
+    if (command == "migrate")
+        return runMigrationCommand(args, host);
     if (command == "hub-read" || command == "hub-info")
         return runHubCommand(args);
     if (command == "--version" || command == "-v") {

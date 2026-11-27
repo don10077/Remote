@@ -73,8 +73,6 @@ const std::vector<std::pair<const char*, std::vector<const char*>>>& hardKeyType
     return keys;
 }
 
-constexpr std::size_t kMaxSoftButtons = 96; ///< Длинный список на маленьком экране бесполезен
-
 /// Типы устройств, которые показывают картинку (свойство IsDisplayDevice).
 bool isDisplay(std::string_view type) {
     return type == "Television" || type == "Projector" || type == "Monitor" || type == "TvDvd" ||
@@ -243,9 +241,6 @@ Result<DbImportReport> ConfigDocument::importDbDevice(const irdb::DbDevice& sour
         }
     }
     std::ranges::stable_sort(softButtons, {}, rank);
-    if (softButtons.size() > kMaxSoftButtons) {
-        softButtons.resize(kMaxSoftButtons);
-    }
 
     // Всё — одной правкой: дерево разбирается один раз.
     auto added =

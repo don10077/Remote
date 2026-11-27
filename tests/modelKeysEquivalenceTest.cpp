@@ -26,7 +26,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <map>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -81,19 +81,36 @@ std::vector<std::string> profileKeysOf(const QString& id) {
     return keys;
 }
 
-/// Поле `key` ячеек экранов профиля: экраны по алфавиту id, ячейки в порядке файла.
+// Порядок таблицы назван списком в тесте: иначе сравнение приложения и ядра
+// использует одно и то же решение и не проверяет таблицу.
+const std::array<std::string, 6> kFixedRoleOrder{
+    "activity", "favorites", "devices", "command", "transport", "keypad"};
+
+/// Поле `key` ячеек экранов профиля: фиксированная таблица ролей, ячейки по файлу.
 std::vector<std::string> screenKeysOf(const QString& id) {
     const auto remote = resources::remote(id);
-    std::map<QString, QJsonArray> cellsByScreen;   // map сортирует по ключу — экраны по алфавиту
-    for (const auto& entry : remote.value("screens").toArray())
-        cellsByScreen[entry.toObject().value("id").toString()] = entry.toObject().value("cells").toArray();
+    std::array<QJsonArray, kFixedRoleOrder.size()> cellsByRole;
+    for (const auto& entry : remote.value("screens").toArray()) {
+        const auto screen = entry.toObject();
+        const auto role = screen.value("role").toString().toStdString();
+        const auto found = std::find(kFixedRoleOrder.begin(), kFixedRoleOrder.end(), role);
+        if (found == kFixedRoleOrder.end()) {
+            continue;
+        }
+        const std::size_t index = static_cast<std::size_t>(found - kFixedRoleOrder.begin());
+        if (cellsByRole[index].isEmpty()) {
+            cellsByRole[index] = screen.value("cells").toArray();
+        }
+    }
     std::vector<std::string> keys;
-    for (const auto& [screen, cells] : cellsByScreen)
+    for (const auto& cells : std::as_const(cellsByRole)) {
         for (const auto& entry : cells) {
             const QString key = entry.toObject().value("key").toString();
-            if (!key.isEmpty())
+            if (!key.isEmpty()) {
                 keys.push_back(key.toStdString());
+            }
         }
+    }
     return keys;
 }
 
