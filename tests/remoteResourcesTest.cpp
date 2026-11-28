@@ -1,4 +1,5 @@
 #include "../app/src/remoteResources.h"
+#include "../app/src/remoteSchema.h"
 #include "profileNames.h"
 #include "../app/src/modern/remoteView.h"
 #include <QBuffer>
@@ -7,10 +8,12 @@
 #include <QMouseEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRectF>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 #include "harmony/core/remoteProfile.h"
@@ -81,6 +84,14 @@ QJsonObject customRemote(const QString& id) {
 /// Зоны корпуса пульта из снимка ресурсов.
 QJsonArray zonesOf(const QString& model) {
     return resources::remote(model).value("hardware").toObject().value("zones").toArray();
+}
+/// Экран профиля по id; пустой объект, если экрана нет.
+QJsonObject screenOf(const QJsonObject& remote, const QString& id) {
+    for (const auto& value : remote.value("screens").toArray()) {
+        const auto screen = value.toObject();
+        if (screen.value("id").toString() == id) return screen;
+    }
+    return QJsonObject();
 }
 
 TEST_F(RemoteResourcesTest, OverrideReloadRemovalAndInvalidRollback) {
@@ -718,12 +729,12 @@ TEST_F(RemoteResourcesTest, LabelAlignComesFromTheCell) {
         return inkBounds(paintPixels(paintedRemote(paintedScreen(QJsonArray{clock(extra)}))),
                          QColor(Qt::white), box);
     };
-    const auto left = ink({{"align", "left"}});
+    const auto left = ink({{"textAlign", "left"}});
     const auto center = ink(QJsonObject{});
 
-    ASSERT_FALSE(left.isEmpty()) << "часы с align: left не нарисованы";
-    ASSERT_FALSE(center.isEmpty()) << "часы без align не нарисованы";
-    EXPECT_LT(left.left() + 10, center.left()) << "align: left сдвигает подпись к левому краю";
+    ASSERT_FALSE(left.isEmpty()) << "часы с textAlign: left не нарисованы";
+    ASSERT_FALSE(center.isEmpty()) << "часы без textAlign не нарисованы";
+    EXPECT_LT(left.left() + 10, center.left()) << "textAlign: left сдвигает подпись к левому краю";
 }
 
 // `zoneEditor:D2`: размер шрифта — из `cell.font`, без подбора по rect.
@@ -747,7 +758,7 @@ TEST_F(RemoteResourcesTest, LabelTextColourComesFromTheCell) {
     const QColor ink("#9bd46f");
     auto screen = paintedScreen(QJsonArray{paintedCell(
         "ScreenSide", "Options", QRectF(10, 272, 100, 16),
-        {{"textColor", "#9bd46f"}, {"align", "center"}})});
+        {{"textColor", "#9bd46f"}, {"textAlign", "center"}})});
     screen["background"] = QJsonObject{{"color", "#111111"}, {"glass", false}};
     const auto image = paintPixels(paintedRemote(screen));
 
@@ -994,6 +1005,48 @@ TEST(RemoteResources, ProfileFilePathPrefersNewName) {
 
 TEST(RemoteResources, WorkingFolderIsBesideExecutable) {
     EXPECT_EQ(resources::folder(), QDir(QCoreApplication::applicationDirPath()).filePath("resources"));
+}
+
+// V6b: значение вида плитки — данные профиля (900 и One), а не ширина плитки и не вид экрана.
+TEST_F(RemoteResourcesTest, TileContentIsDataInProfiles900AndOne) {
+    namespace schema = harmony::app::remoteSchema;
+    for (const QString& model : {QStringLiteral("900"), QStringLiteral("one")}) {
+        const auto remote = remoteOf(model);
+        const auto style = schema::resolveCellStyle(QJsonObject(), screenOf(remote, "activities"),
+                                                    remote.value("tiles").toObject());
+        EXPECT_EQ(style.iconPosition, QStringLiteral("left")) << model.toStdString();
+        EXPECT_EQ(style.textLines, 1) << model.toStdString();
+    }
+
+    // 1000 и 1100 ничего не записали: работает встроенный дефолт схемы (`top`, 2 строки).
+    for (const QString& model : {QStringLiteral("1000"), QStringLiteral("1100")}) {
+        const auto remote = remoteOf(model);
+        const auto style = schema::resolveCellStyle(QJsonObject(), screenOf(remote, "activities"),
+                                                    remote.value("tiles").toObject());
+        EXPECT_EQ(style.iconPosition, schema::kIconTop) << model.toStdString();
+        EXPECT_EQ(style.textLines, schema::kDefaultTextLines) << model.toStdString();
+    }
+}
+
+// V6b: раскладка широкой строки решается данными профиля — значок слева, одна строка,
+// не влезло — многоточие. Раньше это выбирала ширина плитки.
+TEST_F(RemoteResourcesTest, WideRowLayoutUsesTheProfileData) {
+    namespace schema = harmony::app::remoteSchema;
+    const auto remote = remoteOf("900");
+    const auto style = schema::resolveCellStyle(QJsonObject(), screenOf(remote, "activities"),
+                                                remote.value("tiles").toObject());
+
+    const QRectF row(0, 0, 212, 62);   // ячейка экрана активностей 900
+    const QString label = QStringLiteral("Watching television from the bedroom in the evening");
+    QFont font;
+    font.setPixelSize(17);             // размер выбирает вызывающий код: подбор по rect (правило 9)
+    const auto layout = schema::layoutTile(row, style, true, label, font);
+
+    ASSERT_FALSE(layout.icon.isEmpty());
+    ASSERT_FALSE(layout.lines.isEmpty());
+    EXPECT_TRUE(layout.icon.right() <= layout.text.left()) << "значок слева от текста";
+    EXPECT_EQ(static_cast<int>(layout.lines.size()), 1);
+    EXPECT_TRUE(layout.lines.front().endsWith(QChar(0x2026)));
 }
 
 }

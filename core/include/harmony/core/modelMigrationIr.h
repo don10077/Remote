@@ -31,7 +31,7 @@ namespace harmony {
 /// Факты об исходной команде для переноса.
 struct SourceCommand {
     std::string name;                         ///< Имя команды в исходном документе
-    ir::IrSignal signal;                      ///< Первая кадровая «фотография»
+    ir::IrSignal signal;                      ///< Сигнал для преобразования Protocol Code.
     std::optional<std::string> protocol;      ///< nullopt — фотография без протокола
     std::optional<ir::IrSignal> toggleVariant; ///< Вторая фотография: протокол знает бит
     std::optional<std::size_t> repeatAt;      ///< Известная точка повтора внутри сигнала
@@ -39,9 +39,11 @@ struct SourceCommand {
     std::vector<std::uint16_t> sharedRepeatWords;
     int pressPreSilenceMs = 0; ///< Задержка перед нажатием из свойств устройства.
     int holdPreSilenceMs = 0;  ///< Задержка перед удержанием из свойств устройства.
+    std::optional<formats::SsirSequence> nativePress{}; ///< Полная родная запись нажатия.
+    std::optional<formats::SsirSequence> nativeHold{}; ///< Полная родная запись удержания.
 };
 
-/// Перенесённая команда: последовательность и то, о чём программа предупредила.
+/// Перенесённая команда: отдельные записи нажатия и удержания и предупреждения.
 struct MigratedCommand {
     std::string name;
     formats::SsirSequence sequence;
@@ -56,6 +58,7 @@ struct MigratedCommand {
 
 /**
  * @brief Переносит команды в формат цели по решениям владельца 26.11 и 27.11.
+ * Родные Device Sequence сохраняются целиком, общий повтор становится локальным.
  * @param commands Исходные команды в порядке документа; слова общего повтора — те,
  *                которые назвал читатель (ссылки в формате цели нет).
  * @return По результату на каждую команду, в том же порядке.

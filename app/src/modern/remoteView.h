@@ -11,6 +11,8 @@
 #include <QString>
 #include <QWidget>
 
+#include "harmony/core/remoteProfile.h"
+
 class QMimeData;
 class QPainter;
 
@@ -67,8 +69,10 @@ public:
     explicit RemoteView(QWidget* parent = nullptr);
     /** Загрузить фото и геометрию модели из profile.json; пустой id — пульт по умолчанию (первый в каталоге). */
     void setRemoteProfile(const QString& id);
-    /// Есть фотография и корректно загруженные зоны профиля выбранной модели.
-    [[nodiscard]] bool hasProfile() const { return !photo.isNull() && !modelZones.isEmpty(); }
+    /// Есть ли оформление модели (`V1`, OD10): единственный способ разрешения — папка с её id.
+    [[nodiscard]] bool hasProfile() const {
+        return harmony::profileFor(profileId.toStdString()).loaded;
+    }
     /// Снимок текущего экрана без корпуса для редактора зон; пустой при отсутствии экрана.
     QPixmap screenPreview(const QSize& size);
     /**

@@ -232,8 +232,9 @@ TEST(ModelMigrationRun, RefusesFamilyWithoutWriter) {
     EXPECT_NE(result.error().message.find("writer"), std::string::npos) << result.error().message;
 }
 
-TEST(ModelMigrationRun, ProtocolCodeDestinationDoesNotAdvertiseMigration) {
-    EXPECT_FALSE(harmony::checkMigrationTarget("900"));
+TEST(ModelMigrationRun, ProtocolCodeDestinationHasAnExporter) {
+    EXPECT_TRUE(harmony::checkMigrationTarget("900"));
+    EXPECT_TRUE(harmony::checkMigrationTarget("1000"));
 }
 
 // Основа обязана быть снимком того пульта, на который записывают: снимок 1000 добавил бы
@@ -453,38 +454,126 @@ TEST(ModelMigrationRun, EditorHistoryRetainsEditsAcrossDocumentReplacement) {
     EXPECT_EQ(source->model().devices.front().label, "Before migration");
 }
 
-// Общий повтор через путь службы (решение владельца 27.11): слова называет читатель, X2
-// делает собственную копию варианта, и писатель её принимает. Ссылки в файле цели нет,
-// поэтому точка повтора — первое слово копии, после пары границы сегмента.
+// Родная запись с общим повтором сохраняется полностью, ссылка становится локальной.
 TEST(ModelMigrationRun, SharedRepeatWordsBecomeOwnCopyThroughTheService) {
     ConfigDocument::Files files;
     files.userConfiguration = sharedRepeatXml();
     files.ssIr = sharedRepeatFile();
     const auto source = ConfigDocument::fromFiles(files, "1100");
     ASSERT_TRUE(source) << source.error().message;
-
-    harmony::MigrationReport report;
-    const auto facts = harmony::readerFacts(*source, report);
-    ASSERT_EQ(facts.size(), 1U);
-    ASSERT_EQ(facts[0].commands.size(), 1U);
-    EXPECT_EQ(facts[0].commands[0].sharedRepeatWords, kSharedWords)
-        << "слова назвал читатель, служба передала их X2";
+    const auto original = source->commandSequence("100", "VolumeUp", false);
+    ASSERT_TRUE(original);
 
     const auto run = harmony::runModelMigration(input(*source, "1100", {}, basePacket()));
     ASSERT_TRUE(run) << run.error().message;
-    ASSERT_EQ(run->table.devices.size(), 1U);
-    ASSERT_EQ(run->table.devices[0].size(), 1U);
+    ASSERT_TRUE(run->ready());
+    const auto reopened = ConfigDocument::fromEzHex(run->package, "migrated");
+    ASSERT_TRUE(reopened);
+    const auto carried = reopened->commandSequence("100", "VolumeUp", false);
+    ASSERT_TRUE(carried);
+    auto expected = *original;
+    auto& variant = expected.variants.front();
+    variant.repeatAt = variant.words.size();
+    variant.words.insert(variant.words.end(), kSharedWords.begin(), kSharedWords.end());
+    variant.sharedRepeat.clear();
+    EXPECT_EQ(*carried, expected);
+    EXPECT_FALSE(reopened->model().devices.front().commands.front().hold);
+}
 
-    const auto& copy = run->table.devices[0][0].variants[0];
-    EXPECT_TRUE(copy.sharedRepeat.empty()) << "ссылки в файле цели нет";
+TEST(ModelMigrationRun, NativeSequencesKeepAllVariantsAndIndependentHoldAfterReopen) {
+    using namespace harmony::formats;
+    SsirSequence press;
+    press.carrierPeriodNs = 26316;
+    press.carrierOnNs = 9000;
+    press.variants = {SsirVariant{{500, 0x8100, 200, 1, 0}, {}, {}},
+                      SsirVariant{{500, 0x8200, 300, 1, 0}, {}, {}}};
+    auto hold = press;
+    for (auto& variant : hold.variants) {
+        variant.words[0] = 50;
+        variant.repeatAt = variant.words.size();
+        variant.words.insert(variant.words.end(), {0x8300, 400, 1, 0});
+    }
+    const auto binary = buildSsirSequences(SsirSequences{{{press, hold}}});
+    ASSERT_TRUE(binary);
+    ConfigDocument::Files files;
+    files.ssIr = *binary;
+    files.userConfiguration = sharedRepeatXml();
+    const auto at = files.userConfiguration.find("</Press>") + 8;
+    files.userConfiguration.insert(at,
+        "<Hold><DeviceIndex>0</DeviceIndex><SequenceIndex>1</SequenceIndex></Hold>");
+    const auto source = ConfigDocument::fromFiles(files, "1100");
+    ASSERT_TRUE(source);
+    const auto run = harmony::runModelMigration(input(*source, "1100i", {}, {}));
+    ASSERT_TRUE(run) << run.error().message;
+    ASSERT_TRUE(run->ready());
+    const auto reopened = ConfigDocument::fromEzHex(run->package, "native");
+    ASSERT_TRUE(reopened);
+    const auto actualPress = reopened->commandSequence("100", "VolumeUp", false);
+    const auto actualHold = reopened->commandSequence("100", "VolumeUp", true);
+    ASSERT_TRUE(actualPress);
+    ASSERT_TRUE(actualHold);
+    EXPECT_EQ(*actualPress, press);
+    EXPECT_EQ(*actualHold, hold);
+}
 
-    std::vector<std::uint16_t> expected = {0x8000 | 9000, 4500, 0x0001, 0x0000};
-    expected.insert(expected.end(), kSharedWords.begin(), kSharedWords.end());
-    EXPECT_EQ(copy.words, expected) << "кадр нажатия, пара границы и слова читателя";
-    EXPECT_EQ(copy.repeatAt, std::optional<std::size_t>(4))
-        << "точка повтора — первое слово после пары";
+TEST(ModelMigrationRun, ProjectKeepsDisabledCommandsAndTargetSelectionWithoutConversion) {
+    auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    const auto ir = source->documentFiles();
+    ASSERT_TRUE(ir);
+    ASSERT_TRUE(source->setDeviceNotSent("100", true));
+    ASSERT_TRUE(source->setExportTargetRemote("1100"));
+    const auto json = source->toProjectJson();
+    ASSERT_TRUE(json) << json.error().message;
+    auto reopened = ConfigDocument::fromProjectJson(*json);
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->exportTargetRemote(), "1100");
+    EXPECT_EQ(reopened->targetRemote(), "900");
+    ASSERT_EQ(reopened->model().devices.size(), 1U);
+    EXPECT_TRUE(reopened->model().devices.front().notSent);
+    EXPECT_EQ(reopened->model().devices.front().commands.size(), 2U);
+    auto files = reopened->documentFiles();
+    ASSERT_TRUE(files);
+    EXPECT_EQ(files->irProto, ir->irProto);
+    EXPECT_EQ(files->ssIr, ir->ssIr);
+    EXPECT_FALSE(reopened->toEzHex(true));
+    ASSERT_TRUE(reopened->setExportTargetRemote("1000"));
+    ASSERT_TRUE(reopened->setExportTargetRemote("900"));
+    EXPECT_EQ(reopened->documentFiles()->irProto, ir->irProto);
+}
 
-    // Копия собственная: писатель её пишет, предупреждать не о чем, терять нечего.
-    EXPECT_FALSE(run->migrated.report.blocksExport()) << "отчёт ничего не потерял";
-    EXPECT_TRUE(run->ready());
+TEST(ModelMigrationRun, ProtocolCodeExportPreservesTheNativeProgramsAndCodes) {
+    auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    const auto original = source->documentFiles();
+    ASSERT_TRUE(original);
+    const auto run = harmony::prepareRemoteExport(input(*source, "1000", kDeviceCells, {}));
+    ASSERT_TRUE(run) << run.error().message;
+    ASSERT_TRUE(run->ready());
+    const auto exported = ConfigDocument::fromEzHex(run->package, "1000");
+    ASSERT_TRUE(exported);
+    EXPECT_EQ(exported->targetRemote(), "1000");
+    const auto files = exported->documentFiles();
+    ASSERT_TRUE(files);
+    EXPECT_EQ(files->irProto, original->irProto);
+    EXPECT_EQ(files->ssIr, original->ssIr);
+    for (const auto& cmd : source->model().devices.front().commands) {
+        const auto* carried = exported->model().devices.front().findCommand(cmd.name);
+        ASSERT_NE(carried, nullptr);
+        EXPECT_EQ(carried->protocol, cmd.protocol);
+        EXPECT_EQ(carried->code, cmd.code);
+    }
+    EXPECT_EQ(source->targetRemote(), "900");
+}
+
+TEST(ModelMigrationRun, ProjectRejectsUnknownVersionAndCorruptData) {
+    auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    auto json = source->toProjectJson();
+    ASSERT_TRUE(json);
+    const auto pos = json->find("\"version\": 1");
+    ASSERT_NE(pos, std::string::npos);
+    json->replace(pos, 12, "\"version\": 2");
+    EXPECT_FALSE(ConfigDocument::fromProjectJson(*json));
+    EXPECT_FALSE(ConfigDocument::fromProjectJson("{\"format\":\"harmony-project\",\"version\":1}"));
 }

@@ -543,9 +543,19 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>0 — прямые углы. Положительное число — радиус в пикселях. Отрицательное — доля короткой стороны (−0,5 — круг).</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>1 line</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>12-hour</source>
       <translation>12 часов</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>2 lines</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
@@ -703,11 +713,6 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Команда, стоящая на кнопках или в запуске активностей, удаляется вместе с ними после вопроса. Команду, которая используется в макросе или в описании питания, удалить нельзя: сначала измените их. Скопированные команды попадают и в системный буфер обмена в формате Pronto Hex.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/startDialog.cpp" />
-      <source>A configuration is a single EZHex file. Create one from scratch, open a backup or look at the example.</source>
-      <translation>Конфигурация — один файл EZHex. Создайте новую, откройте резервную копию или посмотрите пример.</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>A configuration marked “open at startup” in the chooser is opened in any case.</source>
       <translation>Конфигурация, отмеченная «открывать при запуске» в окне выбора, открывается в любом случае.</translation>
@@ -837,6 +842,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>About Qt</source>
       <translation>О Qt</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Above the text</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -1238,11 +1248,6 @@ Add a device?</source>
       <translation>Применено на подключённом пульте: %1.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Apply migration</source>
-      <translation>Применить перенос</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Apply to remote</source>
       <translation>Применить на пульте</translation>
@@ -1498,11 +1503,6 @@ Add a device?</source>
       <translation>Биты по порядку:</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Blocks migration</source>
-      <translation>Блокирует перенос</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Body</source>
       <translation>Корпус</translation>
@@ -1720,6 +1720,11 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Center</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Centre an incomplete last row of tiles</source>
       <translation>Неполный последний ряд плиток — по центру</translation>
     </message>
@@ -1767,6 +1772,11 @@ Add a device?</source>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Change target remote…</source>
       <translation>Сменить целевой пульт…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Change tile content</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
@@ -1885,6 +1895,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Choose a protocol.</source>
       <translation>Выберите протокол.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Choose a separate export file.</source>
+      <translation>Выберите отдельный файл для экспорта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/replaceDeviceDialog.cpp" />
@@ -2469,6 +2484,11 @@ Add a device?</source>
       <translation>сумма контейнера</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Content:</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>Contents replaced with the configuration from the remote. Undo — %1.</source>
       <translation>Содержимое заменено конфигурацией с пульта. Отменить — %1.</translation>
@@ -2482,11 +2502,6 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <source>Control:</source>
       <translation>Управление:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Converted</source>
-      <translation>Преобразовано</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowImport.cpp" />
@@ -2836,11 +2851,6 @@ Copy saved: %2</source>
       <translation>Не удалось запустить восстановление USB-подключения (ошибка Windows %1).</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Could not transfer</source>
-      <translation>Не удалось перенести</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Could not update %1: the file structure is not recognised.</source>
       <translation>Не удалось обновить %1: структура файла не распознана.</translation>
@@ -2874,8 +2884,8 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
-      <source>Create an EZHex configuration from scratch or as a copy of an existing one. No remote needed.</source>
-      <translation>Создайте конфигурацию EZHex с нуля или на основе существующей. Подключение пульта не требуется.</translation>
+      <source>Create a project from scratch or as a copy of an existing one. No remote needed.</source>
+      <translation>Создайте новый проект или копию существующего. Подключать пульт не нужно.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/welcomePage.cpp" />
@@ -2972,6 +2982,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Default</source>
       <translation>Стандартная</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>default</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
@@ -3172,6 +3187,11 @@ Copy saved: %2</source>
       <translation>Устройство не найдено.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>device sequences cannot yet be exported as protocol codes without losing behaviour</source>
+      <translation>Перенос записанных последовательностей в формат протоколов пока не поддерживается без потери поведения команд.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>Device without a name</source>
       <translation>Устройство без имени</translation>
@@ -3237,11 +3257,6 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Devices · %1</source>
       <translation>Устройства · %1</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
-      <source>Devices, activities and button assignments will be migrated to the selected model.</source>
-      <translation>Устройства, активности и назначения кнопок будут перенесены на выбранную модель.</translation>
     </message>
     <message>
       <location filename="../../../app/src/irDatabaseService.cpp" />
@@ -3485,6 +3500,11 @@ Copy saved: %2</source>
       <translation>Включить или перезапустить только сетевой USB-адаптер Harmony. Windows запросит права администратора.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>enabled activity %1 uses a disabled device</source>
+      <translation>Включённая активность «%1» использует отключённое устройство.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Enter a command by hand: protocol, address and code — or change the selected command's code</source>
       <translation>Ввести команду вручную: протокол, адрес и код — или изменить код выбранной команды</translation>
@@ -3513,11 +3533,6 @@ Copy saved: %2</source>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>Entering a command by protocol</source>
       <translation>Ввод команды по протоколу</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Error</source>
-      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -3598,6 +3613,16 @@ Copy saved: %2</source>
       <translation>Для этого запуска разрешена экспериментальная запись</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Export for remote</source>
+      <translation>Экспорт для пульта</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>Export for remote…</source>
+      <translation>Экспорт для пульта…</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Export remote resources</source>
       <translation>Выгрузка ресурсов пультов</translation>
@@ -3613,9 +3638,14 @@ Copy saved: %2</source>
       <translation>Выгрузить текущие ресурсы в рабочую папку resources. Существующие файлы заменяются только после подтверждения.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
-      <source>EZHex file: %1</source>
-      <translation>Файл EZHex: %1</translation>
+      <location filename="../../../core/src/configDocumentPackage.cpp" />
+      <source>export the project for its selected target first</source>
+      <translation>Сначала экспортируйте проект для выбранного пульта.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Exported to %1</source>
+      <translation>Экспортировано в %1</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -3828,9 +3858,29 @@ Copy saved: %2</source>
       <translation>Найдено: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Fraction of the shorter side of the tile.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/modern/remotePanel.cpp" />
       <source>free</source>
       <translation>свободна</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>from the remote</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>from the screen</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>from this cell</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
@@ -3935,14 +3985,14 @@ Copy saved: %2</source>
       <translation>Harmony 600, 650, 665 и 700 — экспериментальные: программа умеет только читать их по USB и сохранять данные для анализа. Запись на эти модели заблокирована.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindow.cpp" />
-      <source>Harmony configuration (*.EZHex *.ezhex)</source>
-      <translation>Конфигурация Harmony (*.EZHex *.ezhex)</translation>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Harmony configuration (*.EZHex)</source>
+      <translation>Конфигурация Harmony (*.EZHex)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
-      <source>Harmony configuration (*.EZHex *.ezhex);;Legacy configuration (UserConfiguration.xml)</source>
-      <translation>Конфигурация Harmony (*.EZHex *.ezhex);;Старая конфигурация (UserConfiguration.xml)</translation>
+      <source>Harmony configuration (*.harmony.json *.EZHex *.ezhex);;Legacy configuration (UserConfiguration.xml)</source>
+      <translation>Проект или конфигурация Harmony (*.harmony.json *.EZHex *.ezhex);;Старая конфигурация (UserConfiguration.xml)</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -3988,6 +4038,11 @@ Copy saved: %2</source>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Harmony One configuration overlaps protected memory</source>
       <translation>Конфигурация Harmony One попадает в защищённую область памяти</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindow.cpp" />
+      <source>Harmony project (*.harmony.json)</source>
+      <translation>Проект Harmony (*.harmony.json)</translation>
     </message>
     <message>
       <location filename="../../../transport/src/hidChannel.cpp" />
@@ -4304,9 +4359,24 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Я понимаю риски и принимаю эти условия</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Icon and text</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <source>Icon names are not verified for this model; the list is the dictionary of the family where they were collected.</source>
       <translation>Имена значков для этой модели не подтверждены; список — словарь семейства, откуда они собраны.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Icon position:</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Icon size:</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -4488,6 +4558,21 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Invalid MH ZIP configuration</source>
       <translation>Некорректный ZIP конфигурации MH</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>invalid project IR data</source>
+      <translation>Повреждены ИК-данные проекта.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>invalid project native base</source>
+      <translation>Повреждена исходная основа проекта.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>invalid project: %1</source>
+      <translation>Не удалось прочитать проект: %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
@@ -4772,6 +4857,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Влево</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Left of the text</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>libconcord: configuration transfer over USB</source>
       <translation>libconcord: передача конфигурации по USB</translation>
@@ -4790,6 +4880,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Lights</source>
       <translation>Светильники</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Lines:</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -4967,16 +5062,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>MH configuration size, identity or checksum is invalid</source>
       <translation>Неверный размер, идентификатор или контрольная сумма конфигурации MH</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Migrate configuration</source>
-      <translation>Перенос конфигурации</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Migration applied. Use Save As to save the new configuration.</source>
-      <translation>Перенос применён. Сохраните новую конфигурацию командой «Сохранить как».</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -5722,6 +5807,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Только отличия</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Only icon</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>Only in the open one: %1.</source>
       <translation>Только в открытой: %1.</translation>
@@ -5742,14 +5832,14 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>только справа</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Only text</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/copyButtonsDialog.cpp" />
       <source>Only the selected one: %1</source>
       <translation>Только выбранную: %1</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
-      <source>Only the target model will change.</source>
-      <translation>Изменится только целевая модель.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/startDialog.cpp" />
@@ -6319,6 +6409,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Версии программы, Qt и системы — для сообщения об ошибке</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
+      <source>Project file: %1</source>
+      <translation>Файл проекта: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>project is too large</source>
+      <translation>Файл проекта слишком большой.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>Project page</source>
       <translation>Страница проекта</translation>
@@ -6718,6 +6818,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Адрес пульта:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Remote backup (*.EZHex *.ezhex *.remote.json)</source>
+      <translation>Снимок пульта (*.EZHex *.ezhex *.remote.json)</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Remote backup (*.EZHex);;All files (*)</source>
       <translation>Резервная копия пульта (*.EZHex);;Все файлы (*)</translation>
@@ -6761,8 +6866,8 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
-      <source>Remote configuration (*.EZHex *.ezhex *.remote.json UserConfiguration.xml);;Remote backup (*.EZHex *.ezhex *.remote.json);;XML files (*.xml);;All files (*)</source>
-      <translation>Конфигурация пульта (*.EZHex *.ezhex *.remote.json UserConfiguration.xml);;Резервная копия с пульта (*.EZHex *.ezhex *.remote.json);;XML-файлы (*.xml);;Все файлы (*)</translation>
+      <source>Remote configuration (*.EZHex *.ezhex *.harmony.json *.remote.json UserConfiguration.xml);;Remote backup (*.EZHex *.ezhex *.harmony.json *.remote.json);;XML files (*.xml);;All files (*)</source>
+      <translation>Проект или конфигурация пульта (*.EZHex *.ezhex *.harmony.json *.remote.json UserConfiguration.xml);;Снимок пульта (*.EZHex *.ezhex *.harmony.json *.remote.json);;Файлы XML (*.xml);;Все файлы (*)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/compareConfigsDialog.cpp" />
@@ -6962,6 +7067,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Удалить экран «%1»? Его зоны будут удалены.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Remove the key from this cell: the value then comes from the screen, the remote, or the default.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Remove USB setup</source>
       <translation>Убрать настройку USB</translation>
@@ -7065,6 +7175,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Сообщить о проблеме</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Reset</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Reset settings</source>
       <translation>Сбросить настройки</translation>
@@ -7078,6 +7193,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Reset the settings to their defaults? The list of configurations stays.</source>
       <translation>Вернуть настройки к значениям по умолчанию? Список конфигураций останется.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Reset tile content</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
@@ -7122,11 +7242,6 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Retain stop</source>
       <translation>Сохранять остановку</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Review the changes before applying the migration.</source>
-      <translation>Проверьте изменения перед переносом.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -7949,6 +8064,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Целевой пульт</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Target remote configuration</source>
+      <translation>Снимок целевого пульта</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Teletext</source>
       <translation>Телетекст</translation>
@@ -7976,6 +8096,11 @@ Translate the strings and restart the program — the language will appear in th
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>Text (*.txt)</source>
       <translation>Текст (*.txt)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text align:</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -8170,6 +8295,7 @@ Translate the strings and restart the program — the language will appear in th
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <location filename="../../../core/src/configDocumentPackage.cpp" />
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the command produces an empty IR signal</source>
       <translation>Команда формирует пустой ИК-сигнал</translation>
     </message>
@@ -8389,6 +8515,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Устройство «%1» используется в активностях: %2.
 
 Они тоже не будут отправляться на пульт. Когда устройство снова станет активным, они снова будут отправляться.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>The export has unresolved problems.</source>
+      <translation>Перед экспортом нужно устранить ошибки конфигурации.</translation>
     </message>
     <message>
       <location filename="../../../app/src/zoneEditing.cpp" />
@@ -8644,6 +8775,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>База ИК-кодов ещё не проиндексирована. Скачайте файлы архива Logitech (или укажите папку с ними) и один раз проиндексируйте их в «Настройки → База ИК-кодов».</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startDialog.cpp" />
+      <source>The JSON project keeps all devices and activities. Export EZHex separately for the selected remote.</source>
+      <translation>Проект JSON сохраняет все устройства и активности. Для выбранного пульта отдельно экспортируется EZHex.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the key sends a command to another device — device keys work only for the device itself</source>
       <translation>кнопка шлёт команду другому устройству — кнопки устройства работают только для него самого</translation>
@@ -8699,11 +8835,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>перенесённый файл не готов к записи: %1</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>The migration has blocking issues. Review the report below.</source>
-      <translation>Перенос остановлен. Подробности в отчёте.</translation>
-    </message>
-    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the model has no key “%1”: the assignment will not work</source>
       <translation>у модели нет клавиши «%1»: назначение не сработает</translation>
@@ -8732,6 +8863,12 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/modelMigrationPackage.cpp" />
       <source>the package base contradicts the catalog: skin %1 belongs to family %2, the file says %3</source>
       <translation>основа пакета противоречит каталогу: skin %1 относится к семейству %2, файл говорит %3</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationPackage.cpp" />
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>the package base is for another remote</source>
+      <translation>Основа пакета относится к другой модели пульта.</translation>
     </message>
     <message>
       <location filename="../../../core/src/modelMigrationPackage.cpp" />
@@ -8783,6 +8920,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
       <source>The program keeps the configuration's earlier states: automatically every few minutes while there are unsaved changes, before every save and when you ask. On the right — what changes if the selected version is restored.</source>
       <translation>Программа хранит прежние состояния конфигурации: раз в несколько минут, пока есть несохранённые правки, перед каждым сохранением и по вашей просьбе. Справа — что изменится, если восстановить выбранную версию.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
+      <source>The project is preserved. Commands and buttons will be adapted when exporting.</source>
+      <translation>Проект сохраняется полностью. Команды и кнопки будут адаптированы при экспорте.</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentProperties.cpp" />
@@ -9191,6 +9333,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>В строке состояния видно, сколько проблем в конфигурации; щёлкните число, чтобы открыть проверку. Любое изменение можно отменить стрелками в заголовке или %1.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
+      <source>The target is saved in the project. Export support depends on the model.</source>
+      <translation>Цель сохраняется в проекте. Возможность экспорта зависит от модели пульта.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the target model %1 has no configuration writer for family %2</source>
       <translation>у целевой модели %1 нет писателя конфигурации для семейства %2</translation>
@@ -9597,11 +9744,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Сенсорный экран</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Transferred</source>
-      <translation>Перенесено</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Translation template</source>
       <translation>Заготовка перевода</translation>
@@ -9820,6 +9962,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../core/src/configDocumentEdit.cpp" />
+      <location filename="../../../core/src/configDocumentProject.cpp" />
       <source>unknown target remote: %1</source>
       <translation>Неизвестная целевая модель пульта: %1</translation>
     </message>
@@ -9843,6 +9986,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../transport/src/harmonyHidReader.cpp" />
       <source>Unsupported HID remote: architecture %1, skin %2</source>
       <translation>Неподдерживаемый HID-пульт: архитектура %1, модель (skin) %2</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>unsupported project format or version</source>
+      <translation>Формат или версия проекта не поддерживаются.</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
@@ -10046,11 +10194,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Wait for the current remote operation to finish.</source>
       <translation>Дождитесь окончания текущей операции с пультом.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowRemote.cpp" />
-      <source>Warning</source>
-      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />

@@ -16,6 +16,18 @@ std::string MigratedCommand::warning() const {
 
 namespace {
 
+/// Делает общий повтор локальным, сохраняя все варианты и параметры записи.
+formats::SsirSequence ownSequence(formats::SsirSequence sequence) {
+    for (auto& variant : sequence.variants) {
+        if (variant.sharedRepeat.empty()) continue;
+        variant.repeatAt = variant.words.size();
+        variant.words.insert(variant.words.end(), variant.sharedRepeat.begin(),
+                             variant.sharedRepeat.end());
+        variant.sharedRepeat.clear();
+    }
+    return sequence;
+}
+
 /// Сегмент 1100: задержка перед первым импульсом, сигнал и признак конца.
 formats::SsirVariant segment(std::span<const std::uint16_t> words, int preSilenceMs) {
     formats::SsirVariant variant;
@@ -67,6 +79,12 @@ std::vector<MigratedCommand> mapIrCommands(std::span<const SourceCommand> comman
     for (const auto& cmd : commands) {
         MigratedCommand item;
         item.name = cmd.name;
+        if (cmd.nativePress) {
+            item.sequence = ownSequence(*cmd.nativePress);
+            if (cmd.nativeHold) item.holdSequence = ownSequence(*cmd.nativeHold);
+            out.push_back(std::move(item));
+            continue;
+        }
         if (cmd.signal.durations.empty()) {
             if (!cmd.sharedRepeatWords.empty()) {
                 item.warnings.push_back("cannot make the own copy: the reader named no press "
@@ -104,7 +122,10 @@ void remapCommandReferences(std::span<MigratedCommand> commands, int targetDevic
             continue;
         }
         command.press = model::SequenceRef{targetDevice, nextPress++};
-        command.hold = model::SequenceRef{targetDevice, nextHold++};
+        command.hold.reset();
+        if (!command.holdSequence.variants.empty()) {
+            command.hold = model::SequenceRef{targetDevice, nextHold++};
+        }
     }
 }
 

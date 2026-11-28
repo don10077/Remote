@@ -47,6 +47,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace harmony::app {
 
@@ -415,6 +416,60 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     zoneColorEdit_->setToolTip(tr("Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen."));
     connect(zoneColorEdit_, &QLineEdit::editingFinished, this, &ZoneEditorDialog::applyZoneColor);
     propsLayout->addRow(tr("Colour:"), zoneColorEdit_);
+
+    // Содержимое плитки (`V6c`, `zoneEditor:E7`): поле показывает значение по каскаду,
+    // «Сбросить» убирает ключ из ячейки, рядом — подпись, откуда значение взято.
+    const auto addContentField = [this](const QString& key, const QString& name, const QString& caption,
+                                        const QList<std::pair<QString, QString>>& options) {
+        ContentField field;
+        field.key = key;
+        field.row = new QWidget(this);
+        auto* rowLayout = new QHBoxLayout(field.row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        if (options.isEmpty()) {
+            field.number = new QDoubleSpinBox(this);
+            field.number->setObjectName(name);
+            field.number->setDecimals(2);
+            field.number->setRange(0.20, 0.80);
+            field.number->setSingleStep(0.05);
+            field.number->setToolTip(tr("Fraction of the shorter side of the tile."));
+            connect(field.number, &QDoubleSpinBox::valueChanged, this,
+                    [this, key] { applyContentField(key); });
+            rowLayout->addWidget(field.number, 1);
+        } else {
+            field.box = new QComboBox(this);
+            field.box->setObjectName(name);
+            for (const auto& [text, value] : options) field.box->addItem(text, value);
+            connect(field.box, qOverload<int>(&QComboBox::activated), this,
+                    [this, key] { applyContentField(key); });
+            rowLayout->addWidget(field.box, 1);
+        }
+        field.source = new QLabel(this);
+        field.source->setObjectName(name + QStringLiteral("Source"));
+        rowLayout->addWidget(field.source, 1);
+        field.reset = new QToolButton(this);
+        field.reset->setObjectName(name + QStringLiteral("Reset"));
+        field.reset->setText(tr("Reset"));
+        field.reset->setToolTip(tr("Remove the key from this cell: the value then comes from the screen, the remote, or the default."));
+        connect(field.reset, &QToolButton::clicked, this, [this, key] { resetContentField(key); });
+        rowLayout->addWidget(field.reset);
+        propsForm_->addRow(caption, field.row);
+        contentFields_.append(field);
+    };
+    addContentField(QStringLiteral("content"), QStringLiteral("zoneContent"), tr("Content:"),
+                    {{tr("Icon and text"), QStringLiteral("icon-text")},
+                     {tr("Only text"), QStringLiteral("text")},
+                     {tr("Only icon"), QStringLiteral("icon")}});
+    addContentField(QStringLiteral("iconPosition"), QStringLiteral("zoneIconPosition"), tr("Icon position:"),
+                    {{tr("Above the text"), QStringLiteral("top")},
+                     {tr("Left of the text"), QStringLiteral("left")}});
+    addContentField(QStringLiteral("textLines"), QStringLiteral("zoneTextLines"), tr("Lines:"),
+                    {{tr("1 line"), QStringLiteral("1")}, {tr("2 lines"), QStringLiteral("2")}});
+    addContentField(QStringLiteral("iconSize"), QStringLiteral("zoneIconSize"), tr("Icon size:"), {});
+    addContentField(QStringLiteral("textAlign"), QStringLiteral("zoneTextAlign"), tr("Text align:"),
+                    {{tr("Center"), QStringLiteral("center")},
+                     {tr("Left"), QStringLiteral("left")},
+                     {tr("Right"), QStringLiteral("right")}});
 
     actionPanel_ = new QWidget(this);
     auto* actions = new QFormLayout(actionPanel_);

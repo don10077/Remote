@@ -11,6 +11,7 @@
 #include "harmony/core/formats/ezhex.h"
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
 #include <ctime>
@@ -120,6 +121,10 @@ Result<std::vector<std::uint8_t>> buildTargetPackage(std::span<const std::uint8_
                           std::to_string(baseModel->architecture),
                           std::to_string(base->identity.architecture)});
     }
+    if (!migrated.model().property("HarmonyTargetRemote").empty() &&
+        normalizedModelId(baseModel->id) != normalizedModelId(migrated.targetRemote())) {
+        return makeError(ErrorCode::Unsupported, "the package base is for another remote");
+    }
     auto archive = formats::readZip(base->payload);
     if (!archive) {
         return std::unexpected(std::move(archive.error()));
@@ -178,11 +183,19 @@ Result<std::vector<std::uint8_t>> buildTargetPackage(std::span<const std::uint8_
     if (auto stored = put(*archive, "userconfig/SsIr.bin", ssIr, true); !stored) {
         return std::unexpected(std::move(stored.error()));
     }
-    // Файлы исходного формата в целевом пакете не нужны: определения встроены в XML,
-    // таблицы протоколов у Device Sequence нет.
-    std::erase_if(archive->entries, [](const formats::ZipEntry& entry) {
-        return entry.name == "userconfig/ActionLists.xml" || entry.name == "userconfig/IrProto.bin";
-    });
+    // Состав ИК-данных и определений действий выбирается экспортёром семейства цели.
+    for (const auto* name : {"userconfig/ActionLists.xml", "userconfig/IrProto.bin"}) {
+        Bytes content;
+        if (irStorageOf(baseModel->architecture) == IrStorage::ProtocolCode) {
+            if (const auto* entry = ownArchive->find(name)) {
+                auto data = formats::entryContent(*entry);
+                if (!data) return std::unexpected(data.error());
+                content = std::move(*data);
+            }
+        }
+        if (auto stored = put(*archive, name, content, true); !stored)
+            return std::unexpected(stored.error());
+    }
 
     formats::EzHex result;
     result.header = base->header;

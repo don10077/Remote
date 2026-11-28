@@ -250,6 +250,12 @@ MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& t
         }
 
         for (const auto& command : device.commands) {
+            if (irStorageOf(targetModel.architecture) == IrStorage::ProtocolCode) {
+                out.commands.push_back(command);
+                add(result.report, MigrationKind::Command, command.name,
+                    MigrationOutcome::Carried, "native protocol and code retained");
+                continue;
+            }
             model::Command outCommand;
             outCommand.name = command.name;
             outCommand.transport = command.transport;
@@ -261,7 +267,7 @@ MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& t
                     }
                     outCommand.press = migrated.press;
                     outCommand.hold = migrated.hold;
-                    if (!migrated.press || !migrated.hold) {
+                    if (!migrated.press || (command.hold && !migrated.hold)) {
                         add(result.report, MigrationKind::Command, command.name,
                             MigrationOutcome::Reported,
                             migrated.warning().empty() ? "the command has no sequence to carry"
@@ -324,6 +330,7 @@ std::string migratedModelXml(const MigratedModel& migrated, const ModelInfo& tar
 
     for (const auto& device : migrated.target.devices) {
         pugi::xml_node node = root.append_child("Device");
+        if (device.notSent) node.append_child(pugi::node_comment).set_value(model::kNotSentMarker);
         appendText(node, "Id", device.id);
         appendText(node, "Type", device.type);
         appendText(node, "Manufacturer", device.manufacturer);
@@ -415,6 +422,7 @@ std::string migratedModelXml(const MigratedModel& migrated, const ModelInfo& tar
 
     for (const auto& activity : migrated.target.activities) {
         pugi::xml_node node = root.append_child("Activity");
+        if (activity.notSent) node.append_child(pugi::node_comment).set_value(model::kNotSentMarker);
         appendText(node, "Id", activity.id);
         appendText(node, "Type", activity.type);
         if (!activity.properties.empty()) {

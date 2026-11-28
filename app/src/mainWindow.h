@@ -271,6 +271,8 @@ private:
     void chooseRemote();
     /// Готовит перенос открытого документа на выбранную модель.
     void migrateConfiguration(const QString& target);
+    /// Экспортирует включённую конфигурацию выбранной модели в отдельный EZHex.
+    void exportConfiguration();
     /// Перечитать ресурсы, при ошибке сохранить прежний снимок.
     void reloadRemoteResources();
     /**

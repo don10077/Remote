@@ -123,7 +123,7 @@ StartDialog::StartDialog(QWidget* parent) : QDialog(parent) {
     auto* title = new QLabel(tr("Choose a configuration"), this);
     title->setObjectName("pageTitle");
     auto* subtitle = new QLabel(
-        tr("A configuration is a single EZHex file. Create one from scratch, open a backup or look at the example."),
+        tr("The JSON project keeps all devices and activities. Export EZHex separately for the selected remote."),
         this);
     subtitle->setObjectName("pageMeta");
     subtitle->setWordWrap(true);

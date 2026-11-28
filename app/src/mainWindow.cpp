@@ -284,7 +284,7 @@ void MainWindow::createConfig() {
     // U2: модель нового проекта выбирает пользователь. Выбор «Без модели» тоже решение
     // пользователя: для копии он убирает явное свойство основы, иначе остаётся модель
     // исходного файла. Если свойства нет, `targetRemote()` отвечает skin файла (M2).
-    const auto target = document->setTargetRemote(dialog.modelId().toStdString());
+    const auto target = document->setExportTargetRemote(dialog.modelId().toStdString());
     if (!target) {
         QMessageBox::warning(this, tr("Could not create"), labels::errorText(target.error()));
         return;
@@ -296,7 +296,7 @@ void MainWindow::createConfig() {
         QMessageBox::warning(this, tr("Could not create"), tr("A configuration with this name already exists here."));
         return;
     }
-    const auto saved = document->saveAsEzHex(toPath(dialog.filePath()));
+    const auto saved = document->saveAsProject(toPath(dialog.filePath()));
     if (!saved) {
         QMessageBox::warning(this, tr("Could not create"),
                              labels::errorText(saved.error()));
@@ -312,8 +312,8 @@ void MainWindow::createConfig() {
 void MainWindow::browseConfig() {
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Open configuration"), library::lastDialogDir(),
-        tr("Remote configuration (*.EZHex *.ezhex *.remote.json UserConfiguration.xml);;Remote "
-           "backup (*.EZHex *.ezhex *.remote.json);;XML files (*.xml);;All files (*)"));
+        tr("Remote configuration (*.EZHex *.ezhex *.harmony.json *.remote.json UserConfiguration.xml);;Remote "
+           "backup (*.EZHex *.ezhex *.harmony.json *.remote.json);;XML files (*.xml);;All files (*)"));
     if (path.isEmpty()) {
         return; // пользователь передумал
     }
@@ -375,7 +375,7 @@ bool MainWindow::save() {
     if (!document_) {
         return false;
     }
-    if (document_->ezhexFile().empty()) {
+    if (document_->projectFile().empty()) {
         return saveAs();
     }
     // Что лежало в файле — версией: к нему можно вернуться («Файл → Версии…»).
@@ -450,14 +450,17 @@ void MainWindow::updateTitle() {
     const bool open = document_ != nullptr;
     // Право записи решает ядро (canWriteTo): каталог и формат документа. Профиль оформления
     // на него не влияет (W3).
-    const auto decision = open ? harmony::canWriteTo(*document_) : harmony::WriteDecision{};
+    const auto decision = open ? (document_->exportTargetRemote() == document_->targetRemote()
+        ? harmony::canWriteTo(*document_)
+        : harmony::canWriteTo(harmony::modelInfo(document_->exportTargetRemote())))
+        : harmony::WriteDecision{};
     const bool canWrite = open && decision.verdict == harmony::WriteVerdict::Allowed;
     const QString writing = open ? labels::writeVerdict(decision.verdict) : QString();
     saveAction_->setEnabled(open);
     saveAsAction_->setEnabled(open);
     closeAction_->setEnabled(open);
     recoverIrAction_->setEnabled(open);
-    if (open) selectedRemote_ = QString::fromStdString(document_->targetRemote());
+    if (open) selectedRemote_ = QString::fromStdString(document_->exportTargetRemote());
     // Связь выбирается по модели документа (U4b): решение принимает фабрика связи.
     const auto remoteModel = harmony::modelInfo(selectedRemote_.toStdString());
     remote_->setModel(remoteModel);
@@ -511,25 +514,25 @@ bool MainWindow::saveAs() {
         return false;
     }
     const QString oldLocation = fromPath(document_->location());
-    const QString suggested = document_->ezhexFile().empty()
-        ? QDir(library::lastDialogDir()).filePath(QString::fromStdString(document_->name()) + ".EZHex")
-        : fromPath(document_->ezhexFile());
-    QFileDialog dialog(this, tr("Save as"), suggested, tr("Harmony configuration (*.EZHex *.ezhex)"));
+    const QString suggested = document_->projectFile().empty()
+        ? QDir(library::lastDialogDir()).filePath(QString::fromStdString(document_->name()) + ".harmony.json")
+        : fromPath(document_->projectFile());
+    QFileDialog dialog(this, tr("Save as"), suggested, tr("Harmony project (*.harmony.json)"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setFileMode(QFileDialog::AnyFile);
-    dialog.setDefaultSuffix(QStringLiteral("EZHex"));
+    dialog.setDefaultSuffix(QStringLiteral("harmony.json"));
     if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) return false;
     QString file = dialog.selectedFiles().first();
-    if (!file.endsWith(".EZHex", Qt::CaseInsensitive)) {
-        file += ".EZHex";
+    if (!file.endsWith(".harmony.json", Qt::CaseInsensitive)) {
+        file += ".harmony.json";
         if (QFileInfo::exists(file) && QMessageBox::question(this, tr("Save as"),
             tr("Replace the existing file %1?").arg(QDir::toNativeSeparators(file)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return false;
     }
-    if (!document_->ezhexFile().empty() && library::normalized(file) == library::normalized(oldLocation))
+    if (!document_->projectFile().empty() && library::normalized(file) == library::normalized(oldLocation))
         return save();
     library::setLastDialogDir(QFileInfo(file).absolutePath());
-    const auto saved = document_->saveAsEzHex(toPath(file));
+    const auto saved = document_->saveAsProject(toPath(file));
     journal::write(saved ? journal::Level::Info : journal::Level::Error,
                    saved ? tr("Saved: %1").arg(QDir::toNativeSeparators(file))
                          : tr("Could not save: %1").arg(labels::errorText(saved.error())));

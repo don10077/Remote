@@ -84,6 +84,7 @@ struct ConfigDocument::Impl {
     std::string name;             ///< Имя для показа
     std::filesystem::path folder; ///< Папка на диске; пусто — не папка
     std::filesystem::path ezhexFile; ///< Файл .EZHex на диске; пусто — не файл
+    std::filesystem::path projectFile; ///< Полный редактируемый проект JSON.
     bool importedFromBinary = false; ///< Исходный дамп при обычном «Сохранить» не заменяется проектом
     std::string actionLists;      ///< Прочитанный ActionLists.xml; пусто — файла не было
     bool actionListsFromSource = false; ///< Файл был в источнике: содержимое сохраняет его данные
@@ -137,7 +138,7 @@ inline constexpr std::string_view kBinaryHidSourceFormat = "BinaryHid";
 [[nodiscard]] std::unique_ptr<const ConfigBackend> makeBackend(const ConfigDocument::Impl& impl);
 
 /// .EZHex для пульта без помеченного «не отправлять на пульт» (configDocumentNotSent.cpp).
-[[nodiscard]] Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document);
+[[nodiscard]] Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document, std::string_view grantedModel);
 
 /// Ошибка «формат только для чтения» (ErrorCode::Unsupported).
 [[nodiscard]] Result<void> readOnlyError();

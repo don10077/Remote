@@ -13,15 +13,18 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QScopeGuard>
+#include <QToolButton>
 #include <QMouseEvent>
 #include <QUndoStack>
 #include <QTemporaryDir>
 #include <QDir>
+#include <QImage>
 #include <utility>
 #include <gtest/gtest.h>
 
@@ -524,4 +527,141 @@ TEST(ZoneEditorDialog, LegacyFileIsAdoptedOnFirstSave) {
     ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     EXPECT_TRUE(harmony::app::remoteResources::remote("600")
                     .value("capabilities").toObject().value("touch").toBool());
+}
+
+// V6c (`zoneEditor:E7`): поля содержимого плитки в свойствах ячейки. Проверены три вещи
+// шага: поле пишет ключ в ячейку, «Сбросить» удаляет ключ, и рядом с полем видно, откуда
+// взято значение. Источник значения проверяется по свойству метки (`styleLevel`), потому что
+// текст метки переводится.
+namespace {
+class ContentFieldsTest : public testing::Test {
+protected:
+    // Редактор читает профиль модели из рабочей папки ресурсов: тестовый профиль пишется
+    // в folder() и удаляется после теста.
+    harmony::app::ZoneEditorDialog* dialog = nullptr;
+    harmony::app::ZoneCanvas* canvas = nullptr;
+    int cell = -1;
+
+    /// Профиль тестовой модели: экран с одной ячейкой `ScreenSlot`, значения на уровнях
+    /// `cell` экрана и `tiles`.
+    void open(const QJsonObject& screenCell, const QJsonObject& tiles) {
+        const QString root = harmony::app::remoteResources::folder();
+        ASSERT_TRUE(QDir().mkpath(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/contentfixture"))));
+        // Проверка профиля сравнивает `hardware.size` с размером png, поэтому единицы слоя
+        // берутся из картинки тестовой модели.
+        const QByteArray photo = harmony::app::remoteResources::data(harmony::testpaths::builtinPhoto("1100"));
+        ASSERT_FALSE(photo.isEmpty());
+        const QSize pixels = QImage::fromData(photo).size();
+        ASSERT_GT(pixels.width(), 0);
+        const QJsonArray units{pixels.width(), pixels.height()};
+        write(QDir(root).filePath(harmony::testpaths::photoKey("contentfixture")), photo);
+
+        const QJsonObject remote{
+            {"schemaVersion", 2},
+            {"id", "contentfixture"},
+            {"name", "Content fixture"},
+            {"display", QJsonObject{{"rect", QJsonArray{0, 0, pixels.width(), pixels.height()}}}},
+            {"hardware", QJsonObject{{"image", harmony::app::remoteResources::kPhotoFile},
+                                     {"size", units}, {"zones", QJsonArray{}}}},
+            {"tiles", tiles},
+            {"screens", QJsonArray{QJsonObject{
+                {"id", "test"},
+                {"ref", units},
+                {"cell", screenCell},
+                {"cells", QJsonArray{QJsonObject{
+                    {"id", "slot1"}, {"kind", "ScreenSlot"},
+                    {"rect", QJsonArray{5, 5, 40, 40}}}}}},
+            }},
+        };
+        write(QDir(root).filePath(harmony::testpaths::profileKey("contentfixture")),
+              QJsonDocument(remote).toJson());
+        ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+        dialog = new harmony::app::ZoneEditorDialog("contentfixture");
+        dialog->show();
+        QApplication::processEvents();
+        auto* layer = dialog->findChild<QComboBox*>("zoneLayer");
+        canvas = dialog->findChild<harmony::app::ZoneCanvas*>();
+        ASSERT_NE(layer, nullptr);
+        ASSERT_NE(canvas, nullptr);
+        // Список слоёв показывает раскладку тестового экрана; в списке нет данных — слой
+        // выбирается по индексу, как это делает пользователь.
+        for (int i = 1; i < layer->count() && cell < 0; ++i) {
+            layer->setCurrentIndex(i);
+            for (int z = 0; z < canvas->zones().size(); ++z) {
+                if (canvas->zones()[z].toObject().value("kind").toString() == QLatin1String("ScreenSlot")) {
+                    cell = z;
+                    break;
+                }
+            }
+        }
+        ASSERT_GE(cell, 0) << "раскладка тестового экрана не показана в списке слоёв";
+        canvas->setSelection({cell});
+    }
+
+    void write(const QString& path, const QByteArray& bytes) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        ASSERT_EQ(file.write(bytes), bytes.size());
+        file.close();
+    }
+
+    /// Выбрать значение в списке так, как это делает пользователь (сигнал `activated`).
+    void choose(const QString& name, const QString& value) {
+        auto* box = dialog->findChild<QComboBox*>(name);
+        ASSERT_NE(box, nullptr) << name.toStdString();
+        const int index = box->findData(value);
+        ASSERT_GE(index, 0) << value.toStdString();
+        box->setCurrentIndex(index);
+        ASSERT_TRUE(QMetaObject::invokeMethod(box, "activated", Qt::DirectConnection, Q_ARG(int, index)));
+    }
+
+    /// Уровень, который показал подписанный источник значения.
+    QString sourceOf(const QString& labelName) const {
+        auto* label = dialog->findChild<QLabel*>(labelName);
+        EXPECT_NE(label, nullptr) << "нет подписи источника у поля " << labelName.toStdString();
+        return label ? label->property("styleLevel").toString() : QString();
+    }
+
+    /// Убрать тестовую модель и перечитать ресурсы: следующий тест видит чистый каталог.
+    void TearDown() override {
+        const QString root = harmony::app::remoteResources::folder();
+        QDir(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/contentfixture"))).removeRecursively();
+        harmony::app::remoteResources::reload();
+        delete dialog;
+    }
+};
+} // namespace
+
+TEST_F(ContentFieldsTest, FieldWritesTheKeyToTheCellAndResetRemovesIt) {
+    open({}, {});
+
+    choose("zoneContent", "text");
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("content").toString(), "text")
+        << "список пишет ключ в ячейку";
+
+    choose("zoneTextLines", "1");
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("textLines").toInt(), 1);
+
+    auto* reset = dialog->findChild<QToolButton*>("zoneTextLinesReset");
+    ASSERT_NE(reset, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(reset, "clicked", Qt::DirectConnection));
+    const auto after = canvas->zones()[cell].toObject();
+    EXPECT_FALSE(after.contains("textLines"))
+        << "«Сбросить» удаляет ключ: значение снова берётся по каскаду";
+    EXPECT_EQ(after.value("content").toString(), "text") << "сброс одного поля не трогает другие";
+}
+
+TEST_F(ContentFieldsTest, FieldShowsWhereItsValueComesFrom) {
+    // Значение из экрана (`cell` экрана) и из пульта (`tiles`); `content` — встроенный дефолт.
+    open(QJsonObject{{"iconPosition", "left"}}, QJsonObject{{"textLines", 1}});
+    EXPECT_EQ(sourceOf("zoneIconPositionSource"), "screen");
+    EXPECT_EQ(sourceOf("zoneTextLinesSource"), "tiles");
+    EXPECT_EQ(sourceOf("zoneContentSource"), "") << "без значения на уровнях — встроенный дефолт";
+
+    // Значение самой ячейки идёт раньше экрана: источник меняется, когда ключ появляется в ячейке.
+    choose("zoneIconPosition", "top");
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("iconPosition").toString(), "top");
+    EXPECT_EQ(sourceOf("zoneIconPositionSource"), "cell")
+        << "значение ячейки важнее значения экрана";
 }

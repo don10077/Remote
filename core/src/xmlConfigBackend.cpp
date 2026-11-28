@@ -35,6 +35,7 @@ public:
     [[nodiscard]] const model::RemoteConfig& model() const override { return impl_.model; }
     [[nodiscard]] const std::string& name() const override { return impl_.name; }
     [[nodiscard]] const std::filesystem::path& location() const override {
+        if (!impl_.projectFile.empty()) return impl_.projectFile;
         return impl_.ezhexFile.empty() ? impl_.folder : impl_.ezhexFile;
     }
     [[nodiscard]] formats::RemoteIdentity identity() const override {

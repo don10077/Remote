@@ -8,6 +8,7 @@
 #include "../modelKeysQt.h"
 #include "../modern/remoteView.h"
 #include "../remoteResources.h"
+#include "../remoteSchema.h"
 #include "../zoneEditing.h"
 
 #include <QAction>
@@ -164,6 +165,9 @@ void ZoneEditorDialog::refreshProperties() {
         const QString panelRole = z.value("role").toString();
         if (!panelRole.isEmpty() && panelRoleBox_->findData(panelRole) < 0) panelRoleBox_->addItem(panelRole, panelRole);
         panelRoleBox_->setCurrentIndex(panelRole.isEmpty() ? -1 : panelRoleBox_->findData(panelRole));
+        refreshContentFields(z);
+    } else {
+        refreshContentFields({});
     }
 
     for (QObject* widget : widgets) widget->blockSignals(false);
@@ -286,6 +290,109 @@ void ZoneEditorDialog::applyZoneColor() {
     State after = layer().current;
     after.zones[item] = zone;
     edit(tr("Change button colour"), after);
+}
+
+// ── Содержимое плитки (`V6c`) ──────────────────────────────────────────────────
+
+const ZoneEditorDialog::ContentField* ZoneEditorDialog::fieldFor(const QString& key) const {
+    for (const auto& field : contentFields_) {
+        if (field.key == key) return &field;
+    }
+    return nullptr;
+}
+
+namespace {
+
+// Экранная ячейка, у которой есть содержимое плитки: значок и текст.
+bool isTileCell(const QJsonObject& zone, bool bodyLayer) {
+    if (bodyLayer || zone.isEmpty()) return false;
+    const QString kind = zone.value("kind").toString(QStringLiteral("ScreenSlot"));
+    return kind == QLatin1String("ScreenKey") || kind == QLatin1String("ScreenSide")
+        || kind == QLatin1String("ScreenSlot");
+}
+
+} // namespace
+
+void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
+    const Layer& l = layer();
+    const QJsonObject screenObject = l.screen;
+    const auto resolved = harmony::app::remoteSchema::resolveCellStyle(zone, screenObject, remote_);
+    const auto caption = [](const QString& level) {
+        if (level == QLatin1String("cell")) return tr("from this cell");
+        if (level == QLatin1String("screen")) return tr("from the screen");
+        if (level == QLatin1String("tiles")) return tr("from the remote");
+        return tr("default");
+    };
+    const auto word = [&resolved](const QString& key) {
+        if (key == QLatin1String("content")) return resolved.content;
+        if (key == QLatin1String("iconPosition")) return resolved.iconPosition;
+        if (key == QLatin1String("textLines")) return QString::number(resolved.textLines);
+        if (key == QLatin1String("textAlign")) {
+            if (resolved.textAlign & Qt::AlignLeft) return QStringLiteral("left");
+            if (resolved.textAlign & Qt::AlignRight) return QStringLiteral("right");
+            return QStringLiteral("center");
+        }
+        return QString();
+    };
+    const bool tile = isTileCell(zone, layer().body());
+    for (const auto& field : contentFields_) {
+        propsForm_->setRowVisible(field.row, tile);
+        const QString level = harmony::app::remoteSchema::styleLevel(zone, screenObject, remote_, field.key);
+        field.source->setProperty("styleLevel", level);
+        field.source->setText(caption(level));
+        if (field.box) {
+            field.box->blockSignals(true);
+            field.box->setCurrentIndex(field.box->findData(word(field.key)));
+            field.box->blockSignals(false);
+        } else {
+            field.number->blockSignals(true);
+            field.number->setValue(resolved.iconSizeFor());
+            field.number->blockSignals(false);
+        }
+    }
+}
+
+void ZoneEditorDialog::applyContentField(const QString& key) {
+    const auto selection = canvas_->selection();
+    if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
+    const ContentField* field = fieldFor(key);
+    if (field == nullptr) return;
+    const int item = selection.first();
+    QJsonObject zone = zoneAt(item);
+    if (!isTileCell(zone, layer().body())) return;
+
+    QString value;
+    if (field->box) value = field->box->itemData(field->box->currentIndex()).toString();
+    else value = QString::number(field->number->value(), 'f', 2);
+    if (value.isEmpty()) return;   // пустое значение — не значение (правило каскада)
+
+    const auto current = zone.value(key);
+    if (key == QLatin1String("textLines")) {
+        if (current.isDouble() && current.toInt() == value.toInt()) return;
+        zone.insert(key, value.toInt());
+    } else if (key == QLatin1String("iconSize")) {
+        const qreal number = zoneEditing::round2(value.toDouble());
+        if (current.isDouble() && current.toDouble() == number) return;
+        zone.insert(key, number);
+    } else {
+        if (current.toString() == value) return;
+        zone.insert(key, value);
+    }
+    State after = layer().current;
+    after.zones[item] = zone;
+    edit(tr("Change tile content"), after, key + QStringLiteral(":") + QString::number(item));
+}
+
+void ZoneEditorDialog::resetContentField(const QString& key) {
+    const auto selection = canvas_->selection();
+    if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
+    const int item = selection.first();
+    QJsonObject zone = zoneAt(item);
+    if (!isTileCell(zone, layer().body()) || !zone.contains(key)) return;
+    zone.remove(key);
+    State after = layer().current;
+    after.zones[item] = zone;
+    edit(tr("Reset tile content"), after, key + QStringLiteral(":") + QString::number(item));
 }
 
 void ZoneEditorDialog::applyAction() {

@@ -58,13 +58,13 @@ Kind kindOf(const QString& tag) {
 
 /// Записывает .EZHex документа в файл версии.
 Result<QString> write(const ConfigDocument& document, const QString& key, Kind kind) {
-    auto data = document.toEzHex(false);
+    auto data = document.toProjectJson();
     if (!data) {
         return std::unexpected(std::move(data.error()));
     }
     const QString path =
         QDir(folder(key))
-            .filePath(QStringLiteral("%1-%2.EZHex")
+            .filePath(QStringLiteral("%1-%2.harmony.json")
                           .arg(QDateTime::currentDateTime().toString(kTimeFormat), tagOf(kind)));
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) ||
@@ -128,9 +128,9 @@ Result<void> keepOnDisk(const ConfigDocument& document) {
 QList<Version> list(const QString& key) {
     QList<Version> out;
     static const QRegularExpression pattern(
-        QStringLiteral("^(\\d{8}-\\d{6}-\\d{3})-(\\w+)\\.EZHex$"));
+        QStringLiteral("^(\\d{8}-\\d{6}-\\d{3})-(\\w+)\\.(?:EZHex|harmony\\.json)$"));
     const QDir dir(folder(key));
-    for (const QFileInfo& info : dir.entryInfoList({QStringLiteral("*.EZHex")}, QDir::Files)) {
+    for (const QFileInfo& info : dir.entryInfoList({QStringLiteral("*.EZHex"), QStringLiteral("*.harmony.json")}, QDir::Files)) {
         const auto match = pattern.match(info.fileName());
         if (!match.hasMatch()) {
             continue;
@@ -149,6 +149,8 @@ Result<ConfigDocument> open(const Version& version, const std::string& name) {
                          {QDir::toNativeSeparators(version.path).toStdString()});
     }
     const QByteArray data = file.readAll();
+    if (version.path.endsWith(".harmony.json"))
+        return ConfigDocument::fromProjectJson(std::string_view(data.constData(), data.size()));
     return ConfigDocument::fromEzHex(
         std::span(reinterpret_cast<const std::uint8_t*>(data.constData()),
                   static_cast<std::size_t>(data.size())),

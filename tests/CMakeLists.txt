@@ -158,6 +158,7 @@ if(HARMONY_BUILD_APP)
         configLibraryTest.cpp
         ../app/src/configLibrary.cpp
         remoteSchemaTest.cpp
+        tileLayoutTest.cpp
         ../app/src/remoteSchema.cpp
         ../app/src/remoteSchema.h
         ../app/src/assignmentGate.cpp

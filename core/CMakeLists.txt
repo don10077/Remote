@@ -26,6 +26,7 @@ add_library(harmony_core
     src/configDocumentDatabase.cpp
     src/configDocumentEdit.cpp
     src/configDocumentPackage.cpp
+    src/configDocumentProject.cpp
     src/configDocumentProperties.cpp
     src/configDocumentMacros.cpp
     src/configDocumentNotSent.cpp

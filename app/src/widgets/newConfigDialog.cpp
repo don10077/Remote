@@ -32,7 +32,7 @@ NewConfigDialog::NewConfigDialog(const QString& initialName, QWidget* parent)
 
     auto* title = new QLabel(caption, this);
     title->setObjectName("pageTitle");
-    auto* hint = new QLabel(tr("Create an EZHex configuration from scratch or as a copy of an existing one. No remote needed."), this);
+    auto* hint = new QLabel(tr("Create a project from scratch or as a copy of an existing one. No remote needed."), this);
     hint->setObjectName("pageMeta");
     hint->setWordWrap(true);
 
@@ -92,7 +92,7 @@ NewConfigDialog::NewConfigDialog(const QString& initialName, QWidget* parent)
         connect(pick, &QPushButton::clicked, this, [this] {
             const QString path = QFileDialog::getOpenFileName(
                 this, tr("Base configuration"), library::lastDialogDir(),
-                tr("Harmony configuration (*.EZHex *.ezhex);;Legacy configuration (UserConfiguration.xml)"));
+                tr("Harmony configuration (*.harmony.json *.EZHex *.ezhex);;Legacy configuration (UserConfiguration.xml)"));
             if (!path.isEmpty()) {
                 library::setLastDialogDir(QFileInfo(path).absolutePath());
                 addSource(path);
@@ -176,7 +176,7 @@ QString NewConfigDialog::name() const {
 }
 
 QString NewConfigDialog::filePath() const {
-    const QString fileName = name().endsWith(".EZHex", Qt::CaseInsensitive) ? name() : name() + ".EZHex";
+    const QString fileName = name().endsWith(".harmony.json", Qt::CaseInsensitive) ? name() : name() + ".harmony.json";
     return QDir(base_).filePath(fileName);
 }
 
@@ -198,7 +198,7 @@ void NewConfigDialog::validate() {
     }
 
     create_->setEnabled(problem.isEmpty());
-    QString text = tr("EZHex file: %1").arg(QDir::toNativeSeparators(filePath()));
+    QString text = tr("Project file: %1").arg(QDir::toNativeSeparators(filePath()));
     const QString from = source();
     if (!from.isEmpty() && from != QLatin1String(kDemoSource)) {
         text += tr("\nThe configuration from %1 will be copied into this archive.").arg(QDir::toNativeSeparators(from));

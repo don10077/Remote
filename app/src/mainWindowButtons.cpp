@@ -98,7 +98,7 @@ bool MainWindow::assignmentAllowed(const ButtonRef& button, ButtonAction action,
     }
     // Список строится на каждый вызов: в A1 кеша нет, а вызовы идут из гейтов и обновлений
     // таблиц, не из отрисовки.
-    const auto keys = modelKeysFor(QString::fromStdString(document_->targetRemote()), &document_->model());
+    const auto keys = modelKeysFor(QString::fromStdString(document_->exportTargetRemote()), &document_->model());
     return buttonAllowed(button, keys, action, emptyNameAllowed);
 }
 
@@ -130,7 +130,7 @@ void MainWindow::editButton(const ButtonOwner& owner, const ButtonRef& button) {
             }
         }
     }
-    ButtonDialog dialog(document_->model(), document_->targetRemote(), owner, button, this, initialMacro);
+    ButtonDialog dialog(document_->model(), document_->exportTargetRemote(), owner, button, this, initialMacro);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }

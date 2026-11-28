@@ -217,6 +217,8 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
     });
     file->addSeparator();
     file->addActions({saveAction_, saveAsAction_});
+    auto* exportConfig = file->addAction(tr("Export for remote…"));
+    connect(exportConfig, &QAction::triggered, this, &MainWindow::exportConfiguration);
     file->addSeparator();
     file->addAction(versionsAction_);
     file->addAction(compareConfigsAction_);

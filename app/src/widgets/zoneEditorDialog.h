@@ -39,6 +39,7 @@ class QListWidget;
 class QProcess;
 class QPushButton;
 class QSpinBox;
+class QToolButton;
 
 namespace harmony::app {
 
@@ -121,6 +122,16 @@ private:
     };
     enum class Align { Left, Right, Top, Bottom, CentreX, CentreY, Width, Height };
 
+    /// Одно поле содержимого плитки (`V6c`): значение, подпись источника и кнопка «Сбросить».
+    struct ContentField {
+        QString key;                       ///< ключ схемы: content, iconPosition, iconSize, textLines, textAlign
+        QComboBox* box = nullptr;          ///< список значений; пусто — число
+        QDoubleSpinBox* number = nullptr;  ///< `iconSize`: доля меньшей стороны плитки
+        QLabel* source = nullptr;          ///< откуда значение: ячейка, экран, пульт или дефолт
+        QToolButton* reset = nullptr;      ///< «Сбросить» — убирает ключ из ячейки
+        QWidget* row = nullptr;            ///< строка формы: прячется, когда выбрана не экранная ячейка
+    };
+
     /// Прочитать модель (remoteResources::readRemote); false — модель не прочитана, прежнее состояние сохранено.
     bool loadModel(const QString& model);
     /**
@@ -202,6 +213,14 @@ private:
     void applyPanelRole(int index);
     /// Записать цвет выбранной кнопки или плитки экрана (поле `color` ячейки); пусто — убрать.
     void applyZoneColor();
+    /// Поля содержимого плитки (`V6c`): значение пишется в ячейку выбранного списка или числа.
+    void applyContentField(const QString& key);
+    /// «Сбросить» поле содержимого плитки: удалить ключ из ячейки, значение снова по каскаду.
+    void resetContentField(const QString& key);
+    /// Показать значение поля и уровень, откуда оно взято (ячейка, экран, пульт, дефолт).
+    void refreshContentFields(const QJsonObject& zone);
+    /// Поле содержимого плитки по ключу схемы; nullptr — такого поля нет.
+    const ContentField* fieldFor(const QString& key) const;
     /// Применить действие экранной зоны из обычных полей формы.
     void applyAction();
 
@@ -355,6 +374,7 @@ private:
     QDoubleSpinBox* radiusBox_ = nullptr;
     QComboBox* panelRoleBox_ = nullptr;         ///< role подложки ScreenPanel
     QFormLayout* propsForm_ = nullptr;          ///< форма свойств зоны (строки прячутся по виду зоны)
+    QList<ContentField> contentFields_;
     QWidget* actionPanel_ = nullptr;
     QComboBox* actionBox_ = nullptr;
     QComboBox* commandBox_ = nullptr;

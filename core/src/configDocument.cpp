@@ -598,6 +598,12 @@ Result<ConfigDocument> ConfigDocument::open(const std::filesystem::path& path) {
     // Конфигурация Harmony Hub (*.hub.json, DeviceList.json, копия Melodious): правится, на пульт не пишется.
     if (!isFolder) {
         const auto first = content->find_first_not_of(" \t\r\n\xEF\xBB\xBF");
+        if (first != std::string::npos && (*content)[first] == '{' &&
+            content->find("\"harmony-project\"") != std::string::npos) {
+            auto document = fromProjectJson(*content);
+            if (document) document->impl_->projectFile = path;
+            return document;
+        }
         if (first != std::string::npos && (*content)[first] == '{' && formats::isRemoteCapture(*content)) {
             // Снято с пульта (*.remote.json, старый *.hid.json): открывается EZHex внутри.
             // Место на диске не запоминается: «Сохранить» не должно затереть снятый файл.
@@ -856,6 +862,7 @@ Result<void> writeAll(ConfigDocument::Impl& impl, const std::filesystem::path& f
 } // namespace
 
 Result<void> ConfigDocument::save() {
+    if (!impl_->projectFile.empty()) return saveAsProject(impl_->projectFile);
     if (!impl_->ezhexFile.empty()) {
         return saveAsEzHex(impl_->ezhexFile);
     }
@@ -875,6 +882,7 @@ Result<void> ConfigDocument::saveAs(const std::filesystem::path& folder) {
         return written;
     }
     impl_->folder = folder;
+    impl_->projectFile.clear();
     impl_->ezhexFile.clear();
     impl_->name = folderName(folder);
     return {};

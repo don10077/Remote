@@ -413,7 +413,7 @@ void ConfigView::setConfig(const ConfigDocument* document, const QString& name) 
 }
 
 std::string ConfigView::targetRemoteId() const {
-    return document_ != nullptr ? document_->targetRemote() : std::string();
+    return document_ != nullptr ? document_->exportTargetRemote() : std::string();
 }
 
 BackendCapabilities ConfigView::capabilities() const {

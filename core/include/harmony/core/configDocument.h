@@ -249,6 +249,23 @@ public:
      */
     [[nodiscard]] Result<void> saveAsEzHex(const std::filesystem::path& file);
 
+    /// Полный редактируемый проект JSON, включая отключённые элементы и исходные ИК-данные.
+    [[nodiscard]] Result<std::string> toProjectJson() const;
+    /// Открывает проект поддерживаемой версии, не выполняя экспорт или запись в пульт.
+    [[nodiscard]] static Result<ConfigDocument> fromProjectJson(std::string_view json);
+    /// Атомарно сохраняет полный проект и запоминает путь обычного сохранения.
+    [[nodiscard]] Result<void> saveAsProject(const std::filesystem::path& file);
+    /// Путь проекта; импортированный дамп не является проектом для перезаписи.
+    [[nodiscard]] const std::filesystem::path& projectFile() const;
+    /// Выбранная цель экспорта; исходное представление команд при смене цели сохраняется.
+    [[nodiscard]] std::string exportTargetRemote() const;
+    /// Меняет только цель экспорта, поддерживается Undo/Redo.
+    [[nodiscard]] Result<void> setExportTargetRemote(const std::string& id);
+    /// Текущие файлы представления источника, без исключения отключённых элементов.
+    [[nodiscard]] Result<Files> documentFiles() const;
+    /// Независимая копия только включённых элементов; конфликт зависимости — ошибка.
+    [[nodiscard]] Result<ConfigDocument> activeConfiguration() const;
+
     /**
      * @brief Конфигурация в формате .EZHex.
      * @param forRemote true — для записи на пульт: права файлов приводятся к тем,

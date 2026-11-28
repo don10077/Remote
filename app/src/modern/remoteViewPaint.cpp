@@ -155,13 +155,13 @@ QJsonObject labelScreen(const QJsonObject& layout) {
     return screen;
 }
 
-/// Задан ли `align` хотя бы на одном уровне каскада (пустое значение — тоже «задано»).
+/// Задан ли `textAlign` хотя бы на одном уровне каскада (пустое значение — тоже «задано»).
 bool alignGiven(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote) {
-    return cell.contains("align") || screen.value("cell").toObject().contains("align")
-        || remote.value("tiles").toObject().contains("align");
+    return cell.contains("textAlign") || screen.value("cell").toObject().contains("textAlign")
+        || remote.value("tiles").toObject().contains("textAlign");
 }
 
-/// Прежнее правило выравнивания подписи по id — пока данные `align` не задают (экраны 600–700).
+/// Прежнее правило выравнивания подписи по id — пока данные `textAlign` не задают (экраны 600–700).
 int legacyLabelAlign(const QString& id) {
     if (id == "Title" || id == "Caption") return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
     if (id == "Page" || id == "PageLabel") return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
@@ -285,17 +285,27 @@ void paintBattery(QPainter& p, const QRectF& rect, const QColor& colour) {
     p.restore();
 }
 
-/** Текст с подбором размера и, если нужно, тенью под ним. */
-void drawStyledText(QPainter& p, const QRectF& rect, const QString& text, const QColor& colour,
-                    bool bold, bool shadow, qreal opacity, qreal startFactor, qreal minFactor,
-                    int maxPixels = 0) {
-    if (shadow) {
-        const qreal d = std::max<qreal>(0.6, rect.height() * 0.025);
-        drawFittedText(p, rect.translated(d, d), text, QColor(0, 0, 0, 150), bold, opacity,
-                       startFactor, minFactor, Qt::AlignCenter, maxPixels);
+
+
+/**
+ * Строки раскладки плитки (`V6a`): строки уже посчитаны `layoutTile()`, здесь только
+ * отрисовка — каждая строка в своей строке области текста, выравнивание из стиля.
+ * @param font шрифт с тем же размером, на котором считалась раскладка
+ */
+void drawLayoutLines(QPainter& p, const remoteSchema::TileLayout& layout, const QFont& font,
+                     const QColor& colour, qreal opacity) {
+    if (layout.lines.isEmpty() || layout.text.isEmpty() || layout.lineHeight <= 0) return;
+    p.save();
+    p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
+    p.setFont(font);
+    p.setPen(colour);
+    qreal top = layout.text.top();
+    for (const QString& line : layout.lines) {
+        p.drawText(QRectF(layout.text.left(), top, layout.text.width(), layout.lineHeight),
+                   layout.textAlign, line);
+        top += layout.lineHeight;
     }
-    drawFittedText(p, rect, text, colour, bold, opacity, startFactor, minFactor,
-                   Qt::AlignCenter, maxPixels);
+    p.restore();
 }
 
 /**
@@ -718,7 +728,7 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
         if (zoneKind == "ScreenLabel" || zoneKind == "ScreenSide") {
             // Надписи поверх фона (шапка, вкладки и панели — на картинке фона), а не плитки:
             // служебная подпись (заголовок, страница, часы), значок батареи или название кнопки у экрана.
-            // Цвет, выравнивание и шрифт — по каскаду данных; без `align` остаётся прежнее правило по id.
+            // Цвет, выравнивание и шрифт — по каскаду данных; без `textAlign` остаётся прежнее правило по id.
             const QString id = zone.value("id").toString();
             const QJsonObject labelLayout = labelScreen(layout);
             const auto style = remoteSchema::resolveCellStyle(zone, labelLayout, styleRemote);
@@ -729,7 +739,7 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
                 continue;
             }
             QString text;
-            int align = alignGiven(zone, labelLayout, styleRemote) ? style.align : legacyLabelAlign(id);
+            int align = alignGiven(zone, labelLayout, styleRemote) ? style.textAlign : legacyLabelAlign(id);
             QRectF box = rect;
             if (zoneKind == "ScreenSide") text = keyName(zone.value("key").toString(id));
             else text = serviceText(id, layout);
@@ -778,32 +788,31 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
             paintPill(p, rect, active, hover, style.color, style.border);
         }
         if (!label.isEmpty()) {
-            // Те же размеры шрифта и расположение, что у классических списков и команд.
-            // Подпись со значком слева — только на широкой плитке списка (как у 900); на узкой — по центру.
-            const bool rows = activityScreen && rect.width() >= refW * 0.6;
+            // Раскладка содержимого — `layoutTile()` (шаг V6a), значения берутся из данных
+            // профиля (шаг V6b): у 900 и One записаны `iconPosition: left` и `textLines: 1`.
+            const bool iconData = !itemType.isEmpty();
+
+            // Размер шрифта — решение вызывающего кода (правило 9): когда числа нет в данных,
+            // он подбирается по rect. Здесь остаются два прежних правила подбора (17 px для
+            // широкой строки списка и доля rect для остальных); какое из них остаётся —
+            // вопрос владельцу (отчёт V6b).
+            const bool wideRow = activityScreen && rect.width() >= refW * 0.6;
             QFont tileFont = screenFont(p, labelFont.bold);
             tileFont.setPixelSize(labelFont.size.value_or(
-                rows ? 17 : std::clamp(static_cast<int>(std::lround(rect.width() * 0.14)), 10, 14)));
-            p.setFont(tileFont);
-            p.setPen(style.textColor);
-            if (rows) {
-                QRectF text = rect.adjusted(10, 0, -10, 0);
-                if (currentScreen != Screen::Devices) {
-                    const QRectF icon(rect.x() + 4, rect.y() + (rect.height() - 41.0) / 2.0, 48, 41);
-                    const QPixmap& pix = activityPixmap(itemType);
-                    if (!pix.isNull()) {
-                        p.save();
-                        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-                        p.drawPixmap(icon, pix, QRectF(pix.rect()));
-                        p.restore();
-                    }
-                    text = QRectF(icon.right() + 6, rect.y(), rect.right() - icon.right() - 12, rect.height());
+                wideRow ? 17 : std::clamp(static_cast<int>(std::lround(rect.width() * 0.14)), 10, 14)));
+
+            const auto tileLayout = remoteSchema::layoutTile(rect, style, iconData, label, tileFont);
+
+            if (!tileLayout.icon.isEmpty()) {
+                const QPixmap& pix = activityPixmap(itemType);
+                if (!pix.isNull()) {
+                    p.save();
+                    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                    p.drawPixmap(tileLayout.icon, pix, QRectF(pix.rect()));
+                    p.restore();
                 }
-                p.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
-                           QFontMetricsF(tileFont).elidedText(label, Qt::ElideRight, text.width()));
-            } else {
-                p.drawText(rect.adjusted(4, 2, -4, -2), Qt::AlignCenter | Qt::TextWordWrap, label);
             }
+            drawLayoutLines(p, tileLayout, tileFont, style.textColor, 1.0);
         }
         // У пустой ячейки списка (данных нет) нажатия нет, хотя плитка нарисована.
         const bool hasData = !activityScreen || index < listItems().size();
@@ -913,14 +922,6 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
     auto tileLabelPixels = [](const QRectF& content, bool activity) {
         return std::max(6, static_cast<int>(content.height() * (activity ? 0.17 : 0.22)));
     };
-    // сколько места нужно подписи на плитке при общем размере (с переносами)
-    auto labelHeight = [&tileFont](const QString& text, qreal width, int pixels) {
-        QFont font = tileFont;
-        font.setPixelSize(pixels);
-        return QFontMetricsF(font)
-            .boundingRect(QRectF(0, 0, width, 1e4), Qt::AlignCenter | Qt::TextWordWrap, text)
-            .height();
-    };
 
     int slot = 0;
     for (const auto& value : zones) {
@@ -968,25 +969,27 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
                 drawSingleLine(p, content, QStringLiteral("+"),
                                tileText.isValid() ? tileText : QColor(Qt::white), false,
                                hover ? 0.9 : 0.45, 0.55);
-            } else if (!cell.activityType.isEmpty()) {
-                // значок из прошивки и подпись под ним; подписи в две строки место
-                // уступает значок
-                const int pixels = tileLabelPixels(content, true);
-                const qreal oneLine = content.height() * 0.40;
-                const qreal labelH =
-                    labelHeight(cell.label, content.width(), pixels) > oneLine ? content.height() * 0.52
-                                                                               : oneLine;
-                const qreal iconH = content.height() - labelH + content.height() * 0.02;
-                drawCellIcon(p, QRectF(content.left() + content.width() * 0.05, content.top(),
-                                       content.width() * 0.90, iconH),
-                             cell, 1.0);
-                const QRectF box(content.left(), content.bottom() - labelH, content.width(), labelH);
-                drawStyledText(p, box, cell.label, tileText.isValid() ? tileText : QColor(Qt::white),
-                               true, !tileText.isValid(), 1.0, (pixels + 1.0) / labelH, 0.20, pixels);
             } else {
-                const int pixels = tileLabelPixels(content, false);
-                drawStyledText(p, content, cell.label, tileText.isValid() ? tileText : QColor(Qt::white),
-                               true, !tileText.isValid(), 1.0, (pixels + 1.0) / content.height(), 0.12, pixels);
+                // Раскладка содержимого — `layoutTile()` (шаг V6a): значок и строки из стиля,
+                // две строки забирают место у значка. Размер шрифта — подбор по rect, когда
+                // `textSize` нет в данных (правило 9).
+                const bool iconData = !cell.activityType.isEmpty();
+                const int pixels = tileLabelPixels(content, iconData);
+                QFont font = tileFont;
+                font.setPixelSize(pixels);
+                const auto tileLayout = remoteSchema::layoutTile(rect, tile, iconData, cell.label, font);
+                const QColor ink = tileText.isValid() ? tileText : QColor(Qt::white);
+
+                if (!tileLayout.icon.isEmpty()) drawCellIcon(p, tileLayout.icon, cell, 1.0);
+                if (!tileLayout.lines.isEmpty()) {
+                    // Тень под подписью — только у светлого текста (как раньше).
+                    if (!tileText.isValid()) {
+                        auto shadowed = tileLayout;
+                        shadowed.text = tileLayout.text.translated(0.0, std::max<qreal>(0.6, content.height() * 0.025));
+                        drawLayoutLines(p, shadowed, font, QColor(0, 0, 0, 150), 1.0);
+                    }
+                    drawLayoutLines(p, tileLayout, font, ink, 1.0);
+                }
             }
             const QString button = zone.value("button").toString();
             if (!button.isEmpty()) {

@@ -95,11 +95,13 @@ TEST(NotSent, DeviceTakesItsActivitiesAlong) {
     const auto held = document.activitiesNotSent();
     EXPECT_EQ(held.size(), users.size());
 
+    EXPECT_FALSE(document.activeConfiguration());
+    EXPECT_FALSE(document.toEzHex(true));
+    for (const auto& id : held) ASSERT_TRUE(document.setActivityNotSent(id, true));
     const ConfigDocument remote = remoteCopy(document);
     EXPECT_EQ(remote.model().findDevice(kTv), nullptr);
-    for (const auto& id : held) {
-        EXPECT_EQ(remote.model().findActivity(id), nullptr) << id;
-    }
+    for (const auto& id : held) EXPECT_EQ(remote.model().findActivity(id), nullptr);
+
     // Ничего не ссылается на убранное; у пульта лишних ошибок нет.
     EXPECT_EQ(remote.toXml().find(std::string("<DeviceId>") + kTv + "</DeviceId>"), std::string::npos);
     EXPECT_LE(countProblems(remote.check(), Problem::Severity::Error),
@@ -132,4 +134,48 @@ TEST(NotSent, ActivityAloneAndPowerOffRefused) {
     }
     EXPECT_EQ(document.setActivityNotSent(powerOff, true).error().code, ErrorCode::Unsupported);
     EXPECT_EQ(document.setDeviceNotSent("nope", true).error().code, ErrorCode::NotFound);
+}
+
+TEST(NotSent, ProjectAndExportHaveDifferentContentsWithoutChangingTheProject) {
+    auto source = openSample();
+    ASSERT_TRUE(source.setActivityNotSent(harmony::test::kDvdActivityId, true));
+    ASSERT_TRUE(source.setDeviceNotSent(kUnused, true));
+    const auto saved = source.toProjectJson();
+    ASSERT_TRUE(saved) << saved.error().message;
+    auto project = ConfigDocument::fromProjectJson(*saved);
+    ASSERT_TRUE(project) << project.error().message;
+    auto active = project->activeConfiguration();
+    ASSERT_TRUE(active) << active.error().message;
+    EXPECT_EQ(active->model().findDevice(kUnused), nullptr);
+    EXPECT_EQ(active->model().findActivity(harmony::test::kDvdActivityId), nullptr);
+    EXPECT_NE(active->model().findActivity(harmony::test::kActivityId), nullptr);
+    EXPECT_NE(project->model().findDevice(kUnused), nullptr);
+    EXPECT_TRUE(project->model().findDevice(kUnused)->notSent);
+    EXPECT_TRUE(project->model().findActivity(harmony::test::kDvdActivityId)->notSent);
+    ASSERT_TRUE(project->setDeviceNotSent(kUnused, false));
+    ASSERT_TRUE(project->setActivityNotSent(harmony::test::kDvdActivityId, false));
+    auto restored = project->activeConfiguration();
+    ASSERT_TRUE(restored);
+    EXPECT_EQ(restored->model().devices.size(), source.model().devices.size());
+    EXPECT_EQ(restored->model().activities.size(), source.model().activities.size());
+}
+
+TEST(NotSent, ProjectSaveAndReopenKeepLocationAndDisabledElements) {
+    harmony::test::TempFolder folder("project-json");
+    const auto path = folder.path() / "project.harmony.json";
+    auto source = openSample();
+    ASSERT_TRUE(source.setDeviceNotSent(kUnused, true));
+    ASSERT_TRUE(source.setExportTargetRemote("1100"));
+    ASSERT_TRUE(source.saveAsProject(path));
+    auto loaded = ConfigDocument::open(path);
+    ASSERT_TRUE(loaded) << loaded.error().message;
+    EXPECT_EQ(loaded->location(), path);
+    EXPECT_EQ(loaded->projectFile(), path);
+    EXPECT_EQ(loaded->exportTargetRemote(), "1100");
+    ASSERT_TRUE(loaded->setDeviceLabel(kUnused, "Сохранённое устройство"));
+    ASSERT_TRUE(loaded->save());
+    auto again = ConfigDocument::open(path);
+    ASSERT_TRUE(again);
+    EXPECT_EQ(again->model().findDevice(kUnused)->label, "Сохранённое устройство");
+    EXPECT_TRUE(again->model().findDevice(kUnused)->notSent);
 }

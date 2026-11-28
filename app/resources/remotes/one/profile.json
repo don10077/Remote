@@ -537,7 +537,7 @@
                         130,
                         18
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Page",
@@ -549,7 +549,7 @@
                         60,
                         14
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Clock",
@@ -561,7 +561,7 @@
                         48,
                         14
                     ],
-                    "align": "right"
+                    "textAlign": "right"
                 },
                 {
                     "id": "Battery",
@@ -618,7 +618,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#9bd46f"
                 },
                 {
@@ -632,7 +632,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#f08a4b"
                 }
             ],
@@ -663,7 +663,7 @@
                         130,
                         18
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Page",
@@ -675,7 +675,7 @@
                         60,
                         14
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Clock",
@@ -687,7 +687,7 @@
                         48,
                         14
                     ],
-                    "align": "right"
+                    "textAlign": "right"
                 },
                 {
                     "id": "Battery",
@@ -744,7 +744,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#9bd46f"
                 },
                 {
@@ -758,7 +758,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#f08a4b"
                 }
             ],
@@ -771,7 +771,11 @@
                 232,
                 290
             ],
-            "role": "activity"
+            "role": "activity",
+            "cell": {
+                "iconPosition": "left",
+                "textLines": 1
+            }
         },
         {
             "background": {
@@ -789,7 +793,7 @@
                         130,
                         18
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Page",
@@ -801,7 +805,7 @@
                         60,
                         14
                     ],
-                    "align": "left"
+                    "textAlign": "left"
                 },
                 {
                     "id": "Clock",
@@ -813,7 +817,7 @@
                         48,
                         14
                     ],
-                    "align": "right"
+                    "textAlign": "right"
                 },
                 {
                     "id": "Battery",
@@ -903,7 +907,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#9bd46f"
                 },
                 {
@@ -917,7 +921,7 @@
                         100,
                         16
                     ],
-                    "align": "center",
+                    "textAlign": "center",
                     "textColor": "#f08a4b"
                 }
             ],

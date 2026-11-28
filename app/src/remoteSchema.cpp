@@ -1,4 +1,4 @@
-/**
+﻿/**
  * @file remoteSchema.cpp
  * @brief Каскад стиля ячейки экрана (`zoneEditor:C3`): значения берутся по уровням
  *        cell → `cell` экрана → `tiles` пульта → встроенный дефолт.
@@ -16,12 +16,16 @@
 
 #include "harmony/core/keyVocabulary.h"
 
+#include <QFontMetricsF>
+
 #include <array>
+#include <cmath>
 #include <initializer_list>
 #include <map>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <utility>
 
 namespace harmony::app::remoteSchema {
 
@@ -88,6 +92,30 @@ std::optional<QString> imageFitValue(const QJsonObject& level, const QString& ke
 
 std::optional<QString> weightValue(const QJsonObject& level, const QString& key) {
     return wordFrom(level, key, {kWeightNormal, kWeightBold});
+}
+
+// ── содержимое плитки (`V6a`) ─────────────────────────────────────────────────
+
+std::optional<QString> contentValue(const QJsonObject& level, const QString& key) {
+    return wordFrom(level, key, {kContentIcon, kContentText, kContentIconText});
+}
+
+std::optional<QString> iconPositionValue(const QJsonObject& level, const QString& key) {
+    return wordFrom(level, key, {kIconLeft, kIconTop});
+}
+
+/// Доля стороны; число вне 0.2…0.8 — не значение.
+std::optional<qreal> iconSizeValue(const QJsonObject& level, const QString& key) {
+    const auto value = number(level, key);
+    if (!value || *value < kIconSizeMin || *value > kIconSizeMax) return std::nullopt;
+    return value;
+}
+
+/// Максимум строк подписи; значения — 1 и 2.
+std::optional<int> textLinesValue(const QJsonObject& level, const QString& key) {
+    const auto value = integer(level, key);
+    if (!value || (*value != 1 && *value != 2)) return std::nullopt;
+    return value;
 }
 
 /// `text` — имя той же подписи в схеме v1: читается, когда `textColor` нет на этом уровне.
@@ -207,8 +235,24 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
     style.imageFit = firstOf(levels, "imageFit", imageFitValue, kDefaultImageFit);
     style.radius = firstOf(levels, "radius", number, kDefaultRadius);
     style.shadow = firstOf(levels, "shadow", flag, false);
-    style.align = firstOf(levels, "align", alignment,
-                          static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter));
+    // Содержимое плитки (`V6a`): значение по каскаду, иначе встроенный дефолт.
+    style.content = firstOf(levels, "content", contentValue, kContentIconText);
+    style.iconPosition = firstOf(levels, "iconPosition", iconPositionValue, kIconTop);
+    // `iconSize` — опциональное значение: встроенного числа нет, дефолт решается по положению
+    // значка (`iconSizeFor()`), поэтому здесь находится только значение из данных.
+    for (const auto* level : levels) {
+        const auto value = iconSizeValue(*level, "iconSize");
+        if (value) {
+            style.iconSize = *value;
+            break;
+        }
+    }
+    style.textLines = firstOf(levels, "textLines", textLinesValue, kDefaultTextLines);
+    // Дефолт выравнивания зависит от положения значка: слева — по плану `V6a`.
+    const int defaultAlign = style.iconPosition == kIconLeft
+        ? static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter)
+        : static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter);
+    style.textAlign = firstOf(levels, "textAlign", alignment, defaultAlign);
 
     // Шрифт подписи: прямые ключи по уровням, затем именованная группа, затем дефолт.
     // Встроенного размера нет: отсутствие числа — решение «подобрать по rect» (правило 9).
@@ -216,6 +260,145 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
     style.textSize = font.size;
     style.bold = font.bold;
     return style;
+}
+
+QString styleLevel(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote,
+                   const QString& key) {
+    const QJsonObject screenCell = screen.value("cell").toObject();
+    const QJsonObject tiles = remote.value("tiles").toObject();
+    const std::array<std::pair<QString, QJsonObject>, 3> levels = {
+        std::pair{QStringLiteral("cell"), cell},
+        std::pair{QStringLiteral("screen"), screenCell},
+        std::pair{QStringLiteral("tiles"), tiles}};
+    for (const auto& [level, values] : levels) {
+        const auto value = values.value(key);
+        // Ключа нет — уровень пропускается (`value()` возвращает Undefined для отсутствующего ключа).
+        if (value.isUndefined() || value.isNull()) continue;
+        if (value.isString() && value.toString().isEmpty()) continue;
+        return level;
+    }
+    return {};
+}
+
+// ── раскладка содержимого плитки (`V6a`) ──────────────────────────────────────
+namespace {
+
+/// Высоты считаются из вещественных величин: 28 может получиться как
+/// 27.999999999999996, и деление на высоту строки дало бы одну строку вместо двух.
+constexpr qreal kEpsilon = 1e-9;
+
+/// Поле плитки: отступ по меньшей стороне (тот же отступ, что у рендера сегодня).
+QRectF tileContent(const QRectF& rect) {
+    const qreal pad = std::min(rect.width(), rect.height()) * 0.08;
+    return rect.adjusted(pad, pad, -pad, -pad);
+}
+
+/// Строки подписи: перенос по словам, максимум `maxLines`. Не влезло — многоточие в
+/// последней строке; слово длиннее строки тоже сокращается.
+QStringList tileLines(const QFontMetricsF& metrics, const QString& text, qreal width, int maxLines) {
+    QStringList lines;
+    if (text.isEmpty() || width <= 0 || maxLines <= 0) return lines;
+
+    const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (words.isEmpty()) return lines;
+
+    const auto join = [&](int from, int to) {
+        QString line;
+        for (int i = from; i < to; ++i) {
+            if (!line.isEmpty()) line += QLatin1Char(' ');
+            line += words[i];
+        }
+        return line;
+    };
+
+    int first = 0;
+    while (first < words.size() && static_cast<int>(lines.size()) < maxLines) {
+        int last = first;
+        while (last + 1 < words.size() && metrics.horizontalAdvance(join(first, last + 2)) <= width) ++last;
+
+        QString line = join(first, last + 1);
+        if (metrics.horizontalAdvance(line) > width) {
+            // Слово длиннее строки: показываем то, что влезает, с многоточием.
+            line = metrics.elidedText(line, Qt::ElideRight, width);
+        } else if (last + 1 < words.size() && static_cast<int>(lines.size()) + 1 >= maxLines) {
+            // Последняя разрешённая строка, а текст ещё не кончился: многоточие в ней.
+            line = metrics.elidedText(join(first, words.size()), Qt::ElideRight, width);
+        }
+        lines.append(line);
+        first = last + 1;
+    }
+    return lines;
+}
+
+} // namespace
+
+TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const QString& text,
+                      const QFont& font) {
+    TileLayout layout;
+    layout.textAlign = style.textAlign;
+    layout.pixels = style.textSize.value_or(0);
+    if (rect.isEmpty()) return layout;
+
+    const QRectF content = tileContent(rect);
+    if (content.isEmpty()) return layout;
+
+    const QFontMetricsF metrics(font);
+    layout.lineHeight = static_cast<int>(metrics.height());
+    const int maxLines = layout.lineHeight > 0 ? style.textLines : 0;
+
+    // Значок — квадрат по меньшей стороне плитки; без значка в данных `icon` и `icon-text`
+    // решаются как `text` (план V6).
+    const qreal side = std::min(content.width(), content.height());
+    const bool icon = style.showsIcon(hasIcon);
+    const bool caption = !text.isEmpty() && (!icon || style.content != kContentIcon);
+    const qreal size = side * style.iconSizeFor();
+    const qreal gap = side * 0.04;
+
+    // Строки подписи занимают место первыми: значок получает то, что остаётся после них
+    // (так рисуются плитки 1000/1100, шаг V6). Строки ограничены высотой плитки.
+    int lines = 0;
+    if (caption) {
+        const qreal free = content.height() - gap;
+        lines = std::min(maxLines,
+                         static_cast<int>(free > 0 ? std::floor((free + kEpsilon) / static_cast<qreal>(layout.lineHeight)) : 0));
+    }
+
+    if (icon) {
+        if (style.iconPosition == kIconLeft) {
+            const qreal square = std::min(size, content.height());
+            layout.icon = QRectF(content.left(), content.center().y() - square / 2.0, square, square);
+            if (caption) layout.text = QRectF(layout.icon.right() + gap, content.top(),
+                                               content.right() - layout.icon.right() - gap, content.height());
+        } else {
+            // Две строки забирают место у значка (так рисуются плитки 1000/1100): значок
+            // уменьшается до того, что остаётся после строк подписи.
+            const qreal needed = static_cast<qreal>(lines) * layout.lineHeight + gap;
+            const qreal square = caption ? std::min(size, std::max<qreal>(0.0, content.height() - needed))
+                                         : size;
+            layout.icon = QRectF(content.center().x() - square / 2.0, content.top(), square, square);
+            if (caption) {
+                layout.text = square > 0 ? QRectF(content.left(), layout.icon.bottom() + gap, content.width(),
+                                                   content.bottom() - layout.icon.bottom() - gap)
+                                         : content;
+            }
+        }
+    } else if (caption) {
+        layout.text = content;
+    }
+
+    if (lines <= 0 || layout.text.isEmpty() || layout.lineHeight <= 0) return layout;
+
+    // Больше строк, чем помещается по высоте, не берём: подпись не выходит за плитку.
+    lines = std::min(lines,
+                     static_cast<int>(std::floor((layout.text.height() + kEpsilon) / static_cast<qreal>(layout.lineHeight))));
+    layout.lines = tileLines(metrics, text, layout.text.width(), lines);
+    if (layout.lines.isEmpty()) return layout;
+
+    // Область = занятая строками часть: блок строк по центру, если места больше.
+    const qreal block = static_cast<qreal>(layout.lines.size()) * layout.lineHeight;
+    const qreal top = layout.text.top() + std::max<qreal>(0.0, (layout.text.height() - block) / 2.0);
+    layout.text = QRectF(layout.text.left(), top, layout.text.width(), block);
+    return layout;
 }
 
 // ── миграция v1 → v2 (`zoneEditor:C5`) ───────────────────────────────────────

@@ -98,8 +98,8 @@ RemoteProfileDialog::RemoteProfileDialog(const QString& current, QWidget* parent
         summary->setVisible(hasSettings && id != current);
         if (hasSettings && id != current) {
             summary->setText(migration
-                ? tr("Devices, activities and button assignments will be migrated to the selected model.")
-                : tr("Only the target model will change."));
+                ? tr("The project is preserved. Commands and buttons will be adapted when exporting.")
+                : tr("The target is saved in the project. Export support depends on the model."));
         }
         const auto* profile = remoteProfile(modelId);
         const auto* model = catalogModel(modelId);

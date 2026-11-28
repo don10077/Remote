@@ -595,7 +595,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Page",
@@ -607,7 +607,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Clock",
@@ -619,7 +619,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "right"
+     "textAlign": "right"
     },
     {
      "id": "Battery",
@@ -676,7 +676,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Options",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#9bd46f"
     },
     {
@@ -690,7 +690,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Devices",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#f08a4b"
     }
    ]
@@ -698,6 +698,10 @@
   {
    "id": "activities",
    "role": "activity",
+   "cell": {
+    "iconPosition": "left",
+    "textLines": 1
+   },
    "ref": [
     232,
     290
@@ -721,7 +725,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Page",
@@ -733,7 +737,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Clock",
@@ -745,7 +749,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "right"
+     "textAlign": "right"
     },
     {
      "id": "Battery",
@@ -802,7 +806,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Options",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#9bd46f"
     },
     {
@@ -816,7 +820,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Devices",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#f08a4b"
     }
    ]
@@ -847,7 +851,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Page",
@@ -859,7 +863,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "left"
+     "textAlign": "left"
     },
     {
      "id": "Clock",
@@ -871,7 +875,7 @@
      ],
      "radius": 0,
      "kind": "ScreenLabel",
-     "align": "right"
+     "textAlign": "right"
     },
     {
      "id": "Battery",
@@ -961,7 +965,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Options",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#9bd46f"
     },
     {
@@ -975,7 +979,7 @@
      "radius": 0,
      "kind": "ScreenSide",
      "button": "Devices",
-     "align": "center",
+     "textAlign": "center",
      "textColor": "#f08a4b"
     }
    ]

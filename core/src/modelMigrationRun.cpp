@@ -29,10 +29,9 @@
 namespace harmony {
 namespace {
 
-/// Перенос формирует ссылки на последовательности цели. Писатель протоколов и кодов
-/// нужен отдельно для целевых моделей с Protocol Code.
+/// Экспортёры XML-семейств: Device Sequence и Protocol Code (архитектура 15).
 bool familyHasWriter(int architecture) {
-    return irStorageOf(architecture) == IrStorage::DeviceSequence;
+    return irStorageOf(architecture) == IrStorage::DeviceSequence || architecture == 15;
 }
 
 /// Имена ячеек экрана в том порядке, в каком их передал вызывающий (K4, A1):
@@ -94,6 +93,30 @@ std::vector<ReaderFacts> readerFacts(const ConfigDocument& source, MigrationRepo
             fact.pressPreSilenceMs = pressPreSilence;
             fact.holdPreSilenceMs = holdPreSilence;
 
+            // Родные записи уже содержат все варианты, паузы и повторы.
+            // Декодирование первого кадра здесь потеряло бы исполняемое поведение.
+            if (command.press) {
+                auto press = source.commandSequence(device.id, command.name, false);
+                if (!press) {
+                    report.add(MigrationKind::Command, command.name, MigrationOutcome::Reported,
+                               press.error().message, true);
+                    facts.commands.push_back(std::move(fact));
+                    continue;
+                }
+                fact.nativePress = std::move(*press);
+                if (command.hold) {
+                    auto hold = source.commandSequence(device.id, command.name, true);
+                    if (!hold) {
+                        report.add(MigrationKind::Command, command.name,
+                                   MigrationOutcome::Reported, hold.error().message, true);
+                    } else {
+                        fact.nativeHold = std::move(*hold);
+                    }
+                }
+                facts.commands.push_back(std::move(fact));
+                continue;
+            }
+
             const auto details = source.commandDetails(device.id, command.name);
             if (!details) {
                 report.add(MigrationKind::Command, command.name, MigrationOutcome::Reported,
@@ -109,15 +132,6 @@ std::vector<ReaderFacts> readerFacts(const ConfigDocument& source, MigrationRepo
                            "the reader named no signal for command “" + command.name + "”", true);
                 facts.commands.push_back(std::move(fact));
                 continue;
-            }
-
-            // Общий повтор (27.11): слова назвал читатель в записи Device Sequence; служба
-            // их не придумывает и передаёт X2 как есть — первый кадр для этого не подходит.
-            if (details->deviceSequence) {
-                const auto recorded = source.commandSequence(device.id, command.name, false);
-                if (recorded && !recorded->variants.empty()) {
-                    fact.sharedRepeatWords = recorded->variants.front().sharedRepeat;
-                }
             }
 
             // Протокол называет читатель по всему сигналу, а не только по первому кадру.
@@ -190,6 +204,11 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
         return std::unexpected(std::move(target.error()));
     }
     const ModelInfo target = modelInfo(input.targetModel);
+    const bool protocolCode = irStorageOf(target.architecture) == IrStorage::ProtocolCode;
+    if (protocolCode && input.source.irStorage() != IrStorage::ProtocolCode) {
+        return makeError(ErrorCode::Unsupported,
+            "device sequences cannot yet be exported as protocol codes without losing behaviour");
+    }
     if (auto tables = input.source.checkIrData(); !tables) {
         return std::unexpected(std::move(tables.error()));
     }
@@ -217,11 +236,23 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     }
 
     MigrationRun run;
-    const auto facts = readerFacts(input.source, run.migrated.report);
+    if (protocolCode) {
+        for (const auto& device : input.source.model().devices) {
+            for (const auto& command : device.commands) {
+                const auto details = input.source.commandDetails(device.id, command.name);
+                if (!details) return std::unexpected(details.error());
+                if (details->signal.durations.empty())
+                    return makeError(ErrorCode::Format, "the command produces an empty IR signal");
+            }
+        }
+    }
+    const auto facts = protocolCode ? std::vector<ReaderFacts>{}
+                                    : readerFacts(input.source, run.migrated.report);
 
     // X2: каждая команда получает номер раскладки цели, а не номер источника.
     std::vector<MigratedDeviceCommands> mapped;
     for (std::size_t index = 0; index < input.source.model().devices.size(); ++index) {
+        if (protocolCode) break;
         const auto& device = input.source.model().devices[index];
         const ReaderFacts* entry = nullptr;
         for (const auto& item : facts) {
@@ -270,7 +301,10 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
         }
     }
 
-    auto ssIr = formats::buildSsirSequences(run.table);
+    const auto originalFiles = input.source.documentFiles();
+    if (!originalFiles) return std::unexpected(originalFiles.error());
+    auto ssIr = protocolCode ? Result<formats::Bytes>(originalFiles->ssIr)
+                            : formats::buildSsirSequences(run.table);
     if (!ssIr) {
         return std::unexpected(std::move(ssIr.error()));
     }
@@ -297,6 +331,11 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     ConfigDocument::Files files;
     files.userConfiguration = std::move(xml);
     files.ssIr = std::move(*ssIr);
+    if (protocolCode) {
+        files.irProto = originalFiles->irProto;
+        files.actionLists = originalFiles->actionLists;
+        files.actionListsPresent = originalFiles->actionListsPresent;
+    }
     auto document = ConfigDocument::fromFiles(files, input.targetModel);
     if (!document) {
         return std::unexpected(std::move(document.error()));
@@ -320,6 +359,35 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     run.problems = assembled->check();
     if (run.ready()) run.package = std::move(*package);
     return run;
+}
+
+Result<MigrationRun> prepareRemoteExport(const MigrationInput& input) {
+    if (auto supported = checkMigrationTarget(input.targetModel); !supported)
+        return std::unexpected(supported.error());
+    if (!input.baseEzHex.empty()) {
+        const auto base = ConfigDocument::fromEzHex(input.baseEzHex, "target");
+        if (!base) return std::unexpected(base.error());
+        if (normalizedModelId(base->targetRemote()) != normalizedModelId(input.targetModel))
+            return makeError(ErrorCode::Unsupported, "the package base is for another remote");
+    }
+    auto active = input.source.activeConfiguration();
+    if (!active) return std::unexpected(active.error());
+    // При экспорте на исходную модель сохраняем её родные назначения и команды.
+    if (input.targetModel == active->targetRemote()) {
+        MigrationRun run;
+        run.migrated.target = active->model();
+        auto package = input.baseEzHex.empty() ? active->toEzHex(false)
+            : buildTargetPackage(input.baseEzHex, *active);
+        if (!package) return std::unexpected(package.error());
+        const auto reopened = ConfigDocument::fromEzHex(*package, "export");
+        if (!reopened) return std::unexpected(reopened.error());
+        run.problems = reopened->check();
+        if (run.ready()) run.package = std::move(*package);
+        return run;
+    }
+    return runModelMigration({.source = *active, .targetModel = input.targetModel,
+        .profileKeys = input.profileKeys, .deviceCells = input.deviceCells,
+        .activityCells = input.activityCells, .baseEzHex = input.baseEzHex});
 }
 
 Result<MigrationApply> applyMigration(const ConfigDocument& source, const MigrationRun& run) {

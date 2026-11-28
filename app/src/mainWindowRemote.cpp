@@ -138,7 +138,7 @@ void MainWindow::chooseRemote() {
     if ((remote_->busy() && !remote_->probing()) || property("usbRecoveryRunning").toBool()) {
         if (!remoteReady([this] { chooseRemote(); })) return;
     }
-    RemoteProfileDialog dialog(document_ ? QString::fromStdString(document_->targetRemote()) : selectedRemote_,
+    RemoteProfileDialog dialog(document_ ? QString::fromStdString(document_->exportTargetRemote()) : selectedRemote_,
                                this, document_ ? &document_->model() : nullptr);
     const int action = dialog.exec();
     if (action == RemoteProfileDialog::Migrate && document_) {
@@ -148,9 +148,9 @@ void MainWindow::chooseRemote() {
     if (action != QDialog::Accepted) return;
     const auto selected = dialog.selectedRemote().toStdString();
     if (document_) {
-        if (selected == document_->targetRemote()) return;
+        if (selected == document_->exportTargetRemote()) return;
         if (!applyEdit(tr("Change target remote"), [&selected](ConfigDocument& document) {
-                return document.setTargetRemote(selected);
+                return document.setExportTargetRemote(selected);
         })) return;
     }
     selectedRemote_ = QString::fromStdString(selected);
@@ -162,71 +162,66 @@ void MainWindow::chooseRemote() {
 }
 
 void MainWindow::migrateConfiguration(const QString& target) {
-    const QString title = tr("Migrate configuration");
-    const auto profile = profileNamesFor(target);
-    const auto run = runModelMigration({
-        .source = *document_, .targetModel = target.toStdString(), .profileKeys = profile.zones,
-        .deviceCells = profile.cells, .activityCells = profile.cells, .baseEzHex = {},
+    applyEdit(tr("Change target remote"), [&target](ConfigDocument& document) {
+        return document.setExportTargetRemote(target.toStdString());
     });
-    if (!run) {
-        QMessageBox::warning(this, title, labels::errorText(run.error()));
-        return;
-    }
+    updateTitle();
+}
 
-    const bool ready = run->ready() && !run->package.empty();
-    QDialog preview(this);
-    preview.setWindowTitle(title);
-    preview.resize(760, 480);
-    auto* layout = new QVBoxLayout(&preview);
-    auto* summary = new QLabel(ready
-        ? tr("Review the changes before applying the migration.")
-        : tr("The migration has blocking issues. Review the report below."), &preview);
-    summary->setWordWrap(true);
-    layout->addWidget(summary);
-
-    const auto outcomeText = [](MigrationOutcome outcome) {
-        switch (outcome) {
-        case MigrationOutcome::Carried: return tr("Transferred");
-        case MigrationOutcome::Converted: return tr("Converted");
-        case MigrationOutcome::Reported: return tr("Could not transfer");
+void MainWindow::exportConfiguration() {
+    if (!document_) return;
+    const auto target = document_->exportTargetRemote();
+    const auto profile = profileNamesFor(QString::fromStdString(target));
+    std::vector<std::uint8_t> base;
+    if (target != document_->targetRemote() || document_->identity().skin < 0) {
+        const auto file = QFileDialog::getOpenFileName(this, tr("Target remote configuration"),
+            library::lastDialogDir(), tr("Remote backup (*.EZHex *.ezhex *.remote.json)"));
+        if (file.isEmpty()) return;
+        auto snapshot = ConfigDocument::open(toPath(file));
+        if (!snapshot) {
+            QMessageBox::warning(this, tr("Export for remote"), labels::errorText(snapshot.error()));
+            return;
         }
-        return QString{};
-    };
-    QStringList lines;
-    for (const auto& problem : run->problems) {
-        lines.append(QStringLiteral("%1 · %2 · %3")
-                         .arg(problem.severity == Problem::Severity::Error ? tr("Error") : tr("Warning"),
-                              labels::errorText(problem.place), labels::errorText(problem.what)));
+        auto packed = snapshot->toEzHex(false);
+        if (!packed) {
+            QMessageBox::warning(this, tr("Export for remote"), labels::errorText(packed.error()));
+            return;
+        }
+        base = std::move(*packed);
     }
-    for (const auto& item : run->migrated.report.items) {
-        lines.append(QStringLiteral("%1 · %2 · %3")
-                         .arg(item.blocks ? tr("Blocks migration") : outcomeText(item.outcome),
-                              QString::fromStdString(item.name), QString::fromStdString(item.reason)));
-    }
-    auto* details = new QPlainTextEdit(lines.join(u'\n'), &preview);
-    details->setReadOnly(true);
-    layout->addWidget(details);
-    auto* buttons = new QDialogButtonBox(ready ? QDialogButtonBox::Cancel : QDialogButtonBox::Close,
-                                         &preview);
-    if (ready) {
-        buttons->addButton(tr("Apply migration"), QDialogButtonBox::AcceptRole);
-        connect(buttons, &QDialogButtonBox::accepted, &preview, &QDialog::accept);
-    }
-    connect(buttons, &QDialogButtonBox::rejected, &preview, &QDialog::reject);
-    layout->addWidget(buttons);
-    if (preview.exec() != QDialog::Accepted || !ready) return;
-
-    const std::string name = document_->name() + " - " + target.toStdString();
-    auto migrated = ConfigDocument::fromEzHex(run->package, name);
-    if (!migrated) {
-        QMessageBox::warning(this, title, labels::errorText(migrated.error()));
+    const auto result = prepareRemoteExport({.source = *document_, .targetModel = target,
+        .profileKeys = profile.zones, .deviceCells = profile.cells,
+        .activityCells = profile.cells, .baseEzHex = base});
+    if (!result || !result->ready() || result->package.empty()) {
+        QStringList errors;
+        if (!result) errors << labels::errorText(result.error());
+        else {
+            for (const auto& problem : result->problems)
+                errors << labels::errorText(problem.what);
+            for (const auto& item : result->migrated.report.reported())
+                errors << QString::fromStdString(item.name + ": " + item.reason);
+        }
+        QMessageBox::warning(this, tr("Export for remote"), errors.join('\n'));
         return;
     }
-    ++documentSerial_;
-    undoStack_.push(undo::replaceDocument(*document_, title.toStdString(), std::move(*migrated)));
-    journal::info(title);
-    configView_->refresh();
-    statusBar()->showMessage(tr("Migration applied. Use Save As to save the new configuration."), 8000);
+    auto file = QFileDialog::getSaveFileName(this, tr("Export for remote"),
+        QDir(library::lastDialogDir()).filePath(QString::fromStdString(document_->name()) +
+            "-" + QString::fromStdString(target) + ".EZHex"), tr("Harmony configuration (*.EZHex)"));
+    if (file.isEmpty()) return;
+    if (library::normalized(file) == library::normalized(fromPath(document_->location()))) {
+        QMessageBox::warning(this, tr("Export for remote"), tr("Choose a separate export file."));
+        return;
+    }
+    QSaveFile output(file);
+    const auto& bytes = result->package;
+    if (!output.open(QIODevice::WriteOnly) ||
+        output.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<qint64>(bytes.size())) != static_cast<qint64>(bytes.size()) ||
+        !output.commit()) {
+        QMessageBox::warning(this, tr("Export for remote"), output.errorString());
+        return;
+    }
+    statusBar()->showMessage(tr("Exported to %1").arg(QDir::toNativeSeparators(file)), 8000);
 }
 
 void MainWindow::saveCapture(const QByteArray& backup, const QString& modelId, const QString& check) {
@@ -374,13 +369,20 @@ void MainWindow::writeToRemote() {
         return;
     }
     // Право записи решает ядро (W1) — то же решение, что показывает подсказка кнопки.
-    const auto decision = harmony::canWriteTo(*document_);
+    const auto decision = document_->exportTargetRemote() == document_->targetRemote()
+        ? harmony::canWriteTo(*document_)
+        : harmony::canWriteTo(harmony::modelInfo(document_->exportTargetRemote()));
     if (decision.verdict != harmony::WriteVerdict::Allowed) {
         QMessageBox::warning(this, tr("Write to remote"), labels::writeVerdict(decision.verdict));
         return;
     }
     // Сначала — проверка: с ошибками часть кнопок на пульте молча не сработает.
-    const auto problems = document_->check();
+    auto active = document_->activeConfiguration();
+    if (!active) {
+        QMessageBox::warning(this, tr("Write to remote"), labels::errorText(active.error()));
+        return;
+    }
+    const auto problems = active->check();
     if (const auto errors = static_cast<qsizetype>(countProblems(problems, Problem::Severity::Error)); errors > 0) {
         const bool fixable = std::ranges::any_of(problems, [](const Problem& p) {
             return p.severity == Problem::Severity::Error && p.fixable();
@@ -423,9 +425,24 @@ void MainWindow::backupSaved(const QByteArray& ezhex, const QString& backupFile)
     const auto bytes = std::span(reinterpret_cast<const std::uint8_t*>(ezhex.constData()),
                                  static_cast<std::size_t>(ezhex.size()));
     auto current = ConfigDocument::fromEzHex(bytes, "remote");
+    // Настройки RF-бластеров — с пульта, как они сейчас: их меняют на самом пульте.
+    const auto profile = profileNamesFor(QString::fromStdString(document_->exportTargetRemote()));
+    auto exported = prepareRemoteExport({.source = *document_,
+        .targetModel = document_->exportTargetRemote(), .profileKeys = profile.zones,
+        .deviceCells = profile.cells, .activityCells = profile.cells, .baseEzHex = bytes});
+    if (!exported || !exported->ready() || exported->package.empty()) {
+        QMessageBox::warning(this, tr("Write to remote"), !exported
+            ? labels::errorText(exported.error()) : tr("The export has unresolved problems."));
+        return;
+    }
+    auto prepared = ConfigDocument::fromEzHex(exported->package, "remote");
+    if (!prepared) {
+        QMessageBox::warning(this, tr("Write to remote"), labels::errorText(prepared.error()));
+        return;
+    }
     std::vector<ConfigChange> changes;
     if (current) {
-        changes = compareConfigurations(*current, *document_);
+        changes = compareConfigurations(*current, *prepared);
     }
     WritePreviewDialog preview(changes, backupFile, this);
     if (preview.exec() != QDialog::Accepted) {
@@ -434,8 +451,7 @@ void MainWindow::backupSaved(const QByteArray& ezhex, const QString& backupFile)
                                  8000);
         return;
     }
-    // Настройки RF-бластеров — с пульта, как они сейчас: их меняют на самом пульте.
-    auto next = current ? document_->toEzHexKeepingRemoteRf(*current) : document_->toEzHex(true);
+    auto next = prepared->toEzHex(true);
     if (!current) {
         journal::warning(tr("The remote's configuration could not be read: RF blaster settings are written from "
                             "the open configuration"));

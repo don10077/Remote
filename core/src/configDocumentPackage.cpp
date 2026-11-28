@@ -278,6 +278,9 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
     // Право записи решает canWriteTo(): каталог (configWriteTested) и формат документа.
     // Профиль оформления на решение не влияет (W3). Формат записан в XML (SourceFormat),
     // поэтому сохранённый .EZHex откроется снова как хаб.
+    if (forRemote && exportTargetRemote() != targetRemote()) {
+        return makeError(ErrorCode::Unsupported, "export the project for its selected target first");
+    }
     if (forRemote) {
         const auto decision = canWriteTo(*this, grantedModel);
         if (decision.verdict != WriteVerdict::Allowed &&
@@ -287,7 +290,7 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
     }
     // На пульт — без помеченного «не отправлять».
     if (forRemote && hasNotSent()) {
-        return detail::remoteEzHex(*this);
+        return detail::remoteEzHex(*this, grantedModel);
     }
     if (forRemote) {
         for (const auto& device : model().devices) {
@@ -372,6 +375,7 @@ Result<void> ConfigDocument::saveAsEzHex(const std::filesystem::path& file) {
         impl_->actionLists = std::move(saved->impl_->actionLists);
     }
     impl_->ezhexFile = file;
+    impl_->projectFile.clear();
     impl_->importedFromBinary = false;
     impl_->folder.clear();
     const std::u8string stem = file.stem().u8string();
@@ -384,6 +388,7 @@ const std::filesystem::path& ConfigDocument::ezhexFile() const {
 }
 
 const std::filesystem::path& ConfigDocument::location() const {
+    if (!impl_->projectFile.empty()) return impl_->projectFile;
     return impl_->ezhexFile.empty() ? impl_->folder : impl_->ezhexFile;
 }
 

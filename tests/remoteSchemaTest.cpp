@@ -170,15 +170,15 @@ TEST(RemoteSchema, ShadowIsTakenFromTheFirstLevelAndDefaultsToFalse) {
                                   remoteWith(level("shadow", true))).shadow);
 }
 
-TEST(RemoteSchema, AlignIsTakenFromTheFirstLevelAndDefaultsToCenter) {
-    const auto cell = level("align", kAlignLeft);
-    const auto screen = screenWith(level("align", kAlignRight));
-    const auto remote = remoteWith(level("align", kAlignLeft));
+TEST(RemoteSchema, TextAlignIsTakenFromTheFirstLevelAndDefaultsToCenter) {
+    const auto cell = level("textAlign", kAlignLeft);
+    const auto screen = screenWith(level("textAlign", kAlignRight));
+    const auto remote = remoteWith(level("textAlign", kAlignLeft));
 
-    EXPECT_EQ(resolveCellStyle(cell, screen, remote).align, Qt::AlignLeft | Qt::AlignVCenter);
-    EXPECT_EQ(resolveCellStyle(QJsonObject(), screen, remote).align, Qt::AlignRight | Qt::AlignVCenter);
-    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), remote).align, Qt::AlignLeft | Qt::AlignVCenter);
-    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()).align,
+    EXPECT_EQ(resolveCellStyle(cell, screen, remote).textAlign, Qt::AlignLeft | Qt::AlignVCenter);
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), screen, remote).textAlign, Qt::AlignRight | Qt::AlignVCenter);
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), remote).textAlign, Qt::AlignLeft | Qt::AlignVCenter);
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()).textAlign,
               Qt::AlignHCenter | Qt::AlignVCenter);
 }
 
@@ -218,9 +218,9 @@ TEST(RemoteSchema, EmptyStringAndNullAreNotValues) {
     EXPECT_EQ(resolveCellStyle(level("color", QString()), screenWith(level("color", QString("#222222"))),
                                remoteWith(level("color", QString("#333333")))).color, QColor("#222222"));
 
-    // Пустые слова align и textWeight — не значения.
-    EXPECT_EQ(resolveCellStyle(level("align", QString()), screenWith(level("align", kAlignRight)),
-                               QJsonObject()).align, Qt::AlignRight | Qt::AlignVCenter);
+    // Пустые слова textAlign и textWeight — не значения.
+    EXPECT_EQ(resolveCellStyle(level("textAlign", QString()), screenWith(level("textAlign", kAlignRight)),
+                               QJsonObject()).textAlign, Qt::AlignRight | Qt::AlignVCenter);
     EXPECT_TRUE(resolveCellStyle(level("textWeight", QString()), screenWith(level("textWeight", kWeightNormal)),
                                  QJsonObject()).bold == false)
         << "пустая строка веса не должна перекрывать значение уровня экрана";
@@ -230,8 +230,8 @@ TEST(RemoteSchema, ValueNotFromTheListOfAllowedIsNotAValue) {
     const auto screen = screenWith(QJsonObject());
     const auto remote = remoteWith(QJsonObject());
 
-    EXPECT_EQ(resolveCellStyle(level("align", QString("middle")), screen, remote).align,
-              Qt::AlignHCenter | Qt::AlignVCenter) << text("middle") << " — не значение align";
+    EXPECT_EQ(resolveCellStyle(level("textAlign", QString("middle")), screen, remote).textAlign,
+              Qt::AlignHCenter | Qt::AlignVCenter) << text("middle") << " — не значение textAlign";
     EXPECT_TRUE(resolveCellStyle(level("textWeight", QString("heavy")), screen, remote).bold)
         << "heavy — не значение textWeight";
     EXPECT_EQ(resolveCellStyle(level("color", QString("not-a-colour")), screen, remote).color,
@@ -615,7 +615,7 @@ TEST(RemoteSchema, FullV2FixtureIsNotChanged) {
     cell["region"] = QString("body");
     cell["textColor"] = QString("#ffffff");
     cell["imageFit"] = QString("contain");
-    cell["align"] = QString("left");
+    cell["textAlign"] = QString("left");
     cell["textSize"] = 15.0;
     cell["textWeight"] = QString("normal");
     cell["shadow"] = true;
@@ -825,5 +825,31 @@ TEST(RemoteSchema, CellStyleUsesTheFontGroupForItsLabel) {
     const auto plain = resolveCellStyle(cellOf("ScreenPanel", "BandTop"), QJsonObject(), QJsonObject());
     EXPECT_FALSE(plain.textSize.has_value());
     EXPECT_TRUE(plain.bold);
+}
+
+// Шаг `V6c` (`zoneEditor:E7`): редактору нужно знать, с какого уровня каскада взято значение поля.
+TEST(RemoteSchema, StyleLevelNamesTheLevelTheValueComesFrom) {
+    // Профиль пульта: значения `tiles`; уровень ячейки и `cell` экрана передаются отдельно.
+    const QJsonObject remote = QJsonObject{{"tiles", QJsonObject{{"textLines", 1.0}}}};
+
+    EXPECT_TRUE(styleLevel(QJsonObject(), screenWith(QJsonObject()), remote, QStringLiteral("content")).isEmpty())
+        << "без значения на уровнях — встроенный дефолт";
+
+    EXPECT_EQ(styleLevel(QJsonObject(), screenWith(QJsonObject{{"iconPosition", QStringLiteral("left")}}), remote,
+                         QStringLiteral("iconPosition")), "screen");
+    EXPECT_EQ(styleLevel(QJsonObject(), screenWith(QJsonObject()), remote, QStringLiteral("textLines")), "tiles");
+
+    EXPECT_EQ(styleLevel(level("textLines", 1.0), screenWith(QJsonObject{{"textLines", 2.0}}), remote,
+                         QStringLiteral("textLines")), "cell") << "значение ячейки идёт раньше экрана";
+
+    // Пустая строка — не значение: уровень пропускается, значение берётся с следующего.
+    EXPECT_EQ(styleLevel(QJsonObject{{"iconPosition", QString()}},
+                         screenWith(QJsonObject{{"iconPosition", QStringLiteral("left")}}), remote,
+                         QStringLiteral("iconPosition")), "screen");
+
+    // Ячейка с ключом: источник — она, даже когда значения есть выше.
+    EXPECT_EQ(styleLevel(QJsonObject{{"iconPosition", QStringLiteral("center")}},
+                         screenWith(QJsonObject{{"iconPosition", QStringLiteral("left")}}), remote,
+                         QStringLiteral("iconPosition")), "cell");
 }
 

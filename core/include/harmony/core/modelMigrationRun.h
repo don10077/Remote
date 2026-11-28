@@ -80,6 +80,10 @@ struct MigrationRun {
  */
 [[nodiscard]] Result<MigrationRun> runModelMigration(const MigrationInput& input);
 
+/// Фильтрует включённые элементы на копии, проверяет зависимости и экспортирует цель.
+/// Исходный проект и ИК-таблицы не меняются.
+[[nodiscard]] Result<MigrationRun> prepareRemoteExport(const MigrationInput& input);
+
 /// Что Undo возвращает: модель и пакет, которые были у документа до переноса.
 struct MigrationApply {
     ConfigDocument document;                    ///< документ цели (применённый перенос)

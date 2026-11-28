@@ -75,29 +75,11 @@ bool ConfigDocument::hasNotSent() const {
 
 namespace detail {
 
-Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document) {
-    // Копия того, что сохранилось бы, — и из неё убирается помеченное.
-    auto saved = document.toEzHex(false);
-    if (!saved) {
-        return std::unexpected(std::move(saved.error()));
-    }
-    auto copy = ConfigDocument::fromEzHex(*saved, "remote");
-    if (!copy) {
-        return std::unexpected(std::move(copy.error()));
-    }
-    for (const auto& id : document.activitiesNotSent()) {
-        if (auto removed = copy->removeActivity(id); !removed) {
-            return std::unexpected(std::move(removed.error()));
-        }
-    }
-    for (const auto& device : document.model().devices) {
-        if (device.notSent) {
-            if (auto removed = copy->removeDevice(device.id); !removed) {
-                return std::unexpected(std::move(removed.error()));
-            }
-        }
-    }
-    return copy->toEzHex(true);
+Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document,
+                                           std::string_view grantedModel) {
+    auto copy = document.activeConfiguration();
+    if (!copy) return std::unexpected(copy.error());
+    return copy->toEzHex(true, grantedModel);
 }
 
 } // namespace detail
