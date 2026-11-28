@@ -164,7 +164,7 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
 
     const harmony::MigrationInput input{.source = *source, .targetModel = targetModel,
                                         .profileKeys = zones, .deviceCells = cells,
-                                        .activityCells = {}, .baseEzHex = baseBytes};
+                                        .activityCells = cells, .baseEzHex = baseBytes};
     const auto run = harmony::runModelMigration(input);
     if (!run) {
         std::cerr << "Error: " << run.error().message << "\n";

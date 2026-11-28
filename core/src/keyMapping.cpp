@@ -15,29 +15,13 @@
 
 namespace harmony {
 
-int firstFreePlace(const std::set<int>& used, int capacity) {
-    if (capacity <= 0) {
-        return -1;
-    }
+int firstFreePlace(const std::set<int>& used) {
     int position = 0;
-    while (position < capacity && used.count(position) != 0) {
-        ++position;
+    for (const int taken : used) {
+        if (taken > position) break;
+        if (taken == position) ++position;
     }
-    return position < capacity ? position : -1;
-}
-
-int capacityForScreen(std::span<const ScreenCell> cells, const std::string& screen) {
-    const bool fixedScreen = isFixedScreenRole(screen);
-    int capacity = 0;
-    for (const auto& cell : cells) {
-        if (cell.screen != screen) {
-            continue;
-        }
-        if ((fixedScreen && cell.fixed) || (!fixedScreen && !cell.fixed)) {
-            ++capacity;
-        }
-    }
-    return capacity;
+    return position;
 }
 
 namespace {
@@ -50,16 +34,6 @@ std::string screenFromCategory(const KeyNameInfo& info, const std::string& defau
         return "keypad";
     }
     return defaultScreen;
-}
-
-std::string noPlaceWarning(const std::string& screen, const std::string& name) {
-    if (isFixedScreenRole(screen)) {
-        return "the fixed screen “" + screen + "” has no place for “" + name + "”";
-    }
-    if (screen == "command") {
-        return "the command screen has no place for “" + name + "”";
-    }
-    return "the screen “" + screen + "” has no place for “" + name + "”";
 }
 
 } // namespace
@@ -91,43 +65,42 @@ std::vector<KeyPlacement> planKeyMapping(const ModelKeys& target,
             continue;
         }
 
-        // Именованная ячейка даёт все свои целевые места. Фиксированная ячейка не
-        // превращается в одну выбранную точку.
+        const auto* info = keyInfo(place.name);
+        const std::string screen = info ? screenFromCategory(*info, defaultScreen) : defaultScreen;
+        const ScreenCell* preferred = nullptr;
         for (const auto& cell : cells) {
             if (cell.key == place.name && cell.position >= 0) {
-                place.screen = cell.screen;
-                place.fixed = cell.fixed;
-                place.positions.push_back(cell.position);
-                used[place.screen].insert(cell.position);
+                if (!preferred) preferred = &cell;
+                if (cell.screen == screen) {
+                    preferred = &cell;
+                    break;
+                }
             }
         }
-        if (!place.positions.empty()) {
-            out.push_back(place);
-            continue;
-        }
-
-        const auto* info = keyInfo(place.name);
-        if (info == nullptr) {
-            place.warning = "the name “" + place.name + "” has no dictionary source";
-            out.push_back(place);
-            continue;
-        }
-
-        const std::string screen = screenFromCategory(*info, defaultScreen);
-        const int capacity = capacityForScreen(cells, screen);
-        const int position = firstFreePlace(used[screen], capacity);
-        if (position >= 0) {
-            place.screen = screen;
-            place.fixed = isFixedScreenRole(screen);
-            place.positions.push_back(position);
-            used[screen].insert(position);
-        } else {
-            place.warning = noPlaceWarning(screen, place.name);
+        place.screen = preferred ? preferred->screen : defaultScreen;
+        if (preferred) {
+            place.fixed = preferred->fixed;
+            for (const auto& cell : cells) {
+                if (cell.key == place.name && cell.position >= 0 &&
+                    cell.screen == place.screen && cell.fixed == place.fixed &&
+                    used[place.screen].insert(cell.position).second) {
+                    place.positions.push_back(cell.position);
+                }
+            }
         }
 
         out.push_back(place);
     }
 
+    for (auto& place : out) {
+        if (place.physical || !place.warning.empty() || !place.positions.empty()) continue;
+        place.fixed = false;
+        place.screen = defaultScreen;
+        auto& positions = used[place.screen];
+        const int position = firstFreePlace(positions);
+        positions.insert(position);
+        place.positions.push_back(position);
+    }
     return out;
 }
 

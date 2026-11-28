@@ -908,7 +908,7 @@ pugi::xml_node appendDevice(pugi::xml_node root, const std::string& id, const De
     pugi::xml_node anchor = last ? last : root.child("Controller");
     pugi::xml_node device = anchor ? root.insert_child_after("Device", anchor) : root.prepend_child("Device");
     appendText(device, "Id", id);
-    appendText(device, "Type", draft.type);
+    appendText(device, "Type", firmwareDeviceType(draft.type));
     appendText(device, "Manufacturer", draft.manufacturer);
     appendText(device, "Model", draft.model);
     appendText(device.append_child("Presentation"), "Label", draft.label);

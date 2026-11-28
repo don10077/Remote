@@ -405,8 +405,7 @@ TEST(ModelMigration, KeepsActivitiesAndDeviceReferences) {
 }
 
 // Имени нет как клавиши у цели — кнопка становится экранной с тем же именем.
-// Command slot даёт место; если command capacity закончилась, программа предупреждает
-// и не выдаёт место за пределами экрана.
+// Именованная кнопка получает место, следующие кнопки используют следующие страницы.
 TEST(ModelMigration, ReportsMissingKeysAndScreenChanges) {
     const auto keys = targetKeys({{"Power", std::nullopt, harmony::KeySource::Profile}});
     const std::vector<harmony::ScreenCell> deviceCells{cell("devices", "DVR", 0, false)};
@@ -423,18 +422,54 @@ TEST(ModelMigration, ReportsMissingKeysAndScreenChanges) {
     EXPECT_TRUE(placed->name.empty()) << "у цели такой клавиши нет — кнопка экранная";
     EXPECT_EQ(placed->position, 0);
 
-    // Exit: имени клавиши нет, command capacity уже занята DVR. Программа предупреждает
-    // и оставляет кнопку как есть, а не выдаёт место за пределами экрана.
     const auto* exit = result.report.find("Exit", MigrationKind::Button);
     ASSERT_NE(exit, nullptr) << "кнопка не потеряна молча";
-    EXPECT_EQ(exit->outcome, MigrationOutcome::Reported);
-    EXPECT_NE(exit->reason.find("no place"), std::string::npos)
-        << "отчёт показывает, что месту не хватило вместимости";
+    EXPECT_EQ(exit->outcome, MigrationOutcome::Converted);
 
     const Button* exitButton = findButton(result.target, "Exit");
     ASSERT_NE(exitButton, nullptr) << "кнопка не потеряна молча";
-    EXPECT_EQ(exitButton->position, 4) << "без места кнопка остаётся как в источнике";
+    EXPECT_EQ(exitButton->position, 1);
     EXPECT_FALSE(result.report.converted().empty());
+}
+
+TEST(ModelMigration, UsesNativeActivityGroupsAndUniquePagedDevicePositions) {
+    RemoteConfig source = sourceConfig();
+    const auto assignments = std::vector<Button>{
+        button("Number1", "", 0, "tv_DVR_Hold"),
+        button("Play", "", 0, "tv_DVR_Hold"),
+        button("Menu", "", 0, "tv_DVR_Hold"),
+    };
+    const auto tiles = std::vector<Button>{
+        button("", "First", 0, "tv_DVR_Hold"),
+        button("", "Second", 1, "tv_DVR_Hold"),
+    };
+    source.devices.front().controlGroups = {{"HardButtons", assignments}, {"Misc", tiles}};
+    source.activities.back().controlGroups = {{"HardButtons", assignments}, {"Misc", tiles}};
+    const std::vector<harmony::ScreenCell> cells{
+        cell("keypad", "Number1", 0, true),
+        cell("transport", "Play", 0, true),
+        cell("activity", "Menu", 0, false),
+        cell("devices", "Menu", 0, false),
+    };
+    const auto model = harmony::modelInfo("1100");
+    const auto result = harmony::migrateModel(source, model, targetKeys({}),
+                                              cells, cells, migratedCommands());
+    const auto& groups = result.target.devices.front().controlGroups;
+    ASSERT_EQ(groups.size(), 1U);
+    EXPECT_EQ(groups.front().name, "Misc");
+    ASSERT_EQ(groups.front().buttons.size(), 5U);
+    std::set<int> positions;
+    for (const auto& tile : groups.front().buttons) {
+        EXPECT_TRUE(tile.name.empty());
+        positions.insert(tile.position);
+    }
+    EXPECT_EQ(positions, (std::set<int>{0, 1, 2, 3, 4}));
+
+    const auto xml = harmony::migratedModelXml(result, model);
+    EXPECT_NE(xml.find("<ControlGroup name=\"Numbers\"><Button name=\"Number1\">"),
+              std::string::npos);
+    EXPECT_NE(xml.find("<ControlGroup name=\"Transport\"><Button name=\"Play\">"),
+              std::string::npos);
 }
 
 // Фиксированное имя не выбирает одно целевое место: если у имени несколько

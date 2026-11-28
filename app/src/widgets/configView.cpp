@@ -249,9 +249,6 @@ ConfigView::ConfigView(QWidget* parent) : QWidget(parent) {
     actionsLayout->setSpacing(8);
     renameButton_ = new QPushButton(tr("Rename…")); // как пункт меню: открывает окно ввода
     renameButton_->setObjectName("pageAction");
-    editActivityButton_ = new QPushButton(tr("Setup"));
-    editActivityButton_->setObjectName("pageAction");
-    editActivityButton_->setToolTip(tr("Devices, roles and inputs of the activity"));
     compareDevicesButton_ = new QPushButton(tr("Compare"));
     compareDevicesButton_->setObjectName("pageAction");
     compareDevicesButton_->setToolTip(tr("Compare the commands with another device and copy the ones you mark"));
@@ -268,17 +265,12 @@ ConfigView::ConfigView(QWidget* parent) : QWidget(parent) {
     removeButton_ = new QPushButton(tr("Delete"));
     removeButton_->setObjectName("pageActionDanger");
     for (QPushButton* button :
-         {renameButton_, editActivityButton_, compareDevicesButton_, replaceDeviceButton_, propertiesButton_}) {
+         {renameButton_, compareDevicesButton_, replaceDeviceButton_, propertiesButton_}) {
         button->setCursor(Qt::PointingHandCursor);
         actionsLayout->addWidget(button);
     }
     removeButton_->setCursor(Qt::PointingHandCursor);
     actionsLayout->addWidget(removeButton_);
-    connect(editActivityButton_, &QPushButton::clicked, this, [this] {
-        if (hasSelection_ && selectedKind_ == Item::Activity) {
-            emit activityEditRequested(QString::fromStdString(selectedId_));
-        }
-    });
     connect(activeSwitch_, &ToggleSwitch::clicked, this, [this](bool active) {
         if (hasSelection_) {
             emit notSentToggled(selectedKind_, QString::fromStdString(selectedId_), !active);
@@ -451,6 +443,8 @@ void ConfigView::select(Item item, const std::string& id) {
 }
 
 void ConfigView::refresh() {
+    // При замене документа адрес объекта сохраняется, а модель находится в новом Impl.
+    config_ = document_ != nullptr ? &document_->model() : nullptr;
     // Пересборка панели переключает пульт на активности; возвращаем прежний экран,
     // чтобы сохранение правки не меняло вид (например, не уводило на состав кнопок).
     const ScreenModeRestorer screenMode(*remote_);
@@ -539,8 +533,8 @@ void ConfigView::updateActions() {
         selectedKind_ == Item::Activity ? config_->findActivity(selectedId_) : nullptr;
     const bool powerOff = activity != nullptr && activity->isPowerOff();
     removeButton_->setEnabled(!powerOff);
-    editActivityButton_->setVisible(selectedKind_ == Item::Activity && !powerOff);
     const bool device = selectedKind_ == Item::Device;
+    renameButton_->setVisible(!device);
     compareDevicesButton_->setVisible(device);
     replaceDeviceButton_->setVisible(device);
     propertiesButton_->setVisible(!powerOff);

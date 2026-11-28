@@ -48,6 +48,22 @@ private:
     bool applied_ = true; ///< Правка уже применена при создании команды
 };
 
+/// Адрес документа сохраняется для соседних команд истории.
+class DocumentReplacement final : public UndoCommand {
+public:
+    DocumentReplacement(ConfigDocument& document, std::string text, ConfigDocument replacement)
+        : document_(document), text_(std::move(text)), other_(std::move(replacement)) {}
+
+    void redo() override { std::swap(document_, other_); }
+    void undo() override { redo(); }
+    [[nodiscard]] std::string text() const override { return text_; }
+
+private:
+    ConfigDocument& document_;
+    std::string text_;
+    ConfigDocument other_;
+};
+
 } // namespace
 
 Result<std::unique_ptr<UndoCommand>> editDocument(
@@ -65,6 +81,11 @@ Result<std::unique_ptr<UndoCommand>> editDocument(
     }
     return std::make_unique<DocumentEdit>(document, std::move(text), std::move(before),
                                           document.snapshot());
+}
+
+std::unique_ptr<UndoCommand> replaceDocument(ConfigDocument& document, std::string text,
+                                              ConfigDocument replacement) {
+    return std::make_unique<DocumentReplacement>(document, std::move(text), std::move(replacement));
 }
 
 } // namespace harmony::undo

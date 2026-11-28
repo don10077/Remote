@@ -8,6 +8,8 @@
 #include "harmony/core/modelMigrationRun.h"
 
 #include "actionLists.h"
+#include "configDocumentImpl.h"
+#include "xmlDom.h"
 #include "harmony/core/formats/ezhex.h"
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/ir/carrierVm.h"
@@ -19,6 +21,7 @@
 #include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -26,12 +29,10 @@
 namespace harmony {
 namespace {
 
-/// Семейства, чью конфигурацию писатель собирает, подтверждены настоящими файлами:
-/// 11 (файл 1100) и 15 (файл 900). У arch 14 в сохранённых дампах конфигурации нет —
-/// только блок <INFORMATION>, поэтому писателя нет. Это решение программы, его
-/// утверждает тест `ModelMigrationRun.RefusesFamilyWithoutWriter`.
+/// Перенос формирует ссылки на последовательности цели. Писатель протоколов и кодов
+/// нужен отдельно для целевых моделей с Protocol Code.
 bool familyHasWriter(int architecture) {
-    return architecture == 11 || architecture == 15;
+    return irStorageOf(architecture) == IrStorage::DeviceSequence;
 }
 
 /// Имена ячеек экрана в том порядке, в каком их передал вызывающий (K4, A1):
@@ -58,6 +59,14 @@ bool startsWith(const std::vector<std::uint16_t>& prefix, const std::vector<std:
     return prefix.size() < full.size() && std::equal(prefix.begin(), prefix.end(), full.begin());
 }
 
+/// Читает задержку из исходного XML, в пределах каталога настроек устройства.
+int timingMs(std::string_view text) {
+    int value = 0;
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, value);
+    return parsed.ec == std::errc{} && parsed.ptr == end && value >= 0 && value <= 10000 ? value : 0;
+}
+
 } // namespace
 
 bool MigrationRun::ready() const {
@@ -72,10 +81,18 @@ std::vector<ReaderFacts> readerFacts(const ConfigDocument& source, MigrationRepo
     for (const auto& device : source.model().devices) {
         ReaderFacts facts;
         facts.deviceId = device.id;
+        int pressPreSilence = 0;
+        int holdPreSilence = 0;
+        for (const auto& [key, value] : source.properties(PropertyScope::DeviceTiming, device.id)) {
+            if (key == "PressPreSilence") pressPreSilence = timingMs(value);
+            if (key == "HoldPreSilence") holdPreSilence = timingMs(value);
+        }
 
         for (const auto& command : device.commands) {
             SourceCommand fact;
             fact.name = command.name;
+            fact.pressPreSilenceMs = pressPreSilence;
+            fact.holdPreSilenceMs = holdPreSilence;
 
             const auto details = source.commandDetails(device.id, command.name);
             if (!details) {
@@ -154,38 +171,49 @@ std::vector<ReaderFacts> readerFacts(const ConfigDocument& source, MigrationRepo
     return out;
 }
 
-Result<MigrationRun> runModelMigration(const MigrationInput& input) {
-    const ModelInfo target = modelInfo(input.targetModel);
+Result<void> checkMigrationTarget(std::string_view targetModel) {
+    const ModelInfo target = modelInfo(targetModel);
     if (!target.known) {
         return makeError(ErrorCode::Unsupported, "the target model %1 is not in the catalog",
-                         {input.targetModel});
+                         {std::string(targetModel)});
     }
     if (!familyHasWriter(target.architecture)) {
         return makeError(ErrorCode::Unsupported,
                          "the target model %1 has no configuration writer for family %2",
-                         {input.targetModel, std::to_string(target.architecture)});
+                         {std::string(targetModel), std::to_string(target.architecture)});
     }
+    return {};
+}
+
+Result<MigrationRun> runModelMigration(const MigrationInput& input) {
+    if (auto target = checkMigrationTarget(input.targetModel); !target) {
+        return std::unexpected(std::move(target.error()));
+    }
+    const ModelInfo target = modelInfo(input.targetModel);
     if (auto tables = input.source.checkIrData(); !tables) {
         return std::unexpected(std::move(tables.error()));
     }
 
-    // Основа обязана быть чтением того же пульта, на который записывают (владелец 27.11).
-    const auto base = formats::parseEzHex(input.baseEzHex);
-    if (!base) {
-        return std::unexpected(std::move(base.error()));
-    }
-    const RemoteModel* baseModel = catalogModelBySkin(base->identity.skin);
-    if (baseModel == nullptr) {
-        return makeError(ErrorCode::Unsupported,
-                         "the package base names no catalog model (skin %1): a snapshot of the "
-                         "target remote is required",
-                         {std::to_string(base->identity.skin)});
-    }
-    if (normalizedModelId(baseModel->id) != normalizedModelId(input.targetModel)) {
-        return makeError(ErrorCode::Unsupported,
-                         "the base snapshot names model %1, not the target model %2: the base must "
-                         "be a read of the remote being written",
-                         {std::string(baseModel->id), input.targetModel});
+    // Снимок нужен для родного пакета. Редактируемый проект создаётся без него.
+    const bool project = input.baseEzHex.empty();
+    if (!project) {
+        const auto base = formats::parseEzHex(input.baseEzHex);
+        if (!base) {
+            return std::unexpected(std::move(base.error()));
+        }
+        const RemoteModel* baseModel = catalogModelBySkin(base->identity.skin);
+        if (baseModel == nullptr) {
+            return makeError(ErrorCode::Unsupported,
+                             "the package base names no catalog model (skin %1): a snapshot of the "
+                             "target remote is required",
+                             {std::to_string(base->identity.skin)});
+        }
+        if (normalizedModelId(baseModel->id) != normalizedModelId(input.targetModel)) {
+            return makeError(ErrorCode::Unsupported,
+                             "the base snapshot names model %1, not the target model %2: the base must "
+                             "be a read of the remote being written",
+                             {std::string(baseModel->id), input.targetModel});
+        }
     }
 
     MigrationRun run;
@@ -205,11 +233,16 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
         auto commands = mapIrCommands(entry->commands);
         remapCommandReferences(commands, static_cast<int>(index), 0);
 
-        // Таблица цели в том же порядке: команда без последовательности номера не получает.
+        // В родном SsIr.bin сначала идут нажатия, затем удержания в том же порядке.
         run.table.devices.push_back({});
-        for (const auto& command : commands) {
-            if (!command.sequence.variants.empty()) {
-                run.table.devices.back().push_back(command.sequence);
+        for (auto& command : commands) {
+            if (command.press) {
+                run.table.devices.back().push_back(std::move(command.sequence));
+            }
+        }
+        for (auto& command : commands) {
+            if (command.hold) {
+                run.table.devices.back().push_back(std::move(command.holdSequence));
             }
         }
         mapped.push_back(MigratedDeviceCommands{device.id, std::move(commands)});
@@ -251,8 +284,18 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
         xml = std::move(*synced);
     }
 
+    if (project) {
+        pugi::xml_document draft;
+        if (auto loaded = detail::loadDom(draft, xml); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        detail::setProperty(draft.child("Root").child("Properties"),
+                            detail::kMigrationDraftProperty, "true");
+        xml = detail::saveDom(draft);
+    }
+
     ConfigDocument::Files files;
-    files.userConfiguration = xml;
+    files.userConfiguration = std::move(xml);
     files.ssIr = std::move(*ssIr);
     auto document = ConfigDocument::fromFiles(files, input.targetModel);
     if (!document) {
@@ -261,18 +304,21 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     if (auto chosen = document->setTargetRemote(input.targetModel); !chosen) {
         return std::unexpected(std::move(chosen.error()));
     }
-    run.problems = document->check();
-
-    // Файл с потерями не собирается как готовый: вызывающий показывает отчёт и решает.
-    if (!run.ready()) {
+    if (run.migrated.report.blocksExport()) {
+        run.problems = document->check();
         return run;
     }
 
-    auto package = buildTargetPackage(input.baseEzHex, *document);
+    auto package = project ? document->toEzHex(false) : buildTargetPackage(input.baseEzHex, *document);
     if (!package) {
         return std::unexpected(std::move(package.error()));
     }
-    run.package = std::move(*package);
+    const auto assembled = ConfigDocument::fromEzHex(*package, input.targetModel);
+    if (!assembled) {
+        return std::unexpected(assembled.error());
+    }
+    run.problems = assembled->check();
+    if (run.ready()) run.package = std::move(*package);
     return run;
 }
 

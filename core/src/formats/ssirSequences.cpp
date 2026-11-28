@@ -338,7 +338,12 @@ SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
     SsirSequence sequence;
     sequence.carrierPeriodNs = static_cast<std::uint32_t>(
         std::lround(1e9 / std::max<std::uint32_t>(signal.frequency, 1)));
-    sequence.variants.push_back(variantFromSignal(signal));
+    sequence.carrierOnNs = sequence.carrierPeriodNs / 2;
+    auto variant = variantFromSignal(signal);
+    if (!variant.words.empty()) {
+        variant.words.insert(variant.words.end(), {0x0001, 0x0000});
+    }
+    sequence.variants.push_back(std::move(variant));
     return sequence;
 }
 

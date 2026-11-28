@@ -77,12 +77,13 @@ struct HubCodesReport {
     std::vector<std::string> skipped; ///< «устройство/команда: причина»
 };
 
-/// Данные нового устройства, которое создаётся с нуля (команды потом выучиваются).
+/// Основные поля устройства при создании и редактировании.
 struct DeviceDraft {
     std::string label;        ///< Имя на пульте
     std::string type = "Television"; ///< Тип («Television», «Receiver», ...)
     std::string manufacturer; ///< Производитель
     std::string model;        ///< Модель
+    bool operator==(const DeviceDraft&) const = default;
 };
 
 /**
@@ -336,6 +337,9 @@ public:
      * @return ErrorCode::NotFound — нет устройства; ErrorCode::Format — пустое имя.
      */
     [[nodiscard]] Result<void> setDeviceLabel(const std::string& deviceId, const std::string& label);
+
+    /// Меняет основные поля устройства, сохраняя его идентификатор и назначения.
+    [[nodiscard]] Result<void> setDeviceDetails(const std::string& deviceId, const DeviceDraft& draft);
 
     /**
      * @brief Переименовывает активность.

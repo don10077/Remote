@@ -12,6 +12,7 @@
  */
 
 #include "configDocumentImpl.h"
+#include "xmlDom.h"
 #include "harmony/core/formats/container.h"
 #include "harmony/core/remotePreferences.h"
 #include "harmony/core/writePolicy.h"
@@ -58,6 +59,25 @@ Bytes bytesOf(std::string_view text) {
     return {text.begin(), text.end()};
 }
 
+/// Исправляет старые имена типов в копии XML, которую получит пульт.
+Result<void> normalizeDeviceTypes(std::string& xml, const model::RemoteConfig& config) {
+    if (std::ranges::none_of(config.devices, [](const auto& device) {
+            return detail::firmwareDeviceType(device.type) != device.type;
+        })) {
+        return {};
+    }
+    pugi::xml_document document;
+    if (auto loaded = detail::loadDom(document, xml); !loaded) return loaded;
+    for (const auto& device : document.child("Root").children("Device")) {
+        auto type = device.child("Type").text();
+        const std::string_view old = type.get();
+        const auto canonical = detail::firmwareDeviceType(old);
+        if (canonical != old) type.set(canonical.data());
+    }
+    xml = detail::saveDom(document);
+    return {};
+}
+
 /**
  * @brief Права, с которыми пульт устанавливает файл.
  *
@@ -101,7 +121,7 @@ std::uint32_t remoteMode(const std::string& path) {
  * (с CRLF пульт не найдёт интерпретатор и отвергнет конфигурацию), .version и
  * манифест — с CRLF. Настроек пульта (platformconfig) нет: пульт оставит свои.
  */
-formats::ZipArchive skeleton(std::int64_t now) {
+formats::ZipArchive skeleton(std::int64_t now, bool includeInstaller = true) {
     static constexpr std::string_view kPreinstall =
         "#!/bin/sh\n\nif test -z \"$CONFIGHOME\"; then\n    CONFIGHOME=/usr/data\n    export CONFIGHOME\nfi\n\n"
         "rm -rf $CONFIGHOME/userconfig\n\n";
@@ -113,6 +133,7 @@ formats::ZipArchive skeleton(std::int64_t now) {
         archive.entries.push_back(formats::makeEntry(name, remoteMode(name), bytesOf(content), now));
     };
     add("userconfig/", {});
+    if (!includeInstaller) return archive;
     add(".version", "0x04 0x00 0x00 0x00\r\n");
     add(".preinstall", kPreinstall);
     add(".postinstall", kPostinstall);
@@ -286,8 +307,14 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
     if (!files) {
         return std::unexpected(std::move(files.error()));
     }
+    if (forRemote) {
+        if (auto types = normalizeDeviceTypes(files->userConfiguration, model()); !types) {
+            return std::unexpected(std::move(types.error()));
+        }
+    }
     const std::int64_t now = std::time(nullptr);
-    formats::ZipArchive archive = impl_->package ? impl_->package->archive : skeleton(now);
+    formats::ZipArchive archive = impl_->package ? impl_->package->archive
+        : skeleton(now, !detail::isMigrationDraft(model()));
     const bool programFileSet = impl_->package == nullptr || !impl_->package->fromPacket;
 
     // Файлы конфигурации: изменившиеся пересжимаются, остальные остаются байт в байт.
@@ -361,7 +388,7 @@ const std::filesystem::path& ConfigDocument::location() const {
 }
 
 formats::RemoteIdentity ConfigDocument::identity() const {
-    return impl_->package ? impl_->package->identity : formats::RemoteIdentity{};
+    return backend()->identity();
 }
 
 /// Запись `source/Original.EZHex` архива проекта (B3).

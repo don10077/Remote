@@ -80,6 +80,30 @@ TEST(ConfigEdit, RejectsEmptyLabelAndUnknownIds) {
     EXPECT_EQ(document.toXml(), before);  // при ошибке документ не меняется
 }
 
+TEST(ConfigEdit, ChangingDeviceTypeChangesOnlyItsXmlFieldAndSupportsUndo) {
+    auto document = openConfig();
+    const auto before = document.toXml();
+    auto expected = before;
+    const std::string oldType = "<Type>Receiver</Type>";
+    const auto offset = expected.find(oldType);
+    ASSERT_NE(offset, std::string::npos);
+    expected.replace(offset, oldType.size(), "<Type>MediaCenterPC</Type>");
+
+    harmony::undo::UndoStack history;
+    auto edit = harmony::undo::editDocument(document, "Change type", [&](ConfigDocument& doc) {
+        const auto* device = doc.model().findDevice(kReceiverId);
+        return doc.setDeviceDetails(kReceiverId,
+                                    {device->label, "MediaCenterPC", device->manufacturer, device->model});
+    });
+    ASSERT_TRUE(edit) << edit.error().message;
+    history.push(std::move(*edit));
+    EXPECT_EQ(document.toXml(), expected);
+    ASSERT_TRUE(history.undo());
+    EXPECT_EQ(document.toXml(), before);
+    ASSERT_TRUE(history.redo());
+    EXPECT_EQ(document.toXml(), expected);
+}
+
 TEST(ConfigEdit, MovesActivity) {
     ConfigDocument document = openConfig();
     const std::size_t total = document.model().activities.size();

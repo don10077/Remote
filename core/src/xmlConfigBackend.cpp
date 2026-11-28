@@ -38,6 +38,10 @@ public:
         return impl_.ezhexFile.empty() ? impl_.folder : impl_.ezhexFile;
     }
     [[nodiscard]] formats::RemoteIdentity identity() const override {
+        if (detail::isMigrationDraft(impl_.model)) {
+            return {.architecture = detail::targetModel(impl_).architecture, .skin = -1,
+                    .flash = {}, .board = {}, .softwareType = -1};
+        }
         return impl_.package ? impl_.package->identity : formats::RemoteIdentity{};
     }
     [[nodiscard]] BackendCapabilities capabilities() const override {
@@ -45,7 +49,8 @@ public:
         switch (format()) {
         case ConfigFormat::UserXml:
             // XML правится целиком и сохраняется в исходный .EZHex/ZIP.
-            caps.writeToRemote = true;
+            caps.writeToRemote = !detail::isMigrationDraft(impl_.model);
+            caps.identityKnown = caps.writeToRemote;
             caps.saveToSource = true;
             caps.deviceTypesFromUserXml = true;   // словарь имён типов собран по этому формату
             break;

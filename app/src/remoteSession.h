@@ -13,6 +13,7 @@
 #include "harmony/transport/linkFactory.h"
 #include "harmony/transport/remoteLink.h"
 
+#include <QMutex>
 #include <QObject>
 #include <QString>
 
@@ -49,7 +50,7 @@ public:
      * @param model Сводка модели (`modelInfo(id)`); модель не выбрана — связь выбирается
      *        по подключённому железу (путь `connect("auto")`, решение владельца 23.11.2026).
      */
-    void setModel(const harmony::ModelInfo& model) { model_ = model; }
+    void setModel(const harmony::ModelInfo& model);
 
     /**
      * @brief Читает любой читаемый пульт (модель определяется сама) в один файл *.remote.json
@@ -117,6 +118,8 @@ private:
 
     /// Текст отказа для модели, которая подключается не по USB-сети.
     [[nodiscard]] QString transferText() const;
+    /// @return Снимок модели для операций в фоновом потоке.
+    [[nodiscard]] harmony::ModelInfo currentModel() const;
 
     /// Сообщает окну состояние пульта из фонового потока.
     void reportState(bool connected, const QString& text);
@@ -125,6 +128,7 @@ private:
     void reportFailure(const Error& error);
 
     QThread* thread_ = nullptr;
+    mutable QMutex modelMutex_;
     harmony::ModelInfo model_;             ///< модель документа (setModel)
     std::atomic<bool> cancelled_{false};
     bool probing_ = false;       ///< Идёт проверка подключения (probe())

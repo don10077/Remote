@@ -52,6 +52,9 @@ inline constexpr std::string_view kEmptyText = "\xEE\x80\x80";
 /// Задаёт подпись <Presentation><Label>, создавая элементы при необходимости.
 void setLabel(pugi::xml_node owner, const std::string& label);
 
+/// Возвращает имя типа устройства, которому соответствует значок прошивки UserXml.
+[[nodiscard]] std::string_view firmwareDeviceType(std::string_view type);
+
 /**
  * @brief Добавляет текстовый элемент; пустой пишется парой тегов, как у пульта: <Label></Label>
  *        (через метку kEmptyText).

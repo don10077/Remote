@@ -45,4 +45,15 @@ namespace harmony::undo {
     ConfigDocument& document, std::string text,
     const std::function<Result<void>(ConfigDocument&)>& change);
 
+/**
+ * @brief Создаёт команду замены всего документа, включая путь сохранения.
+ * @param document Документ редактора, который живёт дольше команды.
+ * @param text Описание шага в истории.
+ * @param replacement Документ, который заменит текущий при добавлении команды в стек.
+ * @return Команда; отмена и повтор обменивают документы без повторного чтения файлов.
+ */
+[[nodiscard]] std::unique_ptr<UndoCommand> replaceDocument(ConfigDocument& document,
+                                                           std::string text,
+                                                           ConfigDocument replacement);
+
 } // namespace harmony::undo

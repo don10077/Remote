@@ -21,11 +21,15 @@
 
 #include "harmony/core/model/remoteConfig.h"
 #include "harmony/core/modelKeys.h"
+#include "harmony/core/profileKeys.h"
 
 #include <QString>
 #include <QStringList>
 
 namespace harmony::app {
+
+/// Имена и позиции клавиш из текущего снимка оформления модели.
+[[nodiscard]] harmony::ProfileNames profileNamesFor(const QString& modelId);
 
 /**
  * @brief Клавиши модели: зоны `Key` профиля → ячейки экранов → таблица семейства → конфигурация.

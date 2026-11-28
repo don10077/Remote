@@ -91,15 +91,26 @@ transport::ProgressHandler RemoteSession::progressHandler() {
 Result<transport::LinkChoice> RemoteSession::openLink(std::chrono::milliseconds connectTimeout) {
     transport::LinkTimings timings;
     if (connectTimeout.count() > 0) timings.connect = connectTimeout;
-    return transport::makeLink(model_, timings);
+    return transport::makeLink(currentModel(), timings);
+}
+
+void RemoteSession::setModel(const harmony::ModelInfo& model) {
+    const QMutexLocker lock(&modelMutex_);
+    model_ = model;
+}
+
+harmony::ModelInfo RemoteSession::currentModel() const {
+    const QMutexLocker lock(&modelMutex_);
+    return model_;
 }
 
 QString RemoteSession::transferText() const {
     // Модель подключается не по USB-сети: для неё остаётся путь передачи — чтение и сохранение
     // файла (readCapture), а эта операция требует связи.
+    const auto model = currentModel();
     return tr("%1 connects by %2: reading and saving go through the transfer path, this operation is not available for it")
-        .arg(QString::fromStdString(model_.name),
-             QString::fromStdString(std::string(harmony::linkName(model_.link))));
+        .arg(QString::fromStdString(model.name),
+             QString::fromStdString(std::string(harmony::linkName(model.link))));
 }
 
 void RemoteSession::reportState(bool connected, const QString& text) {

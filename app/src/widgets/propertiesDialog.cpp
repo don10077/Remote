@@ -4,13 +4,19 @@
  */
 
 #include "propertiesDialog.h"
+#include "../icons.h"
+#include "../labels.h"
+#include "../nameCheck.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -49,12 +55,10 @@ void addHeading(QTableWidget* table, const QString& text) {
 
 } // namespace
 
-PropertiesDialog::PropertiesDialog(const ConfigDocument& document, bool activity, const std::string& id,
-                                   const QString& title, QWidget* parent)
-    : QDialog(parent) {
-    setWindowTitle(tr("Properties — %1").arg(title));
-    resize(640, 600);
+PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity,
+                                   const std::string& id, QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto* hint = new QLabel(tr("The remote changes its behaviour by these settings. Hover a name to see what "
                                "it does. “Not set” removes the setting from the file: the remote then uses "
                                "its own default."),
@@ -77,14 +81,68 @@ PropertiesDialog::PropertiesDialog(const ConfigDocument& document, bool activity
         addSection(table, document, PropertyScope::Device, id);
     }
     layout->addWidget(table, 1);
+}
 
+PropertiesDialog::PropertiesDialog(const ConfigDocument& document, const std::string& id,
+                                   const QString& title, QWidget* parent) : QDialog(parent) {
+    setWindowTitle(tr("Properties — %1").arg(title));
+    resize(640, 600);
+    auto* layout = new QVBoxLayout(this);
+    auto* tabs = new QTabWidget(this);
+    auto* general = new QWidget(tabs);
+    auto* form = new QFormLayout(general);
+    const auto* device = document.model().findDevice(id);
+    if (device) original_ = {device->label, device->type, device->manufacturer, device->model};
+    name_ = new QLineEdit(qs(original_.label), general);
+    if (device) name_->setPlaceholderText(qs(device->displayName()));
+    type_ = new QComboBox(general);
+    const bool firmwareTypes = document.backend()->capabilities().deviceTypesFromUserXml;
+    if (firmwareTypes) {
+        for (const auto& type : labels::deviceTypes()) {
+            type_->addItem(icons::deviceType(type), labels::deviceType(type), qs(type));
+        }
+        type_->setToolTip(tr("The remote chooses its built-in icon from the device type."));
+    }
+    int selected = type_->findData(qs(original_.type));
+    if (selected < 0) {
+        const auto label = labels::deviceType(original_.type);
+        type_->addItem(icons::deviceType(original_.type),
+                       firmwareTypes ? QStringLiteral("%1 (%2)").arg(label, qs(original_.type)) : label,
+                       qs(original_.type));
+        selected = type_->count() - 1;
+    }
+    type_->setCurrentIndex(selected);
+    type_->setEnabled(firmwareTypes);
+    manufacturer_ = new QLineEdit(qs(original_.manufacturer), general);
+    model_ = new QLineEdit(qs(original_.model), general);
+    form->addRow(tr("Name:"), name_);
+    auto* nameProblem = new QLabel(tr("Another device already has this name: the remote shows only names."),
+                                  general);
+    nameProblem->setObjectName("fieldProblem");
+    nameProblem->setWordWrap(true);
+    nameProblem->hide();
+    form->addRow(QString(), nameProblem);
+    form->addRow(firmwareTypes ? tr("Type and icon") : tr("Type:"), type_);
+    form->addRow(tr("Manufacturer:"), manufacturer_);
+    form->addRow(tr("Model:"), model_);
+    tabs->addTab(general, tr("Basics"));
+    editor_ = new PropertiesEditor(document, false, id, tabs);
+    tabs->addTab(editor_, tr("Parameters"));
+    layout->addWidget(tabs, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    connect(name_, &QLineEdit::textChanged, this, [this, &document, id, nameProblem, buttons] {
+        const auto text = name_->text().trimmed();
+        const bool changed = text != qs(original_.label).trimmed();
+        const bool taken = changed && deviceNameTaken(document.model(), text, id);
+        nameProblem->setVisible(taken);
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(!changed || (!text.isEmpty() && !taken));
+    });
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
 }
 
-void PropertiesDialog::addSection(QTableWidget* table, const ConfigDocument& document, PropertyScope scope,
+void PropertiesEditor::addSection(QTableWidget* table, const ConfigDocument& document, PropertyScope scope,
                                   const std::string& id) {
     const auto present = document.properties(scope, id);
     auto valueIn = [&present](std::string_view name) {
@@ -158,7 +216,7 @@ void PropertiesDialog::addSection(QTableWidget* table, const ConfigDocument& doc
     std::ranges::move(section, std::back_inserter(rows_));
 }
 
-std::string PropertiesDialog::valueOf(const Row& row) {
+std::string PropertiesEditor::valueOf(const Row& row) {
     if (const auto* spin = qobject_cast<const QSpinBox*>(row.editor)) {
         return spin->value() == spin->minimum() ? std::string() : std::to_string(spin->value());
     }
@@ -171,7 +229,7 @@ std::string PropertiesDialog::valueOf(const Row& row) {
     return row.original;
 }
 
-std::vector<PropertiesDialog::Change> PropertiesDialog::changes() const {
+std::vector<PropertiesEditor::Change> PropertiesEditor::changes() const {
     std::vector<Change> out;
     for (const Row& row : rows_) {
         if (row.info != nullptr && row.info->readOnly) {
@@ -189,6 +247,20 @@ std::vector<PropertiesDialog::Change> PropertiesDialog::changes() const {
         }
     }
     return out;
+}
+
+std::optional<DeviceDraft> PropertiesDialog::deviceDetailsChange() const {
+    const auto editedText = [](const QLineEdit* field, const std::string& original) {
+        return field->text() == qs(original) ? original : field->text().trimmed().toStdString();
+    };
+    DeviceDraft draft{
+        .label = editedText(name_, original_.label),
+        .type = type_->currentData().toString().toStdString(),
+        .manufacturer = editedText(manufacturer_, original_.manufacturer),
+        .model = editedText(model_, original_.model),
+    };
+    if (draft == original_) return std::nullopt;
+    return draft;
 }
 
 } // namespace harmony::app

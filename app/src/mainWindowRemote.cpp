@@ -6,6 +6,7 @@
 #include "configLibrary.h"
 #include "documentSource.h"
 #include "labels.h"
+#include "modelKeysQt.h"
 #include "remoteSession.h"
 #include "remoteReadOutcome.h"
 #include "widgets/writePreviewDialog.h"
@@ -14,7 +15,9 @@
 #include "appSettings.h"
 #include "harmony/core/configDiff.h"
 #include "harmony/core/formats/remoteCapture.h"
+#include "harmony/core/modelMigrationRun.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/undo/documentEdit.h"
 #include "harmony/core/writePolicy.h"
 #include "harmony/transport/remoteServices.h"
 
@@ -23,6 +26,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFontDatabase>
+#include <QLabel>
 #include <QGuiApplication>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -130,11 +134,18 @@ void MainWindow::readFromRemote() {
 }
 
 void MainWindow::chooseRemote() {
-    if (!remoteReady([this] { chooseRemote(); })) return;
-    reloadRemoteResources();
+    // Выбор модели работает по уже загруженному каталогу, даже во время фоновой проверки.
+    if ((remote_->busy() && !remote_->probing()) || property("usbRecoveryRunning").toBool()) {
+        if (!remoteReady([this] { chooseRemote(); })) return;
+    }
     RemoteProfileDialog dialog(document_ ? QString::fromStdString(document_->targetRemote()) : selectedRemote_,
                                this, document_ ? &document_->model() : nullptr);
-    if (dialog.exec() != QDialog::Accepted) return;
+    const int action = dialog.exec();
+    if (action == RemoteProfileDialog::Migrate && document_) {
+        migrateConfiguration(dialog.selectedRemote());
+        return;
+    }
+    if (action != QDialog::Accepted) return;
     const auto selected = dialog.selectedRemote().toStdString();
     if (document_) {
         if (selected == document_->targetRemote()) return;
@@ -148,6 +159,74 @@ void MainWindow::chooseRemote() {
     if (usesUsbNet(selectedRemote_.toStdString())) {
         remote_->probe(); // иначе в шапке до следующей проверки (10 с) — надпись про USB HID
     }
+}
+
+void MainWindow::migrateConfiguration(const QString& target) {
+    const QString title = tr("Migrate configuration");
+    const auto profile = profileNamesFor(target);
+    const auto run = runModelMigration({
+        .source = *document_, .targetModel = target.toStdString(), .profileKeys = profile.zones,
+        .deviceCells = profile.cells, .activityCells = profile.cells, .baseEzHex = {},
+    });
+    if (!run) {
+        QMessageBox::warning(this, title, labels::errorText(run.error()));
+        return;
+    }
+
+    const bool ready = run->ready() && !run->package.empty();
+    QDialog preview(this);
+    preview.setWindowTitle(title);
+    preview.resize(760, 480);
+    auto* layout = new QVBoxLayout(&preview);
+    auto* summary = new QLabel(ready
+        ? tr("Review the changes before applying the migration.")
+        : tr("The migration has blocking issues. Review the report below."), &preview);
+    summary->setWordWrap(true);
+    layout->addWidget(summary);
+
+    const auto outcomeText = [](MigrationOutcome outcome) {
+        switch (outcome) {
+        case MigrationOutcome::Carried: return tr("Transferred");
+        case MigrationOutcome::Converted: return tr("Converted");
+        case MigrationOutcome::Reported: return tr("Could not transfer");
+        }
+        return QString{};
+    };
+    QStringList lines;
+    for (const auto& problem : run->problems) {
+        lines.append(QStringLiteral("%1 · %2 · %3")
+                         .arg(problem.severity == Problem::Severity::Error ? tr("Error") : tr("Warning"),
+                              labels::errorText(problem.place), labels::errorText(problem.what)));
+    }
+    for (const auto& item : run->migrated.report.items) {
+        lines.append(QStringLiteral("%1 · %2 · %3")
+                         .arg(item.blocks ? tr("Blocks migration") : outcomeText(item.outcome),
+                              QString::fromStdString(item.name), QString::fromStdString(item.reason)));
+    }
+    auto* details = new QPlainTextEdit(lines.join(u'\n'), &preview);
+    details->setReadOnly(true);
+    layout->addWidget(details);
+    auto* buttons = new QDialogButtonBox(ready ? QDialogButtonBox::Cancel : QDialogButtonBox::Close,
+                                         &preview);
+    if (ready) {
+        buttons->addButton(tr("Apply migration"), QDialogButtonBox::AcceptRole);
+        connect(buttons, &QDialogButtonBox::accepted, &preview, &QDialog::accept);
+    }
+    connect(buttons, &QDialogButtonBox::rejected, &preview, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (preview.exec() != QDialog::Accepted || !ready) return;
+
+    const std::string name = document_->name() + " - " + target.toStdString();
+    auto migrated = ConfigDocument::fromEzHex(run->package, name);
+    if (!migrated) {
+        QMessageBox::warning(this, title, labels::errorText(migrated.error()));
+        return;
+    }
+    ++documentSerial_;
+    undoStack_.push(undo::replaceDocument(*document_, title.toStdString(), std::move(*migrated)));
+    journal::info(title);
+    configView_->refresh();
+    statusBar()->showMessage(tr("Migration applied. Use Save As to save the new configuration."), 8000);
 }
 
 void MainWindow::saveCapture(const QByteArray& backup, const QString& modelId, const QString& check) {

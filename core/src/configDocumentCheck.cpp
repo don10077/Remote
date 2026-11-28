@@ -350,11 +350,13 @@ private:
         const auto names = buttonIcons(target);
         std::map<int, int> positions;
         for (const model::Button* button : buttons) {
-            const std::string label = button->label.empty() ? button->icon : button->label;
+            const bool positional = button->name.empty();
+            const std::string label = button->label.empty()
+                ? (positional ? button->icon : button->name) : button->label;
             Message place =
                 label.empty() ? say("%1 · screen %2", {name, std::to_string(button->position + 1)})
                               : say("%1 · %2", {name, label});
-            if (++positions[button->position] == 2) {
+            if (positional && ++positions[button->position] == 2) {
                 Problem& problem = warning(where, id, place,
                                            say("two screen buttons at place %1, only one is shown",
                                                {std::to_string(button->position + 1)}));
@@ -365,7 +367,7 @@ private:
                 Problem& problem = warning(where, id, place,
                                            say("the remote has no icon “%1”: the button is drawn blank",
                                                {button->icon}));
-                problem.softPosition = button->position;
+                if (positional) problem.softPosition = button->position;
             }
             if (isMacroAction(button->actionId)) {
                 continue; // шаги макроса проверяет checkMacros()
@@ -374,14 +376,18 @@ private:
             if (config_.findDevice(action.device) == nullptr) {
                 Problem& problem =
                     error(where, id, place, say("the screen button sends to a deleted device"));
-                problem.softPosition = button->position;
-                problem.fix = Problem::Fix::RemoveSoftButton;
+                if (positional) {
+                    problem.softPosition = button->position;
+                    problem.fix = Problem::Fix::RemoveSoftButton;
+                }
             } else if (!hasCommand(action.device, action.command)) {
                 Problem& problem = error(where, id, place,
                                          say("the screen button sends “%1”, %2 has no such command",
                                              {action.command, deviceName(action.device)}));
-                problem.softPosition = button->position;
-                problem.fix = Problem::Fix::RemoveSoftButton;
+                if (positional) {
+                    problem.softPosition = button->position;
+                    problem.fix = Problem::Fix::RemoveSoftButton;
+                }
             }
         }
     }

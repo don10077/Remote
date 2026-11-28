@@ -1,8 +1,8 @@
 #include "remoteProfileDialog.h"
 #include "aboutDialog.h"
-#include "../assignmentGate.h"
-#include "../modelKeysQt.h"
 #include "../remoteResources.h"
+#include "harmony/core/modelMigrationRun.h"
+#include "harmony/core/model/remoteConfig.h"
 #include "harmony/core/remoteCatalog.h"
 #include "harmony/core/remoteProfile.h"
 #include "../modern/remoteView.h"
@@ -52,14 +52,9 @@ RemoteProfileDialog::RemoteProfileDialog(const QString& current, QWidget* parent
         models_->addItem(tr("%1 (configuration error)").arg(id), id);
     models_->setCurrentIndex(models_->findData(current));
     if (models_->currentIndex() < 0) models_->setCurrentIndex(0);
-    // Про запись говорит решение ядра (canWriteTo), но строка статуса в этом окне
-    // удалена по указанию владельца.
-    auto* notice = new QLabel(tr("Devices, activities and IR codes are kept. Changing the target does not convert the remote's binary format."), this);
-    notice->setWordWrap(true);
     fields->addWidget(new QLabel(tr("Remote model:"), this));
     fields->addWidget(models_);
     fields->addSpacing(12);
-    fields->addWidget(notice);
     auto* summary = new QLabel(this);
     summary->setObjectName("modelChangeSummary");
     summary->setWordWrap(true);
@@ -88,32 +83,27 @@ RemoteProfileDialog::RemoteProfileDialog(const QString& current, QWidget* parent
     fields->addLayout(donateRow);
     fields->addSpacing(8);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    auto* confirm = buttons->button(QDialogButtonBox::Ok);
+    const bool hasSettings = config && (!config->devices.empty() || config->userActivityCount() != 0);
+    const auto canMigrate = [this, current, hasSettings] {
+        const auto id = selectedRemote();
+        return hasSettings && id != current && checkMigrationTarget(id.toStdString()).has_value();
+    };
     fields->addWidget(buttons);
     layout->addLayout(fields);
-    auto refresh = [this, image, buttons, summary, config, current] {
+    auto refresh = [this, image, confirm, summary, hasSettings, current, canMigrate] {
         const auto id = selectedRemote();
-        summary->setVisible(config && id != current);
-        if (config && id != current) {
-            const auto keys = modelKeysFor(id, config);
-            // C4: сводка называет те же клавиши, что даст предупреждение C1 после смены модели.
-            const auto missing = harmony::keysMissingOnModel(keys, *config);
-            QString names;
-            for (const auto& key : missing) {
-                if (!names.isEmpty()) names += QStringLiteral(", ");
-                names += QString::fromStdString(key);
-            }
-            summary->setText(keys.complete
-                ? tr("Assignments on keys not available on the selected model: %1 — %2. "
-                     "Assignments are kept and will appear as warnings. Press OK to change the target.")
-                    .arg(names)
-                    .arg(static_cast<qulonglong>(outsideModelAssignmentCount(keys, *config)))
-                : tr("The key list for the selected model is not complete; unavailable keys cannot be determined. "
-                     "Assignments are kept. Press OK to change the target."));
-        }
         const auto modelId = id.toStdString();
+        const bool migration = canMigrate();
+        summary->setVisible(hasSettings && id != current);
+        if (hasSettings && id != current) {
+            summary->setText(migration
+                ? tr("Devices, activities and button assignments will be migrated to the selected model.")
+                : tr("Only the target model will change."));
+        }
         const auto* profile = remoteProfile(modelId);
         const auto* model = catalogModel(modelId);
-        buttons->button(QDialogButtonBox::Ok)->setEnabled(id.isEmpty() || profile != nullptr || model != nullptr);
+        confirm->setEnabled(id.isEmpty() || profile != nullptr || model != nullptr);
         if (id.isEmpty()) {
             image->clear();
             return;
@@ -136,7 +126,9 @@ RemoteProfileDialog::RemoteProfileDialog(const QString& current, QWidget* parent
         image->setPixmap(photo.scaled(image->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     };
     connect(models_, &QComboBox::currentIndexChanged, this, refresh);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this, canMigrate] {
+        done(canMigrate() ? Migrate : QDialog::Accepted);
+    });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     refresh();
 }

@@ -321,6 +321,31 @@ TEST(ConfigEzHex, NewConfigBuildsCompletePackage) {
     EXPECT_EQ(reopened->model().activities.size(), 1U);
 }
 
+TEST(ConfigEzHex, UsesFirmwareDeviceTypesForNewAndExistingDevices) {
+    auto document = ConfigDocument::createNew("Types");
+    const auto media = document.createDevice({"Media player", "MediaCenter", "Dune", "Max"});
+    ASSERT_TRUE(media) << media.error().message;
+    EXPECT_EQ(document.model().findDevice(*media)->type, "MediaCenterPC");
+
+    auto legacyXml = document.toXml();
+    const auto type = legacyXml.find("<Type>MediaCenterPC</Type>");
+    ASSERT_NE(type, std::string::npos);
+    legacyXml.replace(type, std::string("<Type>MediaCenterPC</Type>").size(),
+                      "<Type>MediaCenter</Type>");
+    auto old = ConfigDocument::fromXml(legacyXml, "Legacy");
+    ASSERT_TRUE(old) << old.error().message;
+    const auto lighting = old->createDevice({"Lamp", "Lighting", "", ""});
+    ASSERT_TRUE(lighting) << lighting.error().message;
+    EXPECT_EQ(old->model().findDevice(*lighting)->type, "Light");
+
+    const auto bytes = old->toEzHex(true);
+    ASSERT_TRUE(bytes) << bytes.error().message;
+    const auto reopened = ConfigDocument::fromEzHex(*bytes, "Remote");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->model().findDevice(*media)->type, "MediaCenterPC");
+    EXPECT_EQ(old->model().findDevice(*media)->type, "MediaCenter");
+}
+
 TEST(ConfigEzHex, SaveAsEzHexBecomesLocation) {
     TempDir temp;
     auto document = ConfigDocument::open(kSampleDir);

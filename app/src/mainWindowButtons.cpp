@@ -41,7 +41,7 @@ void MainWindow::addActivity() {
         }
         return;
     }
-    ActivityDialog dialog(document_->model(), document_->targetRemote(), nullptr, this);
+    ActivityDialog dialog(*document_, nullptr, this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
@@ -467,14 +467,30 @@ void MainWindow::editActivity(const QString& activityId) {
     if (activity == nullptr) {
         return;
     }
-    ActivityDialog dialog(document_->model(), document_->targetRemote(), activity, this);
+    ActivityDialog dialog(*document_, activity, this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     const ActivityDraft draft = dialog.draft();
     const bool reassign = dialog.reassignButtons();
+    const bool composition = dialog.compositionChanged();
+    const auto changes = dialog.propertyChanges();
+    if (!composition && changes.empty()) return;
     applyEdit(tr("Edit “%1”").arg(QString::fromStdString(draft.label)),
-              [&](ConfigDocument& document) { return document.updateActivity(id, draft, reassign); });
+              [&](ConfigDocument& document) -> Result<void> {
+                  if (composition) {
+                      if (auto updated = document.updateActivity(id, draft, reassign); !updated) {
+                          return updated;
+                      }
+                  }
+                  for (const auto& change : changes) {
+                      if (auto set = document.setProperty(change.scope, id, change.name, change.value);
+                          !set) {
+                          return set;
+                      }
+                  }
+                  return {};
+              });
 }
 
 void MainWindow::moveActivity(const QString& id, int index) {

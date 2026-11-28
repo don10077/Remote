@@ -624,11 +624,6 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
-      <source>&lt;b&gt;Properties&lt;/b&gt;: pauses between key presses, repeat rate when a button is held, “always on” and other settings the remote reads.</source>
-      <translation>&lt;b&gt;Свойства&lt;/b&gt;: паузы между нажатиями, частота повтора при удержании кнопки, «всегда включено» и другие настройки, которые читает пульт.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/helpContent.cpp" />
       <source>&lt;b&gt;Read from remote&lt;/b&gt; (top right): reads the configuration from any connected remote and saves it as one file for analysis; the remote is not changed. See %1.</source>
       <translation>&lt;b&gt;Чтение с пульта&lt;/b&gt; (справа вверху): читает конфигурацию с любого подключённого пульта и сохраняет её одним файлом для разбора; пульт не изменяется. См. %1.</translation>
     </message>
@@ -913,11 +908,6 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>activity count undetermined</source>
       <translation>число активностей не определено</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowMenus.cpp" />
-      <source>Activity setup…</source>
-      <translation>Состав активности…</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
@@ -1208,6 +1198,7 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Another device already has this name: the remote shows only names.</source>
       <translation>У другого устройства уже есть такое имя, а пульт показывает только имена.</translation>
     </message>
@@ -1245,6 +1236,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Applied to the connected remote: %1.</source>
       <translation>Применено на подключённом пульте: %1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Apply migration</source>
+      <translation>Применить перенос</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
@@ -1330,11 +1326,6 @@ Add a device?</source>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
       <source>Assignment of “%1” cleared. Undo — %2</source>
       <translation>Назначение «%1» снято. Отменить — %2</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
-      <source>Assignments on keys not available on the selected model: %1 — %2. Assignments are kept and will appear as warnings. Press OK to change the target.</source>
-      <translation>Назначения на клавишах, которых нет у выбранной модели: %1 — %2. Назначения сохраняются и будут показаны предупреждениями. Нажмите OK, чтобы изменить цель.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
@@ -1455,6 +1446,11 @@ Add a device?</source>
       <translation>Основа:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>Basics</source>
+      <translation>Основное</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorShared.h" />
       <source>Battery</source>
@@ -1500,6 +1496,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Bits in order:</source>
       <translation>Биты по порядку:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Blocks migration</source>
+      <translation>Блокирует перенос</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2274,6 +2275,11 @@ Add a device?</source>
       <translation>Компоненты</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/activityDialog.cpp" />
+      <source>Composition</source>
+      <translation>Состав</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Computer</source>
       <translation>Компьютер</translation>
@@ -2476,6 +2482,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <source>Control:</source>
       <translation>Управление:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Converted</source>
+      <translation>Преобразовано</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowImport.cpp" />
@@ -2805,6 +2816,11 @@ Copy saved: %2</source>
       <translation>не удалось начать обучение ИК</translation>
     </message>
     <message>
+      <location filename="../../../app/src/main.cpp" />
+      <source>Could not start or activate the Harmony window.</source>
+      <translation>Не удалось запустить Harmony или показать уже открытое окно.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/appUpdater.cpp" />
       <source>Could not start the installer (Windows error %1).</source>
       <translation>Не удалось запустить установщик (ошибка Windows %1).</translation>
@@ -2818,6 +2834,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/windowsUsbConnection.cpp" />
       <source>Could not start USB connection recovery (Windows error %1).</source>
       <translation>Не удалось запустить восстановление USB-подключения (ошибка Windows %1).</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Could not transfer</source>
+      <translation>Не удалось перенести</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
@@ -3219,13 +3240,8 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
-      <source>Devices, activities and IR codes are kept. Changing the target does not convert the remote's binary format.</source>
-      <translation>Устройства, активности и ИК-коды сохраняются. Смена целевого пульта не преобразует его двоичный формат.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/configView.cpp" />
-      <source>Devices, roles and inputs of the activity</source>
-      <translation>Устройства, роли и входы активности</translation>
+      <source>Devices, activities and button assignments will be migrated to the selected model.</source>
+      <translation>Устройства, активности и назначения кнопок будут перенесены на выбранную модель.</translation>
     </message>
     <message>
       <location filename="../../../app/src/irDatabaseService.cpp" />
@@ -3413,11 +3429,6 @@ Copy saved: %2</source>
       <translation>Прежние состояния конфигурации: автосохранение, перед сохранением — и их восстановление</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/activityDialog.cpp" />
-      <source>Edit activity</source>
-      <translation>Изменить активность</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Edit button zones and screen layouts of a remote model on its photo</source>
       <translation>Редактировать зоны кнопок и раскладки экранов на фотографии пульта</translation>
@@ -3502,6 +3513,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>Entering a command by protocol</source>
       <translation>Ввод команды по протоколу</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Error</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -4333,6 +4349,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>рамка образа</translation>
     </message>
     <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>In &lt;b&gt;Properties&lt;/b&gt;, use “Basics” to change the name, type, manufacturer and model. Use “Parameters” for timing, power behaviour and other settings.</source>
+      <translation>В окне &lt;b&gt;Свойства&lt;/b&gt; на вкладке «Основное» можно изменить имя, тип, производителя и модель. Задержки, питание и другие настройки находятся на вкладке «Параметры».</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>in activities: %1</source>
       <translation>в активностях: %1</translation>
@@ -4883,6 +4904,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Manufacturer:</source>
       <translation>Производитель:</translation>
     </message>
@@ -4947,6 +4969,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Неверный размер, идентификатор или контрольная сумма конфигурации MH</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Migrate configuration</source>
+      <translation>Перенос конфигурации</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Migration applied. Use Save As to save the new configuration.</source>
+      <translation>Перенос применён. Сохраните новую конфигурацию командой «Сохранить как».</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>MiniDisc</source>
       <translation>MiniDisc</translation>
@@ -5003,6 +5035,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Model:</source>
       <translation>Модель:</translation>
     </message>
@@ -5105,6 +5138,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Name:</source>
@@ -5713,6 +5747,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Только выбранную: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
+      <source>Only the target model will change.</source>
+      <translation>Изменится только целевая модель.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/startDialog.cpp" />
       <source>Open</source>
       <translation>Открыть</translation>
@@ -5921,6 +5960,12 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../transport/src/usbnet.cpp" />
       <source>parameter length %1 cannot be encoded</source>
       <translation>длину параметра %1 нельзя закодировать</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/activityDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>Parameters</source>
+      <translation>Параметры</translation>
     </message>
     <message>
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
@@ -6284,6 +6329,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Проектор</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Properties</source>
@@ -6300,6 +6346,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Свойства «%1»</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Properties — %1</source>
       <translation>Свойства — %1</translation>
@@ -7077,6 +7124,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Сохранять остановку</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Review the changes before applying the migration.</source>
+      <translation>Проверьте изменения перед переносом.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Right</source>
       <translation>Вправо</translation>
@@ -7564,11 +7616,6 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Settings…</source>
       <translation>Настройки…</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/configView.cpp" />
-      <source>Setup</source>
-      <translation>Состав</translation>
     </message>
     <message>
       <location filename="../../../app/src/linuxUsbSetup.cpp" />
@@ -8321,6 +8368,11 @@ Learn commands from the original remote now?</source>
       <translation>Устройство, на котором видно картинку</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentEdit.cpp" />
+      <source>the device type cannot be empty</source>
+      <translation>тип устройства не может быть пустым</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>The device “%1” is used in activities: %2.
 
@@ -8592,11 +8644,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>База ИК-кодов ещё не проиндексирована. Скачайте файлы архива Logitech (или укажите папку с ними) и один раз проиндексируйте их в «Настройки → База ИК-кодов».</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
-      <source>The key list for the selected model is not complete; unavailable keys cannot be determined. Assignments are kept. Press OK to change the target.</source>
-      <translation>Список клавиш выбранной модели неполный; недоступные клавиши определить нельзя. Назначения сохраняются. Нажмите OK, чтобы сменить целевой пульт.</translation>
-    </message>
-    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the key sends a command to another device — device keys work only for the device itself</source>
       <translation>кнопка шлёт команду другому устройству — кнопки устройства работают только для него самого</translation>
@@ -8650,6 +8697,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the migrated file is not ready to write: %1</source>
       <translation>перенесённый файл не готов к записи: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>The migration has blocking issues. Review the report below.</source>
+      <translation>Перенос остановлен. Подробности в отчёте.</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
@@ -8827,6 +8879,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>The remote changes its behaviour by these settings. Hover a name to see what it does. “Not set” removes the setting from the file: the remote then uses its own default.</source>
       <translation>По этим настройкам пульт меняет поведение. Наведите на название — появится пояснение. «Не задано» убирает настройку из файла: пульт возьмёт своё значение по умолчанию.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>The remote chooses its built-in icon from the device type.</source>
+      <translation>Пульт выбирает встроенный значок по типу устройства.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/welcomePage.cpp" />
@@ -9540,6 +9597,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Сенсорный экран</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Transferred</source>
+      <translation>Перенесено</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Translation template</source>
       <translation>Заготовка перевода</translation>
@@ -9656,6 +9718,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Тип</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>Type and icon</source>
+      <translation>Тип и значок</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
       <source>Type at least two letters.</source>
       <translation>Введите хотя бы две буквы.</translation>
@@ -9663,6 +9730,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Type:</source>
       <translation>Тип:</translation>
     </message>
@@ -9853,6 +9921,16 @@ They will not be sent to the remote either. When the device is made active again
       <translation>USB-сеть</translation>
     </message>
     <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>Use the “Parameters” tab in “Properties” to set the start page, select whether to turn off unused devices, or send Play at start.</source>
+      <translation>На вкладке «Параметры» в «Свойствах» задаются начальная страница, выключение неиспользуемых устройств и команда Play при запуске.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>Use “Edit → Add activity…” to create an activity. To change its devices, inputs and roles, open “Properties” and select the “Composition” tab.</source>
+      <translation>Чтобы создать активность, выберите «Правка → Добавить активность…». Устройства, входы и роли можно изменить на вкладке «Состав» в окне «Свойства».</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>V.Center</source>
       <translation>По вертикали</translation>
@@ -9968,6 +10046,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Wait for the current remote operation to finish.</source>
       <translation>Дождитесь окончания текущей операции с пультом.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Warning</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -10383,11 +10466,6 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
-      <source>“Edit → Add activity…” creates an activity, “Setup” on its page changes it: the devices it needs, the inputs at start and the roles — which device controls the volume, which shows the picture and which is controlled by menu, arrows and playback buttons. By the roles the program assigns the remote's buttons.</source>
-      <translation>«Правка → Добавить активность…» создаёт активность, «Состав» на её странице меняет её: нужные устройства, входы при запуске и роли — какое устройство управляет громкостью, какое показывает картинку и каким управляют меню, стрелки и кнопки воспроизведения. По ролям программа назначает кнопки пульта.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/helpContent.cpp" />
       <source>“Edit → Add device…” opens a window with several ways:</source>
       <translation>«Правка → Добавить устройство…» открывает окно с несколькими способами:</translation>
     </message>
@@ -10425,11 +10503,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/helpContent.cpp" />
       <source>“Power…” describes how the remote turns the device on and off: separate on and off commands, one toggle button or manually, and the pause after turning on. “Inputs…” describes how inputs are selected: a command for each or one command in a cycle. “…” next to an action opens its steps: several commands and pauses.</source>
       <translation>«Питание…» описывает, как пульт включает и выключает устройство: отдельными командами включения и выключения, одной кнопкой-переключателем или вручную, и паузу после включения. «Входы…» описывает, как выбираются входы: своей командой для каждого или одной командой по кругу. «…» рядом с действием открывает его шаги: несколько команд и пауз.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/helpContent.cpp" />
-      <source>“Properties” holds what the remote reads from the activity besides buttons: the start page, turning off devices that are not needed, Play at start and so on.</source>
-      <translation>В «Свойствах» — то, что пульт читает из активности помимо кнопок: начальная страница, выключение ненужных устройств, Play при запуске и так далее.</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />

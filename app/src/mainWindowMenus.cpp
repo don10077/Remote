@@ -37,7 +37,6 @@
 #include <QApplication>
 #include <QMenu>
 #include <QMenuBar>
-#include <QProcess>
 #include <QMessageBox>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -247,7 +246,7 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
     rename->setShortcut(Qt::Key_F2);
     QAction* remove = edit->addAction(tr("Delete…"));
     remove->setShortcut(QKeySequence::Delete);
-    QAction* compose = edit->addAction(tr("Activity setup…"));
+    QAction* properties = edit->addAction(tr("Properties"));
     edit->addSeparator();
     QAction* addDevice = edit->addAction(tr("Add device…"));
     QAction* newDevice = edit->addAction(tr("New device…"));
@@ -272,9 +271,10 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
         cut->setEnabled(canCopy(true));
         copy->setEnabled(canCopy(false));
         paste->setEnabled(canPaste());
-        rename->setEnabled(selected.has_value());
+        rename->setVisible(activity);
+        rename->setEnabled(activity && !powerOff);
         remove->setEnabled(selected.has_value() && !powerOff);
-        compose->setEnabled(activity && !powerOff);
+        properties->setEnabled(selected.has_value() && !powerOff);
         learn->setEnabled(open && selected && selected->kind == ConfigView::Item::Device &&
                           document_->checkIrEditing().has_value());
         for (QAction* action : {addDevice, newDevice, addActivity}) {
@@ -283,14 +283,20 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
     });
     // После закрытия меню пункты снова включены: горячие клавиши проверяют всё сами.
     connect(edit, &QMenu::aboutToHide, this, [=] {
-        for (QAction* action : {undoAction, redoAction, cut, copy, paste, rename, remove, compose, addDevice,
+        rename->setVisible(true);
+        for (QAction* action : {undoAction, redoAction, cut, copy, paste, rename, remove, properties, addDevice,
                                 newDevice, addActivity, learn}) {
             action->setEnabled(true);
         }
     });
     connect(rename, &QAction::triggered, this, [this] {
         if (const auto selected = configView_->selection()) {
-            renameItem(selected->kind, QString::fromStdString(selected->id));
+            const auto id = QString::fromStdString(selected->id);
+            if (selected->kind == ConfigView::Item::Activity) {
+                renameItem(selected->kind, id);
+            } else {
+                editProperties(selected->kind, id);
+            }
         }
     });
     connect(remove, &QAction::triggered, this, [this] {
@@ -298,9 +304,9 @@ void MainWindow::createMenuBar(const QList<QAction*>& openActions, QAction* quit
             removeItem(selected->kind, QString::fromStdString(selected->id));
         }
     });
-    connect(compose, &QAction::triggered, this, [this] {
-        if (const auto selected = configView_->selection(); selected && selected->kind == ConfigView::Item::Activity) {
-            editActivity(QString::fromStdString(selected->id));
+    connect(properties, &QAction::triggered, this, [this] {
+        if (const auto selected = configView_->selection()) {
+            editProperties(selected->kind, QString::fromStdString(selected->id));
         }
     });
     connect(addDevice, &QAction::triggered, this, &MainWindow::addDevices);
@@ -413,8 +419,7 @@ void MainWindow::showSettings(SettingsPage page) {
                                               tr("The new language takes effect after a restart. Restart now?"));
     if (answer == QMessageBox::Yes && confirmDiscard()) {
         undoStack_.setClean(); // уже спросили о несохранённых изменениях
-        QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1));
-        close();
+        restartRequested_ = close();
     }
 }
 

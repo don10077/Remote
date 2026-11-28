@@ -165,16 +165,14 @@ QString HelpText::activities() {
     return para(tr("An activity is what you do: “Watch TV”, “Listen to music”. When it starts, the remote "
                    "turns on the ticked devices, turns off the others and switches their inputs.")) +
            heading(tr("Setting up")) +
-           para(tr("“Edit → Add activity…” creates an activity, “Setup” on its page changes it: the devices "
-                   "it needs, the inputs at start and the roles — which device controls the volume, which "
-                   "shows the picture and which is controlled by menu, arrows and playback buttons. By "
-                   "the roles the program assigns the remote's buttons.")) +
+           para(tr("Use “Edit → Add activity…” to create an activity. To change its devices, inputs and "
+                   "roles, open “Properties” and select the “Composition” tab.")) +
            para(tr("The “Devices” tab shows how each device is powered and which role it has; the "
                    "“Buttons” tab — what the buttons do in this activity (see %1).")
                     .arg(ref(Topic::Buttons))) +
            heading(tr("Properties and the Active switch")) +
-           para(tr("“Properties” holds what the remote reads from the activity besides buttons: the start "
-                   "page, turning off devices that are not needed, Play at start and so on.")) +
+           para(tr("Use the “Parameters” tab in “Properties” to set the start page, select whether to "
+                   "turn off unused devices, or send Play at start.")) +
            para(tr("The “Active” switch next to the name keeps the activity in the configuration but does "
                    "not write it to the remote.")) +
            note(tr("The activity that turns everything off is needed by the remote: it cannot be deleted or "
@@ -198,8 +196,8 @@ QString HelpText::devices() {
                     "protocol (see %1).")
                      .arg(ref(Topic::Commands))}) +
            heading(tr("On the device page")) +
-           list({tr("<b>Properties</b>: pauses between key presses, repeat rate when a button is held, "
-                    "“always on” and other settings the remote reads."),
+           list({tr("In <b>Properties</b>, use “Basics” to change the name, type, manufacturer and model. "
+                    "Use “Parameters” for timing, power behaviour and other settings."),
                  tr("<b>Compare</b>: the commands of two devices side by side; the marked ones can be copied "
                     "from one to the other."),
                  tr("<b>Replace</b>: a new TV instead of the old one. Power, roles, inputs, buttons and macro "

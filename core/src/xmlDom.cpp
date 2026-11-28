@@ -11,6 +11,13 @@
 
 namespace harmony::detail {
 
+std::string_view firmwareDeviceType(std::string_view type) {
+    // Имена из таблицы типов app-main.swf Harmony 900.
+    if (type == "MediaCenter") return "MediaCenterPC";
+    if (type == "Lighting") return "Light";
+    return type;
+}
+
 namespace {
 
 /**

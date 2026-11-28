@@ -15,6 +15,8 @@
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/ir/nativeProtocol.h"
 #include "harmony/core/keyMapping.h"
+#include "harmony/core/undo/documentEdit.h"
+#include "harmony/core/writePolicy.h"
 
 #include <gtest/gtest.h>
 
@@ -230,6 +232,10 @@ TEST(ModelMigrationRun, RefusesFamilyWithoutWriter) {
     EXPECT_NE(result.error().message.find("writer"), std::string::npos) << result.error().message;
 }
 
+TEST(ModelMigrationRun, ProtocolCodeDestinationDoesNotAdvertiseMigration) {
+    EXPECT_FALSE(harmony::checkMigrationTarget("900"));
+}
+
 // Основа обязана быть снимком того пульта, на который записывают: снимок 1000 добавил бы
 // в файл чужого пользователя и чужой контроллер.
 TEST(ModelMigrationRun, RefusesBaseOfAnotherRemote) {
@@ -343,6 +349,38 @@ TEST(ModelMigrationRun, CancelKeepsOriginalDocument) {
     EXPECT_EQ(source->targetRemote(), beforeModel);
 }
 
+TEST(ModelMigrationRun, PreparesAndReopensAnEditableProjectWithoutARemoteBackup) {
+    const auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    const auto run = harmony::runModelMigration(input(*source, "1100", kDeviceCells, {}));
+    ASSERT_TRUE(run) << run.error().message;
+    ASSERT_TRUE(run->ready());
+    ASSERT_FALSE(run->package.empty());
+
+    const auto container = harmony::formats::parseEzHex(run->package);
+    ASSERT_TRUE(container);
+    EXPECT_EQ(container->identity.skin, -1);
+    const auto archive = harmony::formats::readZip(container->payload);
+    ASSERT_TRUE(archive);
+    EXPECT_EQ(archive->find(".preinstall"), nullptr);
+    EXPECT_EQ(archive->find("userconfig/ActionLists.xml"), nullptr);
+
+    const auto project = ConfigDocument::fromEzHex(run->package, "Project");
+    ASSERT_TRUE(project) << project.error().message;
+    EXPECT_EQ(project->targetRemote(), "1100");
+    ASSERT_EQ(project->model().devices.size(), 1U);
+    EXPECT_EQ(project->model().devices.front().commands.size(), 2U);
+    EXPECT_EQ(harmony::canWriteTo(*project, "1100").verdict, harmony::WriteVerdict::WrongFormat);
+    EXPECT_FALSE(project->toEzHex(true, "1100"));
+
+    const auto saved = project->toEzHex(false);
+    ASSERT_TRUE(saved) << saved.error().message;
+    const auto reopened = ConfigDocument::fromEzHex(*saved, "Reopened");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->targetRemote(), "1100");
+    EXPECT_EQ(harmony::canWriteTo(*reopened).verdict, harmony::WriteVerdict::WrongFormat);
+}
+
 // Готовым файл объявляется только когда отчёт ничего не потерял: файл с потерями не
 // получает статус готового к записи и не применяется.
 TEST(ModelMigrationRun, ReadyOnlyWhenNothingIsLost) {
@@ -379,6 +417,40 @@ TEST(ModelMigrationRun, UndoRestoresOriginalPackageAndTarget) {
     const auto own = source->toEzHex(false);
     ASSERT_TRUE(own);
     EXPECT_EQ(applied->originalPackage, *own);
+}
+
+TEST(ModelMigrationRun, EditorHistoryRetainsEditsAcrossDocumentReplacement) {
+    auto source = sourceDocument();
+    ASSERT_TRUE(source);
+    const auto deviceId = source->model().devices.front().id;
+    harmony::undo::UndoStack history;
+    auto edit = harmony::undo::editDocument(*source, "Rename device", [&](ConfigDocument& doc) {
+        return doc.setDeviceLabel(deviceId, "Before migration");
+    });
+    ASSERT_TRUE(edit) << edit.error().message;
+    history.push(std::move(*edit));
+    const auto original = source->toEzHex(false);
+    ASSERT_TRUE(original) << original.error().message;
+    const auto run = harmony::runModelMigration(input(*source, "1100", kDeviceCells, basePacket()));
+    ASSERT_TRUE(run) << run.error().message;
+    ASSERT_FALSE(run->package.empty());
+    auto target = ConfigDocument::fromEzHex(run->package, "Target");
+    ASSERT_TRUE(target) << target.error().message;
+
+    history.push(harmony::undo::replaceDocument(*source, "Migrate", std::move(*target)));
+    EXPECT_EQ(source->targetRemote(), "1100");
+    EXPECT_EQ(source->name(), "Target");
+    ASSERT_TRUE(history.undo());
+    const auto restored = source->toEzHex(false);
+    ASSERT_TRUE(restored) << restored.error().message;
+    EXPECT_EQ(*restored, *original);
+    EXPECT_EQ(source->targetRemote(), "900");
+    ASSERT_TRUE(history.undo());
+    EXPECT_EQ(source->model().devices.front().label, "ТВ");
+    ASSERT_TRUE(history.redo());
+    ASSERT_TRUE(history.redo());
+    EXPECT_EQ(source->targetRemote(), "1100");
+    EXPECT_EQ(source->model().devices.front().label, "Before migration");
 }
 
 // Общий повтор через путь службы (решение владельца 27.11): слова называет читатель, X2

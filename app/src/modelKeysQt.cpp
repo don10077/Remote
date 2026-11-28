@@ -36,10 +36,8 @@
 namespace harmony::app {
 namespace resources = remoteResources;
 
-namespace {
-
 /// Имена профиля через ядро: приложение даёт свой снимок текстом, порядок решает ядро.
-harmony::ProfileNames namesOf(const QString& modelId) {
+harmony::ProfileNames profileNamesFor(const QString& modelId) {
     const auto text = QJsonDocument(resources::remote(modelId)).toJson().toStdString();
     const auto names = harmony::profileNames(text);
     // Снимок `remote()` всегда объект профиля, поэтому отказ здесь невозможен. Если он всё
@@ -48,10 +46,8 @@ harmony::ProfileNames namesOf(const QString& modelId) {
     return names ? *names : harmony::ProfileNames{};
 }
 
-} // namespace
-
 harmony::ModelKeys modelKeysFor(const QString& modelId, const harmony::model::RemoteConfig* config) {
-    const auto names = namesOf(modelId);
+    const auto names = profileNamesFor(modelId);
     // Пустой modelId — модель не выбрана: modelInfo() ничего не подставляет (Q11).
     return harmony::modelKeys(harmony::modelInfo(modelId.toStdString()), names.zones,
                               names.screenKeys, config);

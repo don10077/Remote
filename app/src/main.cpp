@@ -8,21 +8,30 @@
 #include "i18n.h"
 #include "journal.h"
 #include "mainWindow.h"
+#include "singleInstance.h"
 #include "theme.h"
 #include "widgets/disclaimerDialog.h"
 
 #include "harmony/core/version.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMessageBox>
+#include <QProcess>
 #include <QScreen>
 #include <QStyleHints>
 #include <QSize>
+#include <QStandardPaths>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -59,6 +68,33 @@ protected:
     }
 };
 
+/// Путь блокировки для графического сеанса текущего пользователя.
+QString instanceLockPath() {
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (directory.isEmpty() || !QDir().mkpath(directory)) return {};
+#ifdef Q_OS_WIN
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    const auto name = QStringLiteral("window-%1.lock").arg(session);
+#else
+    QString display = qEnvironmentVariable("WAYLAND_DISPLAY");
+    if (display.isEmpty()) display = qEnvironmentVariable("DISPLAY");
+    const auto name = QStringLiteral("window-%1.lock").arg(qHash(display));
+#endif
+    return QDir(directory).filePath(name);
+}
+
+/// Восстанавливает окно, сохраняя развёрнутое или полноэкранное состояние.
+void activateWindow(QWidget* mainWindow) {
+    auto* widget = QApplication::activeModalWidget();
+    if (!widget) widget = mainWindow;
+    if (!widget) return;
+    widget->setWindowState(widget->windowState() & ~Qt::WindowMinimized);
+    widget->show();
+    widget->raise();
+    widget->activateWindow();
+}
+
 } // namespace
 
 /**
@@ -76,6 +112,14 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationVersion(QString::fromUtf8(harmony::kVersion));
     QApplication::setOrganizationName("Harmony");
 
+    const QString lockPath = instanceLockPath();
+    harmony::app::SingleInstance instance(lockPath);
+    QWidget* mainWindow = nullptr;
+    using InstanceStart = harmony::app::SingleInstance::Start;
+    const auto instanceState = lockPath.isEmpty()
+        ? InstanceStart::Unavailable : instance.start([&mainWindow] { activateWindow(mainWindow); });
+    if (instanceState == InstanceStart::Forwarded) return 0;
+
     // Иконка всех окон приложения (заголовок, панель задач, Alt+Tab).
     // Несколько размеров — Qt сам выберет подходящий без размытия.
     QIcon appIcon;
@@ -86,6 +130,11 @@ int main(int argc, char* argv[]) {
 
     // Язык интерфейса — из настроек (по умолчанию язык системы); до создания окон.
     harmony::app::i18n::install(app, harmony::app::settings::language());
+    if (instanceState == InstanceStart::Unavailable) {
+        QMessageBox::warning(nullptr, QApplication::applicationName(),
+                             QObject::tr("Could not start or activate the Harmony window."));
+        return 1;
+    }
 
     // Журнал: сообщения Qt — туда же; запуск — первой записью.
     harmony::app::journal::captureQtMessages();
@@ -108,9 +157,18 @@ int main(int argc, char* argv[]) {
     }
 
     harmony::app::MainWindow window;
+    mainWindow = &window;
     window.show();
     // После появления окна: открыть конфигурацию «при запуске» или показать выбор.
     QTimer::singleShot(0, &window, [&window] { window.startup(); });
 
-    return QApplication::exec();
+    const int result = QApplication::exec();
+    if (!window.restartRequested()) return result;
+
+    instance.release();
+    if (!QProcess::startDetached(QApplication::applicationFilePath(), QApplication::arguments().mid(1))) {
+        harmony::app::journal::error(QStringLiteral("Could not restart Harmony"));
+        return 1;
+    }
+    return result;
 }

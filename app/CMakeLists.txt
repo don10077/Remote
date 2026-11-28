@@ -11,6 +11,8 @@ qt_add_executable(harmony_app
     src/widgets/configTransferDialog.cpp
     src/widgets/configTransferDialog.h
     src/main.cpp
+    src/singleInstance.cpp
+    src/singleInstance.h
     src/appSettings.cpp
     src/appSettings.h
     src/i18n.cpp

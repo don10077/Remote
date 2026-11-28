@@ -104,6 +104,8 @@ public:
      * Вызывать после show(), чтобы окно выбора появилось поверх главного окна.
      */
     void startup();
+    /// @return Пользователь подтвердил перезапуск для применения языка.
+    [[nodiscard]] bool restartRequested() const { return restartRequested_; }
 
 protected:
     /// Спрашивает про несохранённые изменения и запоминает размер окна.
@@ -267,6 +269,8 @@ private:
 
     /// Выбирает целевой пульт проекта или модель для чтения без открытого проекта.
     void chooseRemote();
+    /// Готовит перенос открытого документа на выбранную модель.
+    void migrateConfiguration(const QString& target);
     /// Перечитать ресурсы, при ошибке сохранить прежний снимок.
     void reloadRemoteResources();
     /**
@@ -423,6 +427,7 @@ private:
     AppHeader* header_ = nullptr;
     AppUpdater* updater_ = nullptr;
     bool exitingForUpdate_ = false; ///< Правки уже проверены перед запуском установщика.
+    bool restartRequested_ = false; ///< Запустить новый процесс после освобождения блокировки.
     QPointer<ZoneEditorDialog> zoneEditorDialog_; ///< Окно редактора зон (одно, немодальное)
     QPointer<JournalDialog> journalDialog_; ///< Окно журнала (создаётся при первом открытии)
     QStackedWidget* screens_ = nullptr; ///< 0 — стартовый экран, 1 — конфигурация

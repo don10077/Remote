@@ -187,7 +187,6 @@ signals:
                                 const QString& deviceId, const QString& command);
 
     /// Просьба изменить состав активности (устройства, роли, входы).
-    void activityEditRequested(const QString& activityId);
 
     /// Просят окно «Питание» устройства (как пульт включает и выключает его).
     void devicePowerRequested(const QString& deviceId);
@@ -339,7 +338,6 @@ private:
 
     QWidget* actions_ = nullptr; ///< Кнопки над выбранным объектом (в заголовке страницы)
     QPushButton* renameButton_ = nullptr;
-    QPushButton* editActivityButton_ = nullptr;
     QPushButton* compareDevicesButton_ = nullptr; ///< «Сравнить» у устройства
     QPushButton* propertiesButton_ = nullptr;     ///< «Свойства» устройства или активности
     QPushButton* replaceDeviceButton_ = nullptr;  ///< «Заменить» у устройства

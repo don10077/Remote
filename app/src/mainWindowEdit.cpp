@@ -361,27 +361,27 @@ void MainWindow::editProperties(ConfigView::Item item, const QString& id) {
     if (!document_) {
         return;
     }
-    const std::string key = id.toStdString();
-    const bool activity = item == ConfigView::Item::Activity;
-    QString title;
-    if (activity) {
-        const model::Activity* found = document_->model().findActivity(key);
-        if (found == nullptr) return;
-        title = QString::fromStdString(found->label);
-    } else {
-        const model::Device* found = document_->model().findDevice(key);
-        if (found == nullptr) return;
-        title = QString::fromStdString(found->displayName());
+    if (item == ConfigView::Item::Activity) {
+        editActivity(id);
+        return;
     }
-    PropertiesDialog dialog(*document_, activity, key, title, this);
+    const auto key = id.toStdString();
+    const auto* device = document_->model().findDevice(key);
+    if (!device) return;
+    const auto title = QString::fromStdString(device->displayName());
+    PropertiesDialog dialog(*document_, key, title, this);
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
-    const auto changes = dialog.changes();
-    if (changes.empty()) {
+    const auto changes = dialog.editor().changes();
+    const auto details = dialog.deviceDetailsChange();
+    if (changes.empty() && !details) {
         return;
     }
     applyEdit(tr("Properties of “%1”").arg(title), [&](ConfigDocument& document) -> Result<void> {
+        if (details) {
+            if (auto set = document.setDeviceDetails(key, *details); !set) return set;
+        }
         for (const auto& change : changes) {
             if (auto set = document.setProperty(change.scope, key, change.name, change.value); !set) {
                 return set;

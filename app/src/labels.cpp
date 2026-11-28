@@ -83,7 +83,9 @@ QString deviceType(const std::string& type) {
         {"Cd", "CD player"},
         {"Computer", "Computer"},
         {"MediaCenter", "Media center"},
+        {"MediaCenterPC", "Media center"},
         {"Lighting", "Lighting"},
+        {"Light", "Lighting"},
         // Типы устройств из базы Logitech.
         {"GameConsole", "Game console"},
         {"Satellite", "Satellite receiver"},
@@ -118,7 +120,7 @@ const std::vector<std::string>& deviceTypes() {
     // Словарь формата UserXml (arch 11/15; собрано на 900), а не модели (U7).
     static const std::vector<std::string> types = {"Television", "Projector", "Receiver", "Amplifier",
                                                    "SetTopBox", "Pvr", "DvdCd", "DvdCdGame", "Cd",
-                                                   "Computer", "MediaCenter", "Vcr", "Lighting"};
+                                                   "Computer", "MediaCenterPC", "Vcr", "Light"};
     return types;
 }
 

@@ -112,7 +112,7 @@ TEST(KeyMapping, PlacesArePerScreenNotSharedAcrossScreens) {
 
 // Для command вместимость — command slots. Фиксированная ячейка не является command slot
 // и не тратит command capacity.
-TEST(KeyMapping, FixedCellDoesNotConsumeCommandCapacity) {
+TEST(KeyMapping, FixedCellLeavesEarlierFreePositionsForOtherButtons) {
     const auto target = model({key("Off")}, true);
     const std::vector<ScreenCell> cells{
         cell("command", "Menu", 5, true),
@@ -134,8 +134,8 @@ TEST(KeyMapping, FixedCellDoesNotConsumeCommandCapacity) {
     EXPECT_FALSE(plan[2].fixed);
     EXPECT_EQ(positions(plan[2]), (std::vector<int>{1}));
 
-    EXPECT_TRUE(plan[3].positions.empty()) << "нет command slot — программа не выдаёт место";
-    EXPECT_EQ(plan[3].warning, "the command screen has no place for “Info”");
+    EXPECT_EQ(positions(plan[3]), (std::vector<int>{2}));
+    EXPECT_TRUE(plan[3].warning.empty());
 }
 
 // Фиксированное имя не выбирает одно место молча: если целевых фиксированных ячеек
@@ -156,7 +156,7 @@ TEST(KeyMapping, FixedNameCanHaveMultipleTargetPlaces) {
 }
 
 // Имена вне фиксированных экранов идут на command и получают свободный command slot.
-TEST(KeyMapping, OtherNamesUseCommandSlotsInOrder) {
+TEST(KeyMapping, OtherNamesContinueBeyondTheFirstCommandPage) {
     const auto target = model({key("Off")}, true);
     const std::vector<ScreenCell> cells{
         cell("command", "", 0, false),
@@ -171,8 +171,8 @@ TEST(KeyMapping, OtherNamesUseCommandSlotsInOrder) {
     EXPECT_EQ(plan[1].screen, "command");
     EXPECT_EQ(positions(plan[1]), (std::vector<int>{1}));
 
-    EXPECT_TRUE(plan[2].positions.empty()) << "command slots закончились";
-    EXPECT_EQ(plan[2].warning, "the command screen has no place for “Info”");
+    EXPECT_EQ(positions(plan[2]), (std::vector<int>{2}));
+    EXPECT_TRUE(plan[2].warning.empty());
 }
 
 // Цифры и клавиши мультимедии — имена словаря: у 1000 серии их нет как физических
@@ -196,8 +196,8 @@ TEST(KeyMapping, DigitsAndMediaKeysUseTheirFixedCells) {
     EXPECT_EQ(positions(plan[1]), (std::vector<int>{0}));
 }
 
-// Если фиксированный экран есть, но его места закончились, программа предупреждает.
-TEST(KeyMapping, FixedScreenCapacityLimitWarns) {
+// Если у команды нет именованной ячейки, она попадает в обычный список.
+TEST(KeyMapping, MissingFixedCellUsesThePagedScreen) {
     const auto target = model({key("Off")}, true);
     const std::vector<ScreenCell> cells{cell("keypad", "Number1", 0, true)};
     const auto plan = harmony::planKeyMapping(target, {"Number1", "Number2"}, cells);
@@ -206,8 +206,9 @@ TEST(KeyMapping, FixedScreenCapacityLimitWarns) {
     EXPECT_EQ(plan[0].screen, "keypad");
     EXPECT_EQ(positions(plan[0]), (std::vector<int>{0}));
 
-    EXPECT_TRUE(plan[1].positions.empty()) << "программа не выдаёт место за пределами экрана";
-    EXPECT_EQ(plan[1].warning, "the fixed screen “keypad” has no place for “Number2”");
+    EXPECT_EQ(plan[1].screen, "command");
+    EXPECT_EQ(positions(plan[1]), (std::vector<int>{0}));
+    EXPECT_TRUE(plan[1].warning.empty());
 }
 
 // Экран по умолчанию задаёт вызывающий: имя без категории словаря идёт на экран цели,
@@ -226,8 +227,8 @@ TEST(KeyMapping, DefaultScreenIsTheCallerScreen) {
 
     const auto byCategory = harmony::planKeyMapping(target, {"Play"}, cells, "devices");
     ASSERT_EQ(byCategory.size(), 1U);
-    EXPECT_EQ(byCategory[0].screen, "transport")
-        << "категория словаря для медиаклавиши остаётся transport";
+    EXPECT_EQ(byCategory[0].screen, "devices")
+        << "без именованного места медиаклавиша идёт на экран владельца";
 }
 
 // Имени нет в словаре — программа не придумывает кнопочное имя, а предупреждает.

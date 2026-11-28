@@ -9,11 +9,13 @@
  */
 
 #include "harmony/core/activityDraft.h"
+#include "propertiesDialog.h"
 
 #include <QDialog>
 #include <QStringList>
 
 #include <map>
+#include <optional>
 #include <string>
 
 class QCheckBox;
@@ -33,13 +35,11 @@ class ActivityDialog final : public QDialog {
 public:
     /**
      * @brief Создаёт окно.
-     * @param config Конфигурация (в ней должно быть хотя бы одно устройство).
-     * @param targetRemote Id целевой модели документа; пусто — модель не выбрана (K5: «всего
-     *        клавиш» считается по модели документа, без модели — по конфигурации).
+     * @param document Открытая конфигурация с устройствами и параметрами активности.
      * @param existing Активность для правки; nullptr — новая.
      * @param parent Родительское окно.
      */
-    explicit ActivityDialog(const model::RemoteConfig& config, std::string targetRemote,
+    explicit ActivityDialog(const ConfigDocument& document,
                             const model::Activity* existing = nullptr, QWidget* parent = nullptr);
 
     /// @return Черновик активности по введённым данным.
@@ -47,6 +47,10 @@ public:
 
     /// @return Правка: назначить аппаратные кнопки заново по ролям.
     [[nodiscard]] bool reassignButtons() const;
+    /// @return Менялся ли состав или запрошено переназначение кнопок.
+    [[nodiscard]] bool compositionChanged() const;
+    /// @return Правки на вкладке параметров существующей активности.
+    [[nodiscard]] std::vector<PropertiesEditor::Change> propertyChanges() const;
 
     /// Закрывает окно; если из активности убрали устройства — сначала спрашивает.
     void accept() override;
@@ -80,6 +84,8 @@ private:
     const model::RemoteConfig& config_;
     std::string targetRemote_; ///< Id целевой модели документа; пусто — модель не выбрана
     const model::Activity* existing_ = nullptr; ///< Правка; nullptr — новая активность
+    std::optional<ActivityDraft> initialDraft_;
+    PropertiesEditor* parameters_ = nullptr;
     bool nameEdited_ = false; ///< Имя ввёл пользователь — больше не подставляем по типу
 
     QLineEdit* name_ = nullptr;

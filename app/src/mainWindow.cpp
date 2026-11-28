@@ -136,7 +136,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(configView_, &ConfigView::buttonRemoveRequested, this, &MainWindow::removeButton);
     connect(configView_, &ConfigView::buttonMoveRequested, this, &MainWindow::moveButton);
     connect(configView_, &ConfigView::commandAssignRequested, this, &MainWindow::assignCommand);
-    connect(configView_, &ConfigView::activityEditRequested, this, &MainWindow::editActivity);
     connect(configView_, &ConfigView::devicePowerRequested, this,
             [this](const QString& deviceId) { editDeviceStates(deviceId, false); });
     connect(configView_, &ConfigView::deviceInputsRequested, this,
@@ -566,6 +565,7 @@ bool MainWindow::applyEdit(const QString& text,
 
 void MainWindow::undo() {
     if (document_ && undoStack_.canUndo()) {
+        const auto* previous = &document_->model();
         journal::info(tr("Undo: %1").arg(QString::fromStdString(undoStack_.undoText())));
         try {
             undoStack_.undo();
@@ -574,12 +574,14 @@ void MainWindow::undo() {
             QMessageBox::warning(this, tr("Undo"), QString::fromStdString(e.what()));
             return;
         }
+        if (previous != &document_->model()) ++documentSerial_;
         configView_->refresh();
     }
 }
 
 void MainWindow::redo() {
     if (document_ && undoStack_.canRedo()) {
+        const auto* previous = &document_->model();
         journal::info(tr("Redo: %1").arg(QString::fromStdString(undoStack_.redoText())));
         try {
             undoStack_.redo();
@@ -588,6 +590,7 @@ void MainWindow::redo() {
             QMessageBox::warning(this, tr("Redo"), QString::fromStdString(e.what()));
             return;
         }
+        if (previous != &document_->model()) ++documentSerial_;
         configView_->refresh();
     }
 }

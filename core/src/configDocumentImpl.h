@@ -114,6 +114,11 @@ namespace detail {
 
 /// Свойство UserConfiguration.xml с форматом источника; нет свойства — формат UserXml.
 inline constexpr const char* kSourceFormatProperty = "SourceFormat";
+inline constexpr const char* kMigrationDraftProperty = "HarmonyMigrationDraft";
+/// Проект переноса без данных конкретного экземпляра пульта.
+inline bool isMigrationDraft(const model::RemoteConfig& config) {
+    return config.property(kMigrationDraftProperty) == "true";
+}
 /// Значение kSourceFormatProperty у конфигурации, собранной из файлов Harmony Hub.
 inline constexpr std::string_view kHubSourceFormat = "Hub";
 inline constexpr std::string_view kBinaryHidSourceFormat = "BinaryHid";

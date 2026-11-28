@@ -55,30 +55,26 @@ protected:
     void TearDown() override { app::remoteResources::reload(root.path()); }
 };
 
-TEST_F(RemoteModelChange, CountsDeviceAndActivityAssignmentsBeforeConfirmingChange) {
+TEST_F(RemoteModelChange, ChangesTargetWhenMigrationIsUnsupported) {
     const auto config = assignments();
     app::RemoteProfileDialog dialog("885", nullptr, &config);
     auto* models = dialog.findChild<QComboBox*>();
     auto* summary = dialog.findChild<QLabel*>("modelChangeSummary");
+    auto* buttons = dialog.findChild<QDialogButtonBox*>();
     ASSERT_NE(models, nullptr);
     ASSERT_NE(summary, nullptr);
-    EXPECT_TRUE(summary->isHidden());
-    models->setCurrentIndex(models->findData("650"));
-    EXPECT_FALSE(summary->isHidden());
-    EXPECT_TRUE(summary->text().contains("2"));
-    EXPECT_TRUE(summary->text().contains("kept"));
-    models->setCurrentIndex(models->findData("880"));
-    EXPECT_TRUE(summary->text().contains("not complete"));
-    models->setCurrentIndex(models->findData("885"));
-    EXPECT_TRUE(summary->isHidden());
-    models->setCurrentIndex(models->findData("650"));
-    auto* buttons = dialog.findChild<QDialogButtonBox*>();
     ASSERT_NE(buttons, nullptr);
-    buttons->button(QDialogButtonBox::Ok)->click();
+    auto* confirm = buttons->button(QDialogButtonBox::Ok);
+    EXPECT_TRUE(summary->isHidden());
+    EXPECT_TRUE(confirm->isEnabled());
+
+    models->setCurrentIndex(models->findData("665"));
+    EXPECT_FALSE(summary->isHidden());
+    EXPECT_FALSE(summary->text().isEmpty());
+    ASSERT_TRUE(confirm->isEnabled());
+    confirm->click();
     EXPECT_EQ(dialog.result(), QDialog::Accepted);
-    EXPECT_EQ(dialog.selectedRemote(), "650");
-    EXPECT_EQ(config.devices.front().controlGroups.front().buttons.front().name, "SoftRight4");
-    EXPECT_EQ(config.activities.front().controlGroups.front().buttons.front().actionId, "device_Home_Hold");
+    EXPECT_EQ(dialog.selectedRemote(), "665");
 }
 
 TEST_F(RemoteModelChange, CancellationKeepsAssignmentsAndSelectionIsOnlyAProposal) {
@@ -86,45 +82,12 @@ TEST_F(RemoteModelChange, CancellationKeepsAssignmentsAndSelectionIsOnlyAProposa
     app::RemoteProfileDialog dialog("885", nullptr, &config);
     auto* models = dialog.findChild<QComboBox*>();
     ASSERT_NE(models, nullptr);
-    models->setCurrentIndex(models->findData("650"));
+    models->setCurrentIndex(models->findData("1100"));
     auto* buttons = dialog.findChild<QDialogButtonBox*>();
     ASSERT_NE(buttons, nullptr);
     buttons->button(QDialogButtonBox::Cancel)->click();
     EXPECT_EQ(dialog.result(), QDialog::Rejected);
     EXPECT_EQ(config.devices.front().controlGroups.front().buttons.front().name, "SoftRight4");
-}
-
-// C4: сводка называет клавиши, которые получат предупреждение C1 после смены модели
-// (красное: прежде сводка говорит только число назначений).
-TEST_F(RemoteModelChange, SummaryNamesKeysThatWillWarnForTheNewModel) {
-    const auto config = assignments();
-    app::RemoteProfileDialog dialog("885", nullptr, &config);
-    auto* models = dialog.findChild<QComboBox*>();
-    auto* summary = dialog.findChild<QLabel*>("modelChangeSummary");
-    ASSERT_NE(models, nullptr);
-    ASSERT_NE(summary, nullptr);
-
-    models->setCurrentIndex(models->findData("650"));
-    EXPECT_TRUE(summary->text().contains("SoftRight4"));
-    EXPECT_TRUE(summary->text().contains("2")) << "число назначений остаётся в тексте";
-
-    // Полная модель, которая знает клавишу, — имён в сводке нет.
-    models->setCurrentIndex(models->findData("885"));
-    EXPECT_TRUE(summary->isHidden());
-}
-
-// Неполный список ничего не утверждает: имён клавиш в сводке нет (факт).
-TEST_F(RemoteModelChange, IncompleteModelSummaryNamesNoKeys) {
-    const auto config = assignments();
-    app::RemoteProfileDialog dialog("885", nullptr, &config);
-    auto* models = dialog.findChild<QComboBox*>();
-    auto* summary = dialog.findChild<QLabel*>("modelChangeSummary");
-    ASSERT_NE(models, nullptr);
-    ASSERT_NE(summary, nullptr);
-
-    models->setCurrentIndex(models->findData("880"));
-    EXPECT_TRUE(summary->text().contains("not complete"));
-    EXPECT_FALSE(summary->text().contains("SoftRight4"));
 }
 
 TEST_F(RemoteModelChange, ChoiceWithoutDocumentShowsNoChangeSummary) {
@@ -135,5 +98,40 @@ TEST_F(RemoteModelChange, ChoiceWithoutDocumentShowsNoChangeSummary) {
     ASSERT_NE(summary, nullptr);
     models->setCurrentIndex(models->findData("650"));
     EXPECT_TRUE(summary->isHidden());
+}
+
+TEST_F(RemoteModelChange, ConfirmationStartsMigrationForSupportedTargets) {
+    const auto config = assignments();
+    app::RemoteProfileDialog dialog("900", nullptr, &config);
+    auto* models = dialog.findChild<QComboBox*>();
+    auto* buttons = dialog.findChild<QDialogButtonBox*>();
+    ASSERT_NE(models, nullptr);
+    ASSERT_NE(buttons, nullptr);
+    ASSERT_EQ(buttons->buttons().size(), 2);
+    auto* confirm = buttons->button(QDialogButtonBox::Ok);
+    const auto ordinaryText = confirm->text();
+
+    models->setCurrentIndex(models->findData("665"));
+    EXPECT_TRUE(confirm->isEnabled());
+    EXPECT_EQ(confirm->text(), ordinaryText);
+    models->setCurrentIndex(models->findData("1100"));
+    ASSERT_TRUE(confirm->isEnabled());
+    EXPECT_EQ(confirm->text(), ordinaryText);
+    confirm->click();
+    EXPECT_EQ(dialog.result(), app::RemoteProfileDialog::Migrate);
+    EXPECT_EQ(dialog.selectedRemote(), "1100");
+}
+
+TEST_F(RemoteModelChange, EmptyDocumentCanChangeToAnotherModelWithoutMigration) {
+    const harmony::model::RemoteConfig empty;
+    app::RemoteProfileDialog dialog("900", nullptr, &empty);
+    auto* models = dialog.findChild<QComboBox*>();
+    auto* buttons = dialog.findChild<QDialogButtonBox*>();
+    ASSERT_NE(models, nullptr);
+    ASSERT_NE(buttons, nullptr);
+    models->setCurrentIndex(models->findData("1100"));
+    buttons->button(QDialogButtonBox::Ok)->click();
+    EXPECT_EQ(dialog.result(), QDialog::Accepted);
+    EXPECT_EQ(dialog.selectedRemote(), "1100");
 }
 } // namespace

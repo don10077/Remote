@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace harmony {
@@ -53,7 +54,7 @@ struct MigrationInput {
     std::span<const std::string> profileKeys;     ///< зоны вида `Key` профиля цели, порядке файла
     std::span<const ScreenCell> deviceCells;      ///< ячейки экрана цели для кнопок устройств
     std::span<const ScreenCell> activityCells;    ///< ячейки экрана цели для кнопок активностей
-    std::span<const std::uint8_t> baseEzHex;      ///< снимок целевого пульта (основа пакета)
+    std::span<const std::uint8_t> baseEzHex;     ///< пусто для проекта, иначе снимок целевого пульта
 };
 
 /// Результат службы: перенесённая модель, отчёт, проверка и пакет цели.
@@ -61,12 +62,15 @@ struct MigrationRun {
     MigratedModel migrated;                 ///< перенесённая конфигурация и отчёт по ней
     std::vector<Problem> problems;          ///< проверка перенесённой конфигурации
     formats::SsirSequences table;           ///< последовательности цели в порядке переноса
-    std::vector<std::uint8_t> package;      ///< .EZHex цели; пусто — файл не готов к записи
+    std::vector<std::uint8_t> package;      ///< проект или пакет цели; пусто при блокирующей ошибке
 
-    /// Файл готов к записи: отчёт ничего не потерял и проверка не нашла ошибок.
+    /// Перенос готов к применению: отчёт ничего не потерял и проверка не нашла ошибок.
     /// Решение программы, его утверждает тест `ModelMigrationRun.ReadyOnlyWhenNothingIsLost`.
     [[nodiscard]] bool ready() const;
 };
+
+/// Проверяет наличие модели и писателя её семейства для подготовки переноса.
+[[nodiscard]] Result<void> checkMigrationTarget(std::string_view targetModel);
 
 /**
  * @brief Переносит документ на целевую модель и собирает пакет цели.

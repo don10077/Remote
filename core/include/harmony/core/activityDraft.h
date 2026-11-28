@@ -29,6 +29,8 @@ struct ActivityDraft {
     std::string displayDevice;              ///< Изображение (DISPLAY); пусто — нет
     /// Входы, которые переключить при запуске: устройство → вход (из Device::inputs).
     std::vector<std::pair<std::string, std::string>> inputs;
+
+    bool operator==(const ActivityDraft&) const = default;
 };
 
 /// Назначение одной аппаратной кнопки.

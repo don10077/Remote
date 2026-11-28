@@ -24,6 +24,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -65,10 +66,13 @@ QLabel* sectionLabel(const QString& text, QWidget* parent) {
 
 } // namespace
 
-ActivityDialog::ActivityDialog(const model::RemoteConfig& config, std::string targetRemote,
+ActivityDialog::ActivityDialog(const ConfigDocument& document,
                                const model::Activity* existing, QWidget* parent)
-    : QDialog(parent), config_(config), targetRemote_(std::move(targetRemote)), existing_(existing) {
-    const QString caption = existing_ != nullptr ? tr("Edit activity") : tr("Add activity");
+    : QDialog(parent), config_(document.model()), targetRemote_(document.targetRemote()),
+      existing_(existing) {
+    const QString caption = existing_ != nullptr
+        ? tr("Properties — %1").arg(QString::fromStdString(existing_->label))
+        : tr("Add activity");
     setWindowTitle(caption);
     setMinimumSize(720, 560);
 
@@ -178,13 +182,26 @@ ActivityDialog::ActivityDialog(const model::RemoteConfig& config, std::string ta
     layout->setContentsMargins(24, 20, 24, 18);
     layout->setSpacing(8);
     layout->addWidget(title);
-    layout->addWidget(hint);
-    layout->addSpacing(6);
-    layout->addLayout(columns, 1);
+    auto* composition = new QWidget(this);
+    auto* compositionLayout = new QVBoxLayout(composition);
+    compositionLayout->setContentsMargins(0, 0, 0, 0);
+    compositionLayout->setSpacing(8);
+    compositionLayout->addWidget(hint);
+    compositionLayout->addSpacing(6);
+    compositionLayout->addLayout(columns, 1);
     if (reassign_ != nullptr) {
-        layout->addWidget(reassign_);
+        compositionLayout->addWidget(reassign_);
     }
-    layout->addWidget(preview_);
+    compositionLayout->addWidget(preview_);
+    if (existing_) {
+        auto* tabs = new QTabWidget(this);
+        tabs->addTab(composition, tr("Composition"));
+        parameters_ = new PropertiesEditor(document, true, existing_->id, tabs);
+        tabs->addTab(parameters_, tr("Parameters"));
+        layout->addWidget(tabs, 1);
+    } else {
+        layout->addWidget(composition, 1);
+    }
     layout->addLayout(buttons);
 
     connect(name_, &QLineEdit::textEdited, this, [this] { nameEdited_ = true; });
@@ -212,6 +229,8 @@ ActivityDialog::ActivityDialog(const model::RemoteConfig& config, std::string ta
     devicesChanged();
     if (existing_ != nullptr) {
         prefill(draftOf(*existing_));
+        initialDraft_ = draft();
+        updatePreview();
     }
 }
 
@@ -254,6 +273,14 @@ void ActivityDialog::prefill(const ActivityDraft& draft) {
 
 bool ActivityDialog::reassignButtons() const {
     return reassign_ != nullptr && reassign_->isChecked();
+}
+
+bool ActivityDialog::compositionChanged() const {
+    return !initialDraft_ || reassignButtons() || draft() != *initialDraft_;
+}
+
+std::vector<PropertiesEditor::Change> ActivityDialog::propertyChanges() const {
+    return parameters_ ? parameters_->changes() : std::vector<PropertiesEditor::Change>{};
 }
 
 std::vector<std::string> ActivityDialog::checkedDevices() const {
@@ -361,10 +388,11 @@ void ActivityDialog::updatePreview() {
     const ActivityDraft current = draft();
     const bool nameTaken = activityNameTaken(config_, QString::fromStdString(current.label),
                                              existing_ != nullptr ? existing_->id : std::string());
+    const bool compositionUnchanged = initialDraft_ && current == *initialDraft_ && !reassignButtons();
     nameProblem_->setVisible(nameTaken);
     if (current.devices.empty()) {
         preview_->setText(tr("Tick the devices needed in this activity."));
-        create_->setEnabled(false);
+        create_->setEnabled(compositionUnchanged);
         return;
     }
     const auto plan = planHardButtons(config_, current);
@@ -402,7 +430,7 @@ void ActivityDialog::updatePreview() {
     }
     preview_->setText(text);
     preview_->setToolTip(keys.join("\n"));
-    create_->setEnabled(!current.label.empty() && !nameTaken);
+    create_->setEnabled(compositionUnchanged || (!current.label.empty() && !nameTaken));
 }
 
 QStringList ActivityDialog::removedDevices(const ActivityDraft& draft) const {
@@ -420,6 +448,10 @@ QStringList ActivityDialog::removedDevices(const ActivityDraft& draft) const {
 }
 
 void ActivityDialog::accept() {
+    if (!compositionChanged()) {
+        QDialog::accept();
+        return;
+    }
     // Убрать устройство из активности — правка заметная: переспрашиваем, как при удалении.
     const QStringList removed = removedDevices(draft());
     if (!removed.isEmpty()) {

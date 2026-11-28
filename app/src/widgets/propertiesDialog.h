@@ -13,15 +13,19 @@
 #include "harmony/core/propertyCatalog.h"
 
 #include <QDialog>
+#include <QWidget>
 
+#include <optional>
 #include <vector>
 
+class QComboBox;
+class QLineEdit;
 class QTableWidget;
-class QWidget;
 
 namespace harmony::app {
 
-class PropertiesDialog final : public QDialog {
+/// Редактор параметров для отдельного окна устройства или вкладки активности.
+class PropertiesEditor final : public QWidget {
     Q_OBJECT
 
 public:
@@ -36,9 +40,8 @@ public:
      * @param document Открытая конфигурация.
      * @param activity true — активность, false — устройство.
      * @param id Устройство или активность.
-     * @param title Имя для заголовка.
      */
-    PropertiesDialog(const ConfigDocument& document, bool activity, const std::string& id, const QString& title,
+    PropertiesEditor(const ConfigDocument& document, bool activity, const std::string& id,
                      QWidget* parent = nullptr);
 
     /// @return Что изменилось по сравнению с файлом.
@@ -57,6 +60,26 @@ private:
     [[nodiscard]] static std::string valueOf(const Row& row);
 
     std::vector<Row> rows_;
+};
+
+/// Окно параметров устройства с подтверждением изменений.
+class PropertiesDialog final : public QDialog {
+    Q_OBJECT
+
+public:
+    PropertiesDialog(const ConfigDocument& document, const std::string& id, const QString& title,
+                     QWidget* parent = nullptr);
+    [[nodiscard]] const PropertiesEditor& editor() const { return *editor_; }
+    /// @return Основные поля, если пользователь их изменил.
+    [[nodiscard]] std::optional<DeviceDraft> deviceDetailsChange() const;
+
+private:
+    PropertiesEditor* editor_ = nullptr;
+    DeviceDraft original_;
+    QLineEdit* name_ = nullptr;
+    QComboBox* type_ = nullptr;
+    QLineEdit* manufacturer_ = nullptr;
+    QLineEdit* model_ = nullptr;
 };
 
 } // namespace harmony::app

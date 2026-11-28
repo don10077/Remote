@@ -70,17 +70,26 @@ bool iconIsKnown(const ModelInfo& model, std::string_view icon) {
     return std::find(names.begin(), names.end(), icon) != names.end();
 }
 
-const KeyPlacement* placementOf(const std::vector<KeyPlacement>& plan, const std::string& name) {
-    const auto canonical = canonicalKeyName(name);
-    for (const auto& item : plan) {
-        if (item.name == name || (canonical && item.name == std::string(*canonical))) {
-            return &item;
-        }
+/// Добавляет назначение в группу целевого формата, создавая её при первом использовании.
+void appendButton(std::vector<model::ControlGroup>& groups, const std::string& name,
+                  model::Button button) {
+    auto found = std::ranges::find(groups, name, &model::ControlGroup::name);
+    if (found == groups.end()) {
+        groups.push_back({name, {std::move(button)}});
+    } else {
+        found->buttons.push_back(std::move(button));
     }
+}
+
+/// Именованные ячейки активностей Device Sequence записываются без Position.
+const char* namedActivityGroup(const KeyPlacement& placement) {
+    if (!placement.fixed) return nullptr;
+    if (placement.screen == "keypad") return "Numbers";
+    if (placement.screen == "transport") return "Transport";
     return nullptr;
 }
 
-/// Переносит кнопки одной страницы: физической клавишей или экранной ячейкой цели.
+/// Переносит назначения одного устройства или активности в группы целевого формата.
 void migrateButtons(MigrationReport& report, const ModelInfo& model, const ModelKeys& keys,
                     const std::string& targetRole, std::span<const ScreenCell> cells,
                     const std::vector<model::ControlGroup>& source,
@@ -88,92 +97,85 @@ void migrateButtons(MigrationReport& report, const ModelInfo& model, const Model
     std::vector<std::string> names;
     for (const auto& group : source) {
         for (const auto& button : group.buttons) {
-            if (!button.name.empty()) {
-                names.push_back(button.name);
-            }
+            if (!button.name.empty()) names.push_back(button.name);
         }
     }
     const auto plan = planKeyMapping(keys, names, cells, targetRole);
+    const bool namedActivityScreens =
+        targetRole == "activity" && irStorageOf(model.architecture) == IrStorage::DeviceSequence;
+    const auto usesMiscPosition = [&targetRole](const KeyPlacement& place) {
+        return place.screen == targetRole || place.screen == "command";
+    };
 
-    // Места, которые план уже занял; экранная кнопка без имени берёт следующее свободное.
-    std::map<std::string, std::set<int>> used;
-    for (const auto& item : plan) {
-        for (const int position : item.positions) {
-            used[item.screen].insert(position);
+    // У владельца один список позиций Misc. Места других экранов имеют своё значение
+    // только в именованных группах, в общем списке такие кнопки получают свободные места.
+    std::set<int> used;
+    std::vector<std::vector<int>> miscPositions(plan.size());
+    for (std::size_t i = 0; i < plan.size(); ++i) {
+        if (!usesMiscPosition(plan[i])) continue;
+        for (const int position : plan[i].positions) {
+            if (used.insert(position).second) miscPositions[i].push_back(position);
         }
     }
 
+    std::size_t index = 0;
     for (const auto& group : source) {
-        model::ControlGroup out;
-        out.name = group.name;
         for (const auto& button : group.buttons) {
-            model::Button item = button; // копия: ничего не убирается молча
-            if (!button.icon.empty() && !iconIsKnown(model, button.icon)) {
-                add(report, MigrationKind::Icon, button.icon, MigrationOutcome::Reported,
+            auto item = button;
+            if (!item.icon.empty() && !iconIsKnown(model, item.icon)) {
+                add(report, MigrationKind::Icon, item.icon, MigrationOutcome::Reported,
                     "the target family does not know this icon", true);
                 item.icon.clear();
             }
 
-            if (!button.name.empty()) {
-                const auto* place = placementOf(plan, button.name);
-                if (place == nullptr) {
-                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Reported,
-                        "the name “" + button.name + "” has no dictionary source", true);
-                    out.buttons.push_back(std::move(item));
-                } else if (place->physical) {
-                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Carried,
-                        "physical key of the target model");
-                    out.buttons.push_back(std::move(item));
-                } else if (place->positions.empty()) {
-                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Reported,
-                        place->warning, true);
-                    out.buttons.push_back(std::move(item));
-                } else {
-                    std::string reason = "screen: placed at position";
-                    if (place->positions.size() > 1) {
-                        reason += "s";
-                    }
-                    for (std::size_t index = 0; index < place->positions.size(); ++index) {
-                        reason += index == 0 ? " " : ", ";
-                        reason += std::to_string(place->positions[index]);
-                    }
-
-                    for (const int position : place->positions) {
-                        model::Button placed = item;
-                        placed.name.clear();
-                        if (placed.label.empty()) {
-                            placed.label = place->name;
-                        }
-                        placed.position = position;
-                        out.buttons.push_back(std::move(placed));
-                    }
+            const auto* place = button.name.empty() ? nullptr : &plan[index];
+            const auto* preferred = place ? &miscPositions[index++] : nullptr;
+            if (place && !place->warning.empty()) {
+                add(report, MigrationKind::Button, button.name, MigrationOutcome::Reported,
+                    place->warning, true);
+                appendButton(target, group.name, std::move(item));
+                continue;
+            }
+            if (place && place->physical) {
+                item.name = place->name;
+                add(report, MigrationKind::Button, button.name, MigrationOutcome::Carried,
+                    "physical key of the target model");
+                appendButton(target, "HardButtons", std::move(item));
+                continue;
+            }
+            if (place && namedActivityScreens) {
+                if (const char* screenGroup = namedActivityGroup(*place)) {
+                    item.name = place->name;
+                    appendButton(target, screenGroup, std::move(item));
                     add(report, MigrationKind::Button, button.name, MigrationOutcome::Converted,
-                        reason);
-                }
-            } else {
-                // Экранная кнопка: имени клавиши в файле нет, поэтому она остаётся экранной.
-                // Место берётся свободным внутри экрана того режима, который показывает
-                // кнопки этого владельца.
-                const int capacity = capacityForScreen(cells, targetRole);
-                const int free = firstFreePlace(used[targetRole], capacity);
-                if (free < 0) {
-                    const std::string sourceName = button.label.empty() ? button.actionId
-                                                                       : button.label;
-                    add(report, MigrationKind::Button, sourceName, MigrationOutcome::Reported,
-                        "the command screen has no place for “" + sourceName + "”", true);
-                    out.buttons.push_back(std::move(item));
+                        std::string("screen: named button in ") + screenGroup);
                     continue;
                 }
-                used[targetRole].insert(free);
-                item.position = free;
-                out.buttons.push_back(std::move(item));
-                add(report, MigrationKind::Button,
-                    button.label.empty() ? button.actionId : button.label,
-                    MigrationOutcome::Converted,
-                    "screen: placed at position " + std::to_string(free));
             }
+
+            std::vector<int> positions;
+            if (preferred && !preferred->empty()) {
+                positions = *preferred;
+            } else {
+                const int free = firstFreePlace(used);
+                used.insert(free);
+                positions.push_back(free);
+            }
+
+            item.name.clear();
+            if (item.label.empty() && place) item.label = place->name;
+            std::string reason = positions.size() == 1 ? "screen: placed at position "
+                                                      : "screen: placed at positions ";
+            for (std::size_t i = 0; i < positions.size(); ++i) {
+                item.position = positions[i];
+                appendButton(target, "Misc", item);
+                if (i != 0) reason += ", ";
+                reason += std::to_string(item.position);
+            }
+            const auto& name = place ? button.name
+                                     : (button.label.empty() ? button.actionId : button.label);
+            add(report, MigrationKind::Button, name, MigrationOutcome::Converted, reason);
         }
-        target.push_back(std::move(out));
     }
 }
 

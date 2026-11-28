@@ -105,6 +105,9 @@ gtest_discover_tests(harmony_tests)
 if(HARMONY_BUILD_APP)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Network)
     add_executable(harmony_gui_tests
+        singleInstanceTest.cpp
+        ../app/src/singleInstance.cpp
+        ../app/src/singleInstance.h
         appUpdaterTest.cpp
         ../app/src/appUpdater.cpp
         ../app/src/appUpdater.h
@@ -133,6 +136,11 @@ if(HARMONY_BUILD_APP)
         ../app/src/widgets/compareDevicesDialog.h
         hardButtonsWidgetsTest.cpp
         backendCapabilitiesWidgetsTest.cpp
+        activityDialogTest.cpp
+        ../app/src/widgets/activityDialog.cpp
+        ../app/src/widgets/activityDialog.h
+        ../app/src/widgets/propertiesDialog.cpp
+        ../app/src/widgets/propertiesDialog.h
         remoteModelChangeTest.cpp
         ../app/src/widgets/remoteProfileDialog.cpp
         ../app/src/widgets/remoteProfileDialog.h

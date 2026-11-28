@@ -27,6 +27,7 @@ std::string targetRemoteOf(const ConfigDocument::Impl& impl) {
     if (!target.empty()) {
         return target;
     }
+    if (isMigrationDraft(impl.model)) return {};
     // Документ без пакета использует значение identity по умолчанию (тот же путь, что identity()).
     const formats::RemoteIdentity identity =
         impl.package ? impl.package->identity : formats::RemoteIdentity{};
@@ -107,6 +108,38 @@ Result<void> ConfigDocument::setDeviceLabel(const std::string& deviceId, const s
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
         detail::setLabel(device, label);
+        return {};
+    });
+}
+
+Result<void> ConfigDocument::setDeviceDetails(const std::string& deviceId, const DeviceDraft& draft) {
+    const auto* original = model().findDevice(deviceId);
+    if (!original) return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+    if (draft.label != original->label && draft.label.empty()) {
+        return makeError(ErrorCode::Format, "the device name cannot be empty");
+    }
+    if (draft.type != original->type && draft.type.empty()) {
+        return makeError(ErrorCode::Format, "the device type cannot be empty");
+    }
+    const auto type = backend()->capabilities().deviceTypesFromUserXml
+        ? detail::firmwareDeviceType(draft.type) : std::string_view(draft.type);
+    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
+        auto device = findById(root, "Device", deviceId);
+        if (!device) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+        }
+        const auto setField = [device](const char* tag, std::string_view value) {
+            auto field = device.child(tag);
+            if (field) {
+                field.text().set(value.data(), value.size());
+            } else {
+                detail::appendText(device, tag, value);
+            }
+        };
+        if (draft.label != original->label) detail::setLabel(device, draft.label);
+        if (draft.type != original->type) setField("Type", type);
+        if (draft.manufacturer != original->manufacturer) setField("Manufacturer", draft.manufacturer);
+        if (draft.model != original->model) setField("Model", draft.model);
         return {};
     });
 }
