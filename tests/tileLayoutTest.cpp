@@ -1,16 +1,23 @@
 /**
  * @file tileLayoutTest.cpp
- * @brief Шаг `V6a`: раскладка содержимого плитки по данным стиля (план 10-visual-profile.md).
+ * @brief Шаг `V6a`, `V6d` и `V6e`: раскладка содержимого плитки по данным стиля (план 10-visual-profile.md).
  *
  * Решения программы:
  * 1. `content` — `icon` | `text` | `icon-text` (дефолт `icon-text`); без значка в данных
  *    `icon` и `icon-text` решаются как `text`;
  * 2. `iconPosition` — `left` | `top` (дефолт `top`); `iconSize` — доля меньшей стороны
- *    плитки (значок квадратный), значения 0.2…0.8, дефолт 0.45 для `top` и 0.35 для `left`;
- *    `textLines` — 1 или 2 (дефолт 2);
- * 3. слово вне списка значений и число вне диапазона — не значение: уровень пропускается;
- * 4. `textAlign`: дефолт `center`, `left` когда значок слева; значение из данных главнее правила;
- * 5. значок и текст не пересекаются, текст не выходит за плитку; две строки забирают место
+ *    плитки, значения 0.1…1.0 (диапазон — решение владельца 28.11), дефолт 0.45 для `top`
+ *    и 0.35 для `left`; `textLines` — 1 или 2 (дефолт 2);
+ * 3. значок сохраняет отношение картинки (решение владельца 28.11): доля задаёт высоту,
+ *    ширина — высота × отношение файла, и если ширина не помещается, значок уменьшается,
+ *    отношение сохраняется;
+ * 4. размер шрифта — одно правило (шаг `V6e`): число из данных, иначе доля группы вида,
+ *    иначе встроенный дефолт;
+ * 5. слово вне списка значений и число вне диапазона — не значение: уровень пропускается;
+ * 6. `textAlign`: дефолт `center`, `left` когда значок слева и он действительно показывается
+ *    (решение владельца 29.11: текст плитки без значка — по центру); значение из данных
+ *    главнее правила;
+ * 7. значок и текст не пересекаются, текст не выходит за плитку; две строки забирают место
  *    у значка; при `textLines: 1` не влезло — многоточие в последней строке.
  *
  * Тесты в GUI-цели: строки считаются по метрикам шрифта, `QT_QPA_PLATFORM=offscreen`.
@@ -26,6 +33,8 @@
 #include <QRectF>
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 using namespace harmony::app::remoteSchema;
 
 namespace {
@@ -38,7 +47,7 @@ constexpr qreal kEpsilon = 1e-9;
 const QRectF kTile(0, 0, 100, 60);
 
 /// Подпись, которая в одну строку не влезает, но в две помещается.
-const QString kTwoLineLabel = QStringLiteral("Watch TV from the bedroom");
+const QString kTwoLineLabel = QStringLiteral("Watching TV tonight");
 
 /// Подпись, которая не помещается и в две строки.
 const QString kLongLabel = QStringLiteral("Watching television from the bedroom in the evening");
@@ -46,10 +55,22 @@ const QString kLongLabel = QStringLiteral("Watching television from the bedroom 
 /// Значок есть в данных конфигурации (тип активности или значок экранной кнопки).
 const bool kHasIcon = true;
 
+/// Отношение сторон квадратной картинки значка.
+constexpr qreal kSquare = 1.0;
+
 QFont testFont(int pixels) {
     QFont font;
     font.setPixelSize(pixels);
     return font;
+}
+
+/// Меньшая сторона плитки — та, по которой берётся доля (план V6).
+qreal smallerSide(const QRectF& rect) { return std::min(rect.width(), rect.height()); }
+
+/// Раскладка плитки: `aspect` — отношение картинки значка, размер шрифта — по правилу стиля.
+TileLayout draw(const QRectF& tile, const CellStyle& style, bool hasIcon, const QString& text,
+                qreal aspect) {
+    return layoutTile(tile, style, hasIcon, text, testFont(style.textPixels(smallerSide(tile))), aspect);
 }
 
 /// Уровень каскада с одним значением; `QJsonValue()` — значения на уровне нет.
@@ -59,16 +80,23 @@ QJsonObject level(const QString& key, const QJsonValue& value) {
     return object;
 }
 
+/// Экран каскада: его `cell`.
 QJsonObject screenWith(const QJsonObject& cellStyle) {
     QJsonObject screen;
     if (!cellStyle.isEmpty()) screen["cell"] = cellStyle;
     return screen;
 }
 
+/// Пульт каскада: его `tiles`.
 QJsonObject remoteWith(const QJsonObject& tiles) {
     QJsonObject remote;
     if (!tiles.isEmpty()) remote["tiles"] = tiles;
     return remote;
+}
+
+/// Пульт с id модели — по нему каскад находит группу вида (шаг V6e).
+QJsonObject remoteNamed(const QString& id) {
+    return QJsonObject{{QStringLiteral("id"), id}};
 }
 
 /// Пересекаются ли два прямоугольника (общая граница — не пересечение).
@@ -79,11 +107,14 @@ bool overlaps(const QRectF& a, const QRectF& b) {
 
 bool endsWithEllipsis(const QString& text) { return text.endsWith(QChar(0x2026)); }
 
+/// Отношение ширины к высоте прямоугольника.
+qreal aspectOf(const QRectF& rect) { return rect.height() > 0 ? rect.width() / rect.height() : 0.0; }
+
 } // namespace
 
 TEST(TileLayout, ContentTextShowsOnlyText) {
     const auto style = resolveCellStyle(level("content", QString("text")), QJsonObject(), QJsonObject());
-    const auto layout = layoutTile(kTile, style, kHasIcon, kTwoLineLabel, testFont(12));
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
 
     EXPECT_TRUE(layout.icon.isEmpty());
     EXPECT_FALSE(layout.text.isEmpty());
@@ -93,12 +124,12 @@ TEST(TileLayout, ContentTextShowsOnlyText) {
 TEST(TileLayout, ContentIconWithoutIconDataDrawsText) {
     const auto style = resolveCellStyle(level("content", QString("icon")), QJsonObject(), QJsonObject());
     // Значка в данных нет: `icon` решается как `text` (план V6).
-    const auto without = layoutTile(kTile, style, false, kTwoLineLabel, testFont(12));
+    const auto without = draw(kTile, style, false, kTwoLineLabel, kSquare);
     EXPECT_TRUE(without.icon.isEmpty());
     EXPECT_FALSE(without.lines.empty());
 
     // Значок есть — `icon` показывает только значок, подписи нет.
-    const auto withIcon = layoutTile(kTile, style, kHasIcon, kTwoLineLabel, testFont(12));
+    const auto withIcon = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
     EXPECT_FALSE(withIcon.icon.isEmpty());
     EXPECT_TRUE(withIcon.lines.empty());
 }
@@ -106,7 +137,7 @@ TEST(TileLayout, ContentIconWithoutIconDataDrawsText) {
 TEST(TileLayout, IconOnTheLeftAndTextDoNotIntersect) {
     const auto style = resolveCellStyle(QJsonObject(), screenWith(level("iconPosition", QString("left"))),
                                         QJsonObject());
-    const auto layout = layoutTile(kTile, style, kHasIcon, kTwoLineLabel, testFont(12));
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
 
     EXPECT_EQ(style.iconPosition, QStringLiteral("left"));
     EXPECT_FALSE(layout.icon.isEmpty());
@@ -119,7 +150,7 @@ TEST(TileLayout, IconOnTheTopAndTextDoNotIntersect) {
     const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
     EXPECT_EQ(style.iconPosition, QStringLiteral("top"));   // встроенный дефолт
 
-    const auto layout = layoutTile(kTile, style, kHasIcon, kTwoLineLabel, testFont(12));
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
     EXPECT_FALSE(layout.icon.isEmpty());
     EXPECT_FALSE(overlaps(layout.icon, layout.text));
     EXPECT_TRUE(kTile.contains(layout.icon));
@@ -127,15 +158,13 @@ TEST(TileLayout, IconOnTheTopAndTextDoNotIntersect) {
 }
 
 TEST(TileLayout, TextDoesNotGoOutsideTheTileForEveryCombination) {
-    const QFont font = testFont(12);
-    const QFontMetricsF metrics(font);
-
     for (const char* content : {"icon", "text", "icon-text"}) {
         for (const char* position : {"left", "top"}) {
             const auto style = resolveCellStyle(level("content", QString(content)),
                                                 screenWith(level("iconPosition", QString(position))),
                                                 QJsonObject());
-            const auto layout = layoutTile(kTile, style, kHasIcon, kLongLabel, font);
+            const QFontMetricsF metrics(testFont(style.textPixels(smallerSide(kTile))));
+            const auto layout = draw(kTile, style, kHasIcon, kLongLabel, 1.5);
             if (layout.lines.empty()) continue;
 
             EXPECT_TRUE(kTile.contains(layout.text)) << content << " " << position;
@@ -150,10 +179,9 @@ TEST(TileLayout, TextDoesNotGoOutsideTheTileForEveryCombination) {
 }
 
 TEST(TileLayout, LongLabelGivesTwoLinesByDefault) {
-    const QFont font = testFont(12);
-    const QFontMetricsF metrics(font);
     const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
-    const auto layout = layoutTile(kTile, style, kHasIcon, kTwoLineLabel, font);
+    const QFontMetricsF metrics(testFont(style.textPixels(smallerSide(kTile))));
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
 
     EXPECT_EQ(style.textLines, kDefaultTextLines);                  // встроенный дефолт
     ASSERT_GT(metrics.horizontalAdvance(kTwoLineLabel), layout.text.width());  // в одну не влезает
@@ -163,10 +191,9 @@ TEST(TileLayout, LongLabelGivesTwoLinesByDefault) {
 }
 
 TEST(TileLayout, EllipsisWhenOnlyOneLineIsAllowed) {
-    const QFont font = testFont(12);
-    const QFontMetricsF metrics(font);
     const auto style = resolveCellStyle(level("textLines", 1), QJsonObject(), QJsonObject());
-    const auto layout = layoutTile(kTile, style, kHasIcon, kLongLabel, font);
+    const QFontMetricsF metrics(testFont(style.textPixels(smallerSide(kTile))));
+    const auto layout = draw(kTile, style, kHasIcon, kLongLabel, kSquare);
 
     EXPECT_EQ(style.textLines, 1);
     ASSERT_EQ(layout.lines.size(), 1U);
@@ -175,9 +202,8 @@ TEST(TileLayout, EllipsisWhenOnlyOneLineIsAllowed) {
 }
 
 TEST(TileLayout, LinesDoNotExceedTheHeightOfTheTile) {
-    const QFont font = testFont(12);
-    const auto layout = layoutTile(kTile, resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()),
-                                   kHasIcon, kLongLabel, font);
+    const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
+    const auto layout = draw(kTile, style, kHasIcon, kLongLabel, kSquare);
 
     ASSERT_FALSE(layout.lines.empty());
     EXPECT_LE(static_cast<int>(layout.lines.size()) * layout.lineHeight, static_cast<int>(kTile.height()));
@@ -185,25 +211,69 @@ TEST(TileLayout, LinesDoNotExceedTheHeightOfTheTile) {
 
 TEST(TileLayout, TwoLinesTakePlaceFromTheIcon) {
     // Две строки забирают место у значка; при одной строке значок получает долю стиля.
-    const QFont font = testFont(12);
-    const auto one = layoutTile(kTile, resolveCellStyle(level("textLines", 1), QJsonObject(), QJsonObject()),
-                                kHasIcon, kTwoLineLabel, font);
-    const auto two = layoutTile(kTile, resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()),
-                                kHasIcon, kTwoLineLabel, font);
+    const auto oneStyle = resolveCellStyle(level("textLines", 1), QJsonObject(), QJsonObject());
+    const auto twoStyle = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
+    const auto one = draw(kTile, oneStyle, kHasIcon, kTwoLineLabel, kSquare);
+    const auto two = draw(kTile, twoStyle, kHasIcon, kTwoLineLabel, kSquare);
 
     ASSERT_FALSE(one.icon.isEmpty());
     ASSERT_FALSE(two.icon.isEmpty());
     EXPECT_GT(one.icon.height(), two.icon.height());   // значок уменьшен под две строки
 }
 
+TEST(TileLayout, IconKeepsTheAspectRatioOfThePicture) {
+    // Решение владельца 28.11: значок не квадрат — он сохраняет отношение картинки.
+    // Доля меньшей стороны задаёт высоту, ширина = высота × отношение файла.
+    // Значок слева: строки не забирают место у значка, поэтому высота — ровно доля.
+    const auto style = resolveCellStyle(level("iconSize", 0.5),
+                                        screenWith(level("iconPosition", QString("left"))), QJsonObject());
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, 1.5);
+
+    ASSERT_FALSE(layout.icon.isEmpty());
+    const qreal side = kTile.height() * 0.84;   // content: отступ 8% меньшей стороны
+    EXPECT_NEAR(layout.icon.height(), side * 0.5, 1e-6);
+    EXPECT_NEAR(aspectOf(layout.icon), 1.5, 1e-6);
+    EXPECT_LE(layout.icon.width(), side + 1e-6);
+}
+
+TEST(TileLayout, IconIsSquareOnlyWhenThePictureIsSquare) {
+    const auto style = resolveCellStyle(level("iconSize", 0.5),
+                                        screenWith(level("iconPosition", QString("left"))), QJsonObject());
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
+
+    ASSERT_FALSE(layout.icon.isEmpty());
+    EXPECT_NEAR(aspectOf(layout.icon), 1.0, 1e-6);
+}
+
+TEST(TileLayout, IconShrinksToTheAvailableWidthAndKeepsTheAspectRatio) {
+    // Высокая плитка: высота по доле не помещается по ширине, поэтому значок уменьшается,
+    // и отношение картинки остаётся тем же.
+    const QRectF tile(0, 0, 60, 100);
+    const auto style = resolveCellStyle(level("content", QString("icon")),
+                                        screenWith(level("iconSize", 1.0)), QJsonObject());
+    const auto layout = draw(tile, style, kHasIcon, kTwoLineLabel, 2.0);
+
+    ASSERT_FALSE(layout.icon.isEmpty());
+    const qreal contentWidth = tile.width() * 0.84;   // отступ 8% меньшей стороны
+    EXPECT_NEAR(layout.icon.width(), contentWidth, 1e-6);
+    EXPECT_NEAR(aspectOf(layout.icon), 2.0, 1e-6);
+    EXPECT_LE(layout.icon.height(), tile.height() * 0.84 + 1e-6);
+    EXPECT_TRUE(tile.contains(layout.icon));
+}
+
 TEST(TileLayout, IconSizeOutsideTheRangeIsNotAValue) {
-    const auto byLevel = resolveCellStyle(level("iconSize", 0.9), screenWith(level("iconSize", 0.1)),
-                                          remoteWith(level("iconSize", 0.5)));
-    // 0.9 и 0.1 вне 0.2…0.8 — не значения; работает уровень с корректным числом.
-    EXPECT_EQ(byLevel.iconSize.value_or(0.0), 0.5);
+    // Диапазон 0.1…1.0 (решение владельца 28.11): 0.9 и 0.1 — значения.
+    const auto byLevel = resolveCellStyle(level("iconSize", 1.2), screenWith(level("iconSize", 0.05)),
+                                          remoteWith(level("iconSize", 0.9)));
+    // cell — 1.2 вне диапазона, screen — 0.05 вне диапазона, работает уровень `tiles`.
+    EXPECT_EQ(byLevel.iconSize.value_or(0.0), 0.9);
+
+    // Число на границе диапазона — значение: 0.1 берется с уровня ячейки.
+    EXPECT_EQ(resolveCellStyle(level("iconSize", 0.1), screenWith(level("iconSize", 0.9)),
+                               QJsonObject()).iconSize.value_or(0.0), 0.1);
 
     // Нигде корректного числа нет — встроенный дефолт по положению значка.
-    const auto top = resolveCellStyle(level("iconSize", 0.9), QJsonObject(), QJsonObject());
+    const auto top = resolveCellStyle(level("iconSize", 1.2), QJsonObject(), QJsonObject());
     EXPECT_FALSE(top.iconSize.has_value());
     EXPECT_EQ(top.iconSizeFor(), kDefaultIconSizeTop);
 
@@ -252,10 +322,32 @@ TEST(TileLayout, AlignDefaultsToLeftWhenTheIconIsOnTheLeft) {
     EXPECT_EQ(given.textAlign, static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
 }
 
+TEST(TileLayout, TextWithoutAnIconIsCenteredByDefault) {
+    // Решение владельца 29.11: положение значка `left` выравнивает текст влево, только
+    // когда значок действительно показывается; текст плитки без значка — по центру.
+    const auto style = resolveCellStyle(level("iconPosition", QString("left")), QJsonObject(),
+                                        QJsonObject(), false);
+    EXPECT_EQ(style.textAlign, static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter));
+}
+
+TEST(TileLayout, TextWithAnIconOnTheLeftIsLeftAlignedByDefault) {
+    // Измерено на One: значок 51×48 в строке 164×50, подпись сразу после значка.
+    const auto style = resolveCellStyle(level("iconPosition", QString("left")), QJsonObject(),
+                                        QJsonObject(), true);
+    EXPECT_EQ(style.textAlign, static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
+}
+
+TEST(TileLayout, TextAlignFromDataWinsForTextWithoutAnIcon) {
+    const auto style = resolveCellStyle(level("textAlign", QString("right")), QJsonObject(),
+                                        QJsonObject(), false);
+    EXPECT_EQ(style.textAlign, static_cast<int>(Qt::AlignRight | Qt::AlignVCenter));
+}
+
 TEST(TileLayout, ExactlyTwoLinesFitWhenHeightIsTwoLineHeights) {
-    const QFont font = testFont(12);
-    const QFontMetricsF metrics(font);
-    const int lineHeight = static_cast<int>(metrics.height());
+    // Размер шрифта берётся из данных, чтобы высота плитки была кратна высоте строки:
+    // правило доли зависит от размера плитки, поэтому здесь число задаёт ячейка.
+    const auto style = resolveCellStyle(level("textSize", 12), QJsonObject(), QJsonObject());
+    const int lineHeight = static_cast<int>(QFontMetricsF(testFont(12)).height());
     ASSERT_GT(lineHeight, 0);
 
     // Ширина больше высоты: отступ и зазор берутся по меньшей стороне, поэтому свободное
@@ -263,8 +355,7 @@ TEST(TileLayout, ExactlyTwoLinesFitWhenHeightIsTwoLineHeights) {
     // то есть место для двух строк. Свободная высота при этом получается как
     // 27.999999999999996, и без эпсилон деление дало бы одну строку.
     const QRectF tile(0, 0, 100, 2.5 * lineHeight);
-    const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
-    const auto layout = layoutTile(tile, style, kHasIcon, kTwoLineLabel, font);
+    const auto layout = draw(tile, style, kHasIcon, kTwoLineLabel, kSquare);
 
     ASSERT_FALSE(layout.lines.empty());
     EXPECT_EQ(static_cast<int>(layout.lines.size()), 2) << "строки: " << layout.lines.size();
@@ -273,14 +364,26 @@ TEST(TileLayout, ExactlyTwoLinesFitWhenHeightIsTwoLineHeights) {
 
 TEST(TileLayout, LayoutTakesTheFontSizeFromTheStyleWhenItIsGiven) {
     const auto style = resolveCellStyle(level("textSize", 14), QJsonObject(), QJsonObject());
-    const auto layout = layoutTile(kTile, style, false, kTwoLineLabel, testFont(14));
+    const auto layout = draw(kTile, style, false, kTwoLineLabel, kSquare);
 
     EXPECT_EQ(layout.pixels, 14);
     EXPECT_EQ(layout.lineHeight, static_cast<int>(QFontMetricsF(testFont(14)).height()));
-
-    // Без числа решения нет: «подобрать по rect» остаётся за вызывающим кодом (правило 9).
-    const auto none = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject());
-    EXPECT_FALSE(none.textSize.has_value());
-    EXPECT_EQ(layoutTile(kTile, none, false, kTwoLineLabel, testFont(12)).pixels, 0);
 }
 
+TEST(TileLayout, LayoutUsesTheGroupRatioForTheFontSize) {
+    // Шаг `V6e`: правило размера шрифта одно — доля меньшей стороны плитки по группе вида.
+    // Плитка 100×60, доля группы 600 равна 0.25 → 15 px.
+    const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), remoteNamed(QStringLiteral("650")));
+    const auto layout = draw(kTile, style, false, kTwoLineLabel, kSquare);
+
+    EXPECT_EQ(style.content, QStringLiteral("text"));      // группа 600: значка нет
+    EXPECT_EQ(layout.pixels, 15);
+
+    // Число из данных главнее правила группы.
+    const auto given = resolveCellStyle(level("textSize", 14), QJsonObject(), remoteNamed(QStringLiteral("650")));
+    EXPECT_EQ(draw(kTile, given, false, kTwoLineLabel, kSquare).pixels, 14);
+
+    // Модели вне групп — встроенная доля (решение программы, не измерение): 0.22 → 13 px.
+    EXPECT_EQ(draw(kTile, resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()),
+                   false, kTwoLineLabel, kSquare).pixels, 13);
+}

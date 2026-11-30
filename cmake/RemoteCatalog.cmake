@@ -57,6 +57,13 @@ foreach(i RANGE ${last})
         message(FATAL_ERROR "remoteCatalog.json: model ${id} has a device number without a source")
     endif()
 
+    # Группа вида (решение владельца 28.11): нет ключа — пусто, то есть модели нет в таблице
+    # групп, и работает встроенный дефолт схемы.
+    string(JSON viewGroup ERROR_VARIABLE viewGroupError GET "${catalog}" ${i} viewGroup)
+    if(viewGroupError)
+        set(viewGroup "")
+    endif()
+
     # Именованная инициализация: порядок полей структуры больше не важен.
     string(APPEND entries "RemoteModel{.id = \"${id}\", .name = \"${name}\", .skins = {${skins}},")
     string(APPEND entries " .architecture = ${architecture}, .link = ${linkExpr},")
@@ -64,6 +71,45 @@ foreach(i RANGE ${last})
     string(APPEND entries " .configWriteTested = ${configWriteTested},")
     string(APPEND entries " .supportsExtender = ${supportsExtender}, .hubDefault = ${hubDefault},")
     string(APPEND entries " .maxDevices = ${maxDevices},")
-    string(APPEND entries " .maxDevicesSource = \"${maxDevicesSource}\"},\n")
+    string(APPEND entries " .maxDevicesSource = \"${maxDevicesSource}\",")
+    string(APPEND entries " .viewGroup = \"${viewGroup}\"},\n")
 endforeach()
 file(WRITE "${PROJECT_BINARY_DIR}/core/generated/harmony/core/remoteCatalog.inc" "${entries}")
+
+# ── таблица групп вида (`ViewGroup`) ──────────────────────────────────────────
+# Дефолты оформления плитки одинаковы у моделей одной группы (план 10-visual-profile.md),
+# поэтому значения живут в таблице, а не в списке моделей и не в условии по id модели.
+set(groupsFile "${PROJECT_SOURCE_DIR}/core/resources/viewGroups.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${groupsFile}")
+file(READ "${groupsFile}" groups)
+string(JSON groupCount LENGTH "${groups}")
+math(EXPR groupLast "${groupCount} - 1")
+set(groupEntries "")
+foreach(j RANGE ${groupLast})
+    foreach(field name source content iconPosition textAlign)
+        string(JSON ${field} ERROR_VARIABLE wordError GET "${groups}" ${j} ${field})
+        if(wordError)
+            set(${field} "")
+        endif()
+    endforeach()
+    foreach(field iconSize textRatio textLines)
+        string(JSON value ERROR_VARIABLE valueError GET "${groups}" ${j} ${field})
+        if(valueError OR value STREQUAL "")
+            set(${field} 0)
+        else()
+            set(${field} "${value}")
+        endif()
+    endforeach()
+
+    # Источник обязателен, когда у группы есть число (правило 9): измерение на настоящем пульте
+    # и решение программы — разные источники, и смешивать их нельзя.
+    if((NOT iconSize STREQUAL "0" OR NOT textRatio STREQUAL "0") AND source STREQUAL "")
+        message(FATAL_ERROR "viewGroups.json: group ${name} has a number without a source")
+    endif()
+
+    string(APPEND groupEntries "ViewGroup{.name = \"${name}\", .source = \"${source}\",")
+    string(APPEND groupEntries " .content = \"${content}\", .iconPosition = \"${iconPosition}\",")
+    string(APPEND groupEntries " .iconSize = ${iconSize}, .textRatio = ${textRatio},")
+    string(APPEND groupEntries " .textLines = ${textLines}, .textAlign = \"${textAlign}\"},\n")
+endforeach()
+file(WRITE "${PROJECT_BINARY_DIR}/core/generated/harmony/core/viewGroups.inc" "${groupEntries}")

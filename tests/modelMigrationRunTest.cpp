@@ -14,6 +14,7 @@
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/ir/nativeProtocol.h"
+#include "harmony/core/ir/carrierVm.h"
 #include "harmony/core/keyMapping.h"
 #include "harmony/core/undo/documentEdit.h"
 #include "harmony/core/writePolicy.h"
@@ -576,4 +577,95 @@ TEST(ModelMigrationRun, ProjectRejectsUnknownVersionAndCorruptData) {
     json->replace(pos, 12, "\"version\": 2");
     EXPECT_FALSE(ConfigDocument::fromProjectJson(*json));
     EXPECT_FALSE(ConfigDocument::fromProjectJson("{\"format\":\"harmony-project\",\"version\":1}"));
+}
+
+TEST(ModelMigrationRun, ReverseReportsTheDeviceAndCommandInsteadOfDiscardingBehaviour) {
+    ConfigDocument::Files files;
+    files.userConfiguration = sharedRepeatXml();
+    files.ssIr = sharedRepeatFile();
+    const auto source = ConfigDocument::fromFiles(files, "1100");
+    ASSERT_TRUE(source);
+    const auto before = source->toXml();
+    const auto run = harmony::runModelMigration(input(*source, "900", {}, {}));
+    ASSERT_TRUE(run) << run.error().message;
+    EXPECT_FALSE(run->ready());
+    EXPECT_TRUE(run->package.empty());
+    const auto problems = run->migrated.report.reported();
+    ASSERT_FALSE(problems.empty());
+    EXPECT_NE(problems.front().name.find("VolumeUp"), std::string::npos);
+    EXPECT_NE(problems.front().name.find("TV"), std::string::npos);
+    EXPECT_EQ(source->toXml(), before);
+}
+
+TEST(ModelMigrationRun, ReverseBuildsProtocolTablesAndKeepsEmbeddedActionDefinitions) {
+    const auto native = harmony::ir::nativeCommand("NEC", 1, 5);
+    ASSERT_TRUE(native);
+    const auto tap = harmony::ir::runCarrier(native->protocol, native->code, 0, 0);
+    const auto held = harmony::ir::runCarrier(native->protocol, native->code, 0, 1);
+    ASSERT_TRUE(tap);
+    ASSERT_TRUE(held);
+    auto press = harmony::formats::sequenceFromSignal(tap->signal);
+    auto hold = press;
+    auto& variant = hold.variants.front();
+    variant.repeatAt = variant.words.size();
+    const auto repeat = harmony::formats::sequenceFromSignal(
+        {tap->signal.frequency, held->stageDurations.back()});
+    variant.words.insert(variant.words.end(), repeat.variants.front().words.begin(),
+                         repeat.variants.front().words.end());
+    const auto table = harmony::formats::buildSsirSequences({{{press, hold}}});
+    ASSERT_TRUE(table);
+    ConfigDocument::Files files;
+    files.ssIr = *table;
+    files.userConfiguration = sharedRepeatXml();
+    const auto pos = files.userConfiguration.find("</Press>") + 8;
+    files.userConfiguration.insert(pos,
+        "<Hold><DeviceIndex>0</DeviceIndex><SequenceIndex>1</SequenceIndex></Hold>");
+    files.userConfiguration.insert(files.userConfiguration.find("</Presentation>"),
+        "<ControlGroup name=\"Misc\"><Button><Label>Twice</Label><Position>1</Position>"
+        "<ActionId>100_macro_1</ActionId></Button></ControlGroup>");
+    files.userConfiguration.insert(files.userConfiguration.find("</Root>"),
+        "<ActionList name=\"100_macro_1\"><Action><Target>Device</Target><Operation>"
+        "<Name>SendCommand</Name><Parameter name=\"DeviceId\">100</Parameter>"
+        "<Parameter name=\"Command\">VolumeUp</Parameter>"
+        "<Parameter name=\"Modifier\">Press</Parameter></Operation></Action></ActionList>");
+    const auto source = ConfigDocument::fromFiles(files, "1100");
+    ASSERT_TRUE(source);
+    for (const auto& target : {"900", "1000"}) {
+        const auto base = packet(15, std::string_view(target) == "900" ? 61 : 49, with({
+            {"userconfig/UserConfiguration.xml", bytesOf(
+                "<Root><Properties><Property name=\"version\">1.0</Property>"
+                "<Property name=\"ProtocolCacheHash\">old</Property></Properties>"
+                "<User><Id>7</Id></User><Controller><Id>0</Id>"
+                "<Type>Protocol Code</Type></Controller></Root>")},
+        }));
+        const auto result = harmony::runModelMigration(input(*source, target, {}, base));
+        ASSERT_TRUE(result) << result.error().message;
+        std::string diagnostics;
+        for (const auto& item : result->migrated.report.reported())
+            diagnostics += item.name + ": " + item.reason + "\n";
+        for (const auto& problem : result->problems) diagnostics += problem.what.message + "\n";
+        ASSERT_TRUE(result->ready()) << diagnostics;
+        const auto output = ConfigDocument::fromEzHex(result->package, "reverse");
+        ASSERT_TRUE(output);
+        EXPECT_EQ(output->targetRemote(), target);
+        const auto& command = output->model().devices.front().commands.front();
+        EXPECT_FALSE(command.press);
+        EXPECT_FALSE(command.hold);
+        EXPECT_FALSE(command.code.empty());
+        const auto details = output->commandDetails("100", "VolumeUp");
+        ASSERT_TRUE(details);
+
+        const auto exported = output->documentFiles();
+        ASSERT_TRUE(exported);
+        const auto protocols = harmony::formats::parseIrProto(exported->irProto);
+        const auto code = harmony::ir::codeBytes(command.code);
+        ASSERT_TRUE(protocols);
+        EXPECT_EQ(output->model().property("ProtocolCacheHash"),
+                  harmony::formats::protocolHash(exported->irProto));
+        ASSERT_TRUE(code);
+        const auto actual = harmony::ir::runCarrier(protocols->entries.at(command.protocol), *code);
+        ASSERT_TRUE(actual);
+        EXPECT_EQ(actual->signal.durations, tap->signal.durations);
+        EXPECT_NE(exported->actionLists.find("name=\"100_macro_1\""), std::string::npos);
+    }
 }

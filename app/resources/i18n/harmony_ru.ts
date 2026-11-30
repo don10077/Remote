@@ -820,6 +820,11 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>A tile picture replaces the fill colour and border of this tile.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>A tile picture replaces the tile colour and border of the remote.</source>
       <translation>Картинка плитки заменяет цвет и рамку плиток пульта.</translation>
     </message>
@@ -1253,6 +1258,121 @@ Add a device?</source>
       <translation>Применить на пульте</translation>
     </message>
     <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: alignment exceeds image capacity</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: an IR command needs a name and one or two variants</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: block exceeds a 64 KiB window: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: blocks exceed image capacity</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: command ID exceeds one byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: context flags do not match its form</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: duplicate, unnamed or empty block %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: empty press waveform</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: expected the native command table at base 0x030000</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid context size or form</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid device table name or count</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid image capacity</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid IR carrier parameters</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid runtime table name or count</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: missing native runtime tables</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: object exceeds the instruction limit</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: overlapping pointer fields in %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: pointer field outside block %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: prefix exceeds image capacity</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: section pointers are not ascending</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: too many state transitions</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: unresolved block reference %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: waveform too long or contains a terminator</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
       <source>Archive files</source>
       <translation>Файлы архива</translation>
@@ -1508,6 +1628,21 @@ Add a device?</source>
       <translation>Корпус</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Bold</source>
+      <translation>Жирный</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Border colour of this tile, like #2a6fdb. Empty: the border common to the screen.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Border:</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
       <source>Both files are already in the folder. Download them again?</source>
       <translation>Оба файла уже есть в папке. Скачать заново?</translation>
@@ -1543,6 +1678,7 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Button</source>
       <translation>Кнопка</translation>
     </message>
@@ -1657,6 +1793,11 @@ Add a device?</source>
       <location filename="../../../core/src/ir/irEncode.cpp" />
       <source>cannot build a signal for the protocol “%1”</source>
       <translation>сигнал по протоколу «%1» собрать нельзя</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>cannot build device %1 command %2</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -2032,8 +2173,13 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Colour:</source>
-      <translation>Цвет:</translation>
+      <source>Colour of the text on this button or tile. Empty: the colour common to the screen.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Colours</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2482,6 +2628,11 @@ Add a device?</source>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>container checksum</source>
       <translation>сумма контейнера</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Content</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -3187,11 +3338,6 @@ Copy saved: %2</source>
       <translation>Устройство не найдено.</translation>
     </message>
     <message>
-      <location filename="../../../core/src/modelMigrationRun.cpp" />
-      <source>device sequences cannot yet be exported as protocol codes without losing behaviour</source>
-      <translation>Перенос записанных последовательностей в формат протоколов пока не поддерживается без потери поведения команд.</translation>
-    </message>
-    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>Device without a name</source>
       <translation>Устройство без имени</translation>
@@ -3712,6 +3858,11 @@ Copy saved: %2</source>
       <translation>Цвет заливки этой кнопки или плитки, например #2a6fdb. Пусто: общий цвет экрана.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Fill colour:</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
       <source>Fill from commands</source>
       <translation>Заполнить по командам</translation>
@@ -3767,6 +3918,11 @@ Copy saved: %2</source>
       <translation>Вписать в окно</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>fitted to the cell</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
       <source>Fix</source>
       <translation>Исправить</translation>
@@ -3811,6 +3967,16 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
       <source>Folder</source>
       <translation>Папка</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Font size:</source>
+      <translation>Размер шрифта:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Footer picture:</source>
+      <translation>Картинка подвала:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -3869,12 +4035,22 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>from the font group</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the remote</source>
       <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the screen</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>from the view group</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -4073,6 +4249,11 @@ Copy saved: %2</source>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Has presets</source>
       <translation>Есть предустановки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Header picture:</source>
+      <translation>Картинка шапки:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -6215,6 +6396,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Position and size</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Position and size:</source>
       <translation>Границы:</translation>
     </message>
@@ -6432,6 +6618,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Properties</source>
       <translation>Свойства</translation>
     </message>
@@ -7657,6 +7844,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Отдельные команды включения и выключения</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>separate press and hold recordings are required</source>
+      <translation>Для переноса нужны отдельные записи нажатия и удержания.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Service</source>
       <translation>Служебные</translation>
@@ -8108,6 +8300,16 @@ Translate the strings and restart the program — the language will appear in th
       <translation>Цвет надписей:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text size in pixels for this cell.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text size:</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>Thanks</source>
       <translation>Благодарности</translation>
@@ -8295,6 +8497,7 @@ Translate the strings and restart the program — the language will appear in th
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <location filename="../../../core/src/configDocumentPackage.cpp" />
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the command produces an empty IR signal</source>
       <translation>Команда формирует пустой ИК-сигнал</translation>
@@ -8595,6 +8798,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Сетевой USB-драйвер Harmony не установлен или его адаптер не найден.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the hold sequence has no known repeat segment</source>
+      <translation>В записи удержания не определён участок повтора.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>the hold sequence of command “%1” has no IR frame</source>
       <translation>последовательность удержания команды «%1» не имеет IR-кадра</translation>
@@ -8850,6 +9058,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Название пульта не может быть пустым.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the native protocol changes the press, hold or toggle waveform of the recording</source>
+      <translation>Восстановленный протокол меняет сигнал нажатия, удержания или переключающегося варианта.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>The new language takes effect after a restart. Restart now?</source>
       <translation>Новый язык включится после перезапуска. Перезапустить сейчас?</translation>
@@ -8875,6 +9088,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the package base names no catalog model (skin %1): a snapshot of the target remote is required</source>
       <translation>основа пакета не называет модель каталога (skin %1): нужен снимок целевого пульта</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the press recording has a repeat pointer</source>
+      <translation>Запись нажатия содержит указатель повтора.</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
@@ -8956,6 +9174,26 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/ir/irProtocol.cpp" />
       <source>the protocol signal is too long (%1 durations)</source>
       <translation>сигнал протокола слишком длинный (%1 длительностей)</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the recorded carrier cannot be preserved by the protocol writer</source>
+      <translation>Экспортёр протоколов не может сохранить параметры несущей этой записи.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the recorded command has no known native protocol</source>
+      <translation>Для записанной команды не найден поддерживаемый протокол.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the recorded hold delay differs from the device timing</source>
+      <translation>Пауза в записи удержания отличается от настройки устройства.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the recorded press delay differs from the device timing</source>
+      <translation>Пауза в записи нажатия отличается от настройки устройства.</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -9286,6 +9524,21 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>The selected protocol requires %1 bits.</source>
       <translation>Количество битов для выбранного протокола — %1.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the sequence has an empty waveform word</source>
+      <translation>В последовательности есть пустое слово сигнала.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the sequence has no end marker</source>
+      <translation>В последовательности нет признака конца кадра.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationIr.cpp" />
+      <source>the sequence variants cannot be represented by one toggle bit</source>
+      <translation>Варианты последовательности нельзя представить одним переключающимся битом.</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentEdit.cpp" />
@@ -9732,6 +9985,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/copyButtonsDialog.cpp" />
       <source>To activities</source>
       <translation>В активности</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/modelMigrationRun.cpp" />
+      <source>too many protocols for the target code table</source>
+      <translation>В таблице целевого пульта недостаточно места для протоколов.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />

@@ -124,6 +124,8 @@ void ZoneEditorDialog::refreshScreens() {
     canvas_->setBackgroundBands(
         onScreen, valueAt(screen, {QStringLiteral("background"), QStringLiteral("header"), QStringLiteral("height")}).toDouble(),
         valueAt(screen, {QStringLiteral("background"), QStringLiteral("footer"), QStringLiteral("height")}).toDouble());
+    fill(headerImageEdit_, {"background", "header", "image"});
+    fill(footerImageEdit_, {"background", "footer", "image"});
     fill(cellImageEdit_, {QStringLiteral("cell"), QStringLiteral("image")});
     fill(panelColorEdit_, {QStringLiteral("panel"), QStringLiteral("color")});
     fill(panelTextEdit_, {QStringLiteral("panel"), QStringLiteral("text")});

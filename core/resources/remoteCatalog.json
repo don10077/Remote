@@ -11,7 +11,8 @@
     "rawRestore": true,
     "configWriteTested": true,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "one"
   },
   {
     "id": "harman-kardon-tc-30",
@@ -43,7 +44,8 @@
     "configWriteTested": false,
     "supportsExtender": true,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "1000"
   },
   {
     "id": "1000i",
@@ -57,7 +59,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "1000"
   },
   {
     "id": "1100",
@@ -73,7 +76,8 @@
     "configWriteTested": false,
     "supportsExtender": true,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "1000"
   },
   {
     "id": "1100i",
@@ -87,7 +91,8 @@
     "rawRestore": false,
     "configWriteTested": false,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "1000"
   },
   {
     "id": "200",
@@ -269,7 +274,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 5,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "600i",
@@ -283,7 +289,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 5,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "628",
@@ -311,7 +318,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 8,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "650i",
@@ -325,7 +333,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 8,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "655",
@@ -367,7 +376,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 10,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "670",
@@ -451,7 +461,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 8,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "700i",
@@ -465,7 +476,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 8,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "600"
   },
   {
     "id": "720",
@@ -749,7 +761,8 @@
     "rawRestore": true,
     "configWriteTested": false,
     "maxDevices": 15,
-    "maxDevicesSource": "product table"
+    "maxDevicesSource": "product table",
+    "viewGroup": "one"
   },
   {
     "id": "touch",

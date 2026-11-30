@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -205,10 +206,8 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     }
     const ModelInfo target = modelInfo(input.targetModel);
     const bool protocolCode = irStorageOf(target.architecture) == IrStorage::ProtocolCode;
-    if (protocolCode && input.source.irStorage() != IrStorage::ProtocolCode) {
-        return makeError(ErrorCode::Unsupported,
-            "device sequences cannot yet be exported as protocol codes without losing behaviour");
-    }
+    const bool reverseSequences = protocolCode &&
+        input.source.irStorage() == IrStorage::DeviceSequence;
     if (auto tables = input.source.checkIrData(); !tables) {
         return std::unexpected(std::move(tables.error()));
     }
@@ -236,7 +235,7 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     }
 
     MigrationRun run;
-    if (protocolCode) {
+    if (protocolCode && !reverseSequences) {
         for (const auto& device : input.source.model().devices) {
             for (const auto& command : device.commands) {
                 const auto details = input.source.commandDetails(device.id, command.name);
@@ -246,7 +245,7 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
             }
         }
     }
-    const auto facts = protocolCode ? std::vector<ReaderFacts>{}
+    const auto facts = protocolCode && !reverseSequences ? std::vector<ReaderFacts>{}
                                     : readerFacts(input.source, run.migrated.report);
 
     // X2: каждая команда получает номер раскладки цели, а не номер источника.
@@ -287,6 +286,42 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     // Отчёт читателя идёт первым: служба сообщает о фактах, которые назвал читатель,
     // и не даёт переносу их затереть.
     run.migrated.target = std::move(migrated.target);
+    formats::IrTable reverseProtocols;
+    if (reverseSequences) {
+        for (std::size_t d = 0; d < run.migrated.target.devices.size(); ++d) {
+            auto& device = run.migrated.target.devices[d];
+            for (std::size_t c = 0; c < device.commands.size(); ++c) {
+                auto& command = device.commands[c];
+                const auto converted = protocolFromSequences(facts[d].commands[c]);
+                if (!converted) {
+                    run.migrated.report.add(MigrationKind::Command,
+                        device.label + " / " + command.name, MigrationOutcome::Reported,
+                        converted.error().message, true);
+                    continue;
+                }
+                auto existing = std::ranges::find(reverseProtocols.entries, converted->protocol);
+                if (existing == reverseProtocols.entries.end()) {
+                    reverseProtocols.entries.push_back(converted->protocol);
+                    existing = std::prev(reverseProtocols.entries.end());
+                }
+                const auto index = static_cast<unsigned>(existing - reverseProtocols.entries.begin());
+                if (index > 255) {
+                    return makeError(ErrorCode::Unsupported, "too many protocols for the target code table");
+                }
+                command.protocol = static_cast<int>(index);
+                command.code = ir::codeText(converted->code, index);
+                command.press.reset();
+                command.hold.reset();
+                command.native.clear();
+                command.protocolName.clear();
+                run.migrated.report.add(MigrationKind::Command,
+                    device.label + " / " + command.name, MigrationOutcome::Converted,
+                    "press, hold and toggle checked against the native protocol");
+            }
+        }
+        if (run.migrated.report.blocksExport()) return run;
+    }
+
     for (const auto& item : migrated.report.items) {
         run.migrated.report.add(item.kind, item.name, item.outcome, item.reason, item.blocks);
     }
@@ -303,7 +338,8 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
 
     const auto originalFiles = input.source.documentFiles();
     if (!originalFiles) return std::unexpected(originalFiles.error());
-    auto ssIr = protocolCode ? Result<formats::Bytes>(originalFiles->ssIr)
+    auto ssIr = protocolCode ? Result<formats::Bytes>(reverseSequences
+                                ? formats::writeSsIr(formats::IrTable{}) : originalFiles->ssIr)
                             : formats::buildSsirSequences(run.table);
     if (!ssIr) {
         return std::unexpected(std::move(ssIr.error()));
@@ -332,9 +368,26 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
     files.userConfiguration = std::move(xml);
     files.ssIr = std::move(*ssIr);
     if (protocolCode) {
-        files.irProto = originalFiles->irProto;
-        files.actionLists = originalFiles->actionLists;
-        files.actionListsPresent = originalFiles->actionListsPresent;
+        if (reverseSequences) {
+            auto protocols = formats::buildIrProto(reverseProtocols);
+            if (!protocols) return std::unexpected(protocols.error());
+            files.irProto = std::move(*protocols);
+            // У 1100 определения действий встроены в XML; у 900/1000 — отдельный файл.
+            // Копируем также пользовательские макросы, а не только стандартные Press/Hold.
+            pugi::xml_document sourceDom;
+            if (auto loaded = detail::loadDom(sourceDom, originalFiles->userConfiguration); !loaded)
+                return std::unexpected(loaded.error());
+            pugi::xml_document actions;
+            auto root = actions.append_child("Root");
+            for (const auto& action : sourceDom.child("Root").children("ActionList"))
+                root.append_copy(action);
+            files.actionLists = detail::saveDom(actions);
+            files.actionListsPresent = true;
+        } else {
+            files.irProto = originalFiles->irProto;
+            files.actionLists = originalFiles->actionLists;
+            files.actionListsPresent = originalFiles->actionListsPresent;
+        }
     }
     auto document = ConfigDocument::fromFiles(files, input.targetModel);
     if (!document) {

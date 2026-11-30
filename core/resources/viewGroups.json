@@ -1,0 +1,25 @@
+[
+  {
+    "name": "one",
+    "source": "measured on remote",
+    "content": "icon-text",
+    "iconPosition": "left",
+    "iconSize": 0.96,
+    "textRatio": 0.30,
+    "textLines": 1,
+    "textAlign": "left"
+  },
+  {
+    "name": "600",
+    "source": "measured on remote",
+    "content": "text",
+    "textRatio": 0.25,
+    "textLines": 2
+  },
+  {
+    "name": "1000",
+    "source": "program decision",
+    "iconSize": 0.45,
+    "textRatio": 0.17
+  }
+]

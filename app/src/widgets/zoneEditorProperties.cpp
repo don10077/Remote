@@ -20,8 +20,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QSpinBox>
 
 #include <algorithm>
+#include <cmath>
 
 namespace harmony::app {
 
@@ -85,22 +87,23 @@ void ZoneEditorDialog::refreshProperties() {
               : tr("Several zones selected. Move them together or use Align selected."));
     actionPanel_->setVisible(zone && !layer().body() &&
         (zoneAt(item).value("kind") == "ScreenKey" || zoneAt(item).value("kind") == "ScreenSide"));
+    propertiesTitle_->setText(zone ? tr("Properties") + QStringLiteral(" · ") + zoneAt(item).value("id").toString() : tr("Properties"));
     idEdit_->setEnabled(zone);
     kindBox_->setEnabled(zone);
     radiusBox_->setEnabled(zone);
-    propsForm_->setRowVisible(panelRoleBox_, zone && zoneAt(item).value("kind") == "ScreenPanel");
+    geometryForm_->setRowVisible(panelRoleBox_, zone && zoneAt(item).value("kind") == "ScreenPanel");
     for (auto* box : {xBox_, yBox_, wBox_, hBox_}) box->setEnabled(one);
     {
         const QString kind = zone ? zoneAt(item).value("kind").toString("ScreenSlot") : QString();
-        propsForm_->setRowVisible(zoneColorEdit_, zone && !layer().body() &&
+        coloursGroup_->setVisible(zone && !layer().body() &&
             (kind == "ScreenKey" || kind == "ScreenSide" || kind == "ScreenSlot"));
     }
 
-    const QList<QObject*> widgets{zoneColorEdit_, idEdit_, kindBox_, panelRoleBox_, radiusBox_, xBox_, yBox_, wBox_, hBox_, actionBox_, commandBox_, targetBox_, buttonBox_};
+    const QList<QObject*> widgets{zoneBorderEdit_, zoneTextColorEdit_, zoneImageEdit_, zoneColorEdit_, idEdit_, kindBox_, panelRoleBox_, radiusBox_, xBox_, yBox_, wBox_, hBox_, actionBox_, commandBox_, targetBox_, buttonBox_};
     for (QObject* widget : widgets) widget->blockSignals(true);
 
     idEdit_->clear();
-    zoneColorEdit_->clear();
+    for (auto* field : {zoneColorEdit_, zoneBorderEdit_, zoneTextColorEdit_, zoneImageEdit_}) field->clear();
     kindBox_->clear();
     radiusBox_->setValue(0);
     const QRectF rect = one ? canvas_->itemRect(item) : QRectF();
@@ -112,6 +115,9 @@ void ZoneEditorDialog::refreshProperties() {
         const QJsonObject z = zoneAt(item);
         idEdit_->setText(z.value("id").toString());
         zoneColorEdit_->setText(z.value("color").toString());
+        zoneBorderEdit_->setText(z.value("border").toString());
+        zoneTextColorEdit_->setText(z.value("textColor").toString());
+        zoneImageEdit_->setText(z.value("image").toString());
         QStringList kinds = layer().body() ? zoneEditing::bodyKinds() : zoneEditing::screenKinds();
         const QString kind = z.value("kind").toString();
         if (!kinds.contains(kind)) kinds.append(kind);
@@ -271,22 +277,22 @@ void ZoneEditorDialog::applyPanelRole(int index) {
     edit(tr("Change panel shape"), after);
 }
 
-void ZoneEditorDialog::applyZoneColor() {
+void ZoneEditorDialog::applyZoneField(const QString& key, QLineEdit* input) {
     const auto selection = canvas_->selection();
     if (!hasLayer() || layer().body() || selection.size() != 1 || selection.first() < 0) return;
     const int item = selection.first();
     QJsonObject zone = zoneAt(item);
     const QString kind = zone.value(QStringLiteral("kind")).toString(QStringLiteral("ScreenSlot"));
     if (kind != QLatin1String("ScreenKey") && kind != QLatin1String("ScreenSide") && kind != QLatin1String("ScreenSlot")) return;
-    const QString colour = zoneColorEdit_->text().trimmed();
-    if (!colour.isEmpty() && !QColor::isValidColorName(colour)) {
+    const QString colour = input->text().trimmed();
+    if (key != QLatin1String("image") && !colour.isEmpty() && !QColor::isValidColorName(colour)) {
         note(tr("Unknown colour. Use a name or #rrggbb."));
-        zoneColorEdit_->setText(zone.value(QStringLiteral("color")).toString());
+        input->setText(zone.value(key).toString());
         return;
     }
-    if (colour == zone.value(QStringLiteral("color")).toString()) return;
-    if (colour.isEmpty()) zone.remove(QStringLiteral("color"));
-    else zone.insert(QStringLiteral("color"), colour);
+    if (colour == zone.value(key).toString()) return;
+    if (colour.isEmpty()) zone.remove(key);
+    else zone.insert(key, colour);
     State after = layer().current;
     after.zones[item] = zone;
     edit(tr("Change button colour"), after);
@@ -317,10 +323,16 @@ void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
     const Layer& l = layer();
     const QJsonObject screenObject = l.screen;
     const auto resolved = harmony::app::remoteSchema::resolveCellStyle(zone, screenObject, remote_);
-    const auto caption = [](const QString& level) {
+    const bool tile = isTileCell(zone, layer().body());
+    const bool screenCell = !layer().body() && !zone.isEmpty();
+    const auto caption = [tile](const QString& level) {
         if (level == QLatin1String("cell")) return tr("from this cell");
         if (level == QLatin1String("screen")) return tr("from the screen");
         if (level == QLatin1String("tiles")) return tr("from the remote");
+        if (level == QLatin1String("view group")) return tr("from the view group");
+        if (level == QLatin1String("fonts")) return tr("from the font group");
+        // У подписи без числа размер подбирается по высоте ячейки, у плитки — встроенная доля.
+        if (!tile) return tr("fitted to the cell");
         return tr("default");
     };
     const auto word = [&resolved](const QString& key) {
@@ -334,9 +346,14 @@ void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
         }
         return QString();
     };
-    const bool tile = isTileCell(zone, layer().body());
+    // Размер текста (`V6f`): число данных, иначе правило доли для плитки, иначе подбор
+    // по высоте ячейки у подписи — то же число, с которого начинает рендер.
+    const QRectF rect = zoneEditing::rectOf(zone);
+    const int pixels = resolved.textSize.value_or(
+        tile ? resolved.textPixels(std::min(rect.width(), rect.height()))
+             : static_cast<int>(std::lround(rect.height() * harmony::app::remoteSchema::kLabelFitFactor)));
     for (const auto& field : contentFields_) {
-        propsForm_->setRowVisible(field.row, tile);
+        contentForm_->setRowVisible(field.row, field.anyScreenCell ? screenCell : tile);
         const QString level = harmony::app::remoteSchema::styleLevel(zone, screenObject, remote_, field.key);
         field.source->setProperty("styleLevel", level);
         field.source->setText(caption(level));
@@ -344,10 +361,15 @@ void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
             field.box->blockSignals(true);
             field.box->setCurrentIndex(field.box->findData(word(field.key)));
             field.box->blockSignals(false);
-        } else {
+        } else if (field.number) {
             field.number->blockSignals(true);
             field.number->setValue(resolved.iconSizeFor());
             field.number->blockSignals(false);
+        } else if (field.pixels) {
+            field.pixels->blockSignals(true);
+            field.pixels->setValue(std::clamp(pixels, harmony::app::remoteSchema::kTextSizeMin,
+                                              harmony::app::remoteSchema::kTextSizeMax));
+            field.pixels->blockSignals(false);
         }
     }
 }
@@ -359,10 +381,15 @@ void ZoneEditorDialog::applyContentField(const QString& key) {
     if (field == nullptr) return;
     const int item = selection.first();
     QJsonObject zone = zoneAt(item);
-    if (!isTileCell(zone, layer().body())) return;
+    // `textSize` — общее поле подписи и плитки (`V6f`); остальные поля — только плитка.
+    const bool textSizeField = key == QLatin1String("textSize");
+    if (!isTileCell(zone, layer().body())
+        && !(textSizeField && !layer().body() && !zone.isEmpty()))
+        return;
 
     QString value;
     if (field->box) value = field->box->itemData(field->box->currentIndex()).toString();
+    else if (field->pixels) value = QString::number(field->pixels->value());
     else value = QString::number(field->number->value(), 'f', 2);
     if (value.isEmpty()) return;   // пустое значение — не значение (правило каскада)
 
@@ -373,6 +400,10 @@ void ZoneEditorDialog::applyContentField(const QString& key) {
     } else if (key == QLatin1String("iconSize")) {
         const qreal number = zoneEditing::round2(value.toDouble());
         if (current.isDouble() && current.toDouble() == number) return;
+        zone.insert(key, number);
+    } else if (textSizeField) {
+        const int number = value.toInt();
+        if (current.isDouble() && current.toInt() == number) return;
         zone.insert(key, number);
     } else {
         if (current.toString() == value) return;
@@ -388,7 +419,11 @@ void ZoneEditorDialog::resetContentField(const QString& key) {
     if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
     const int item = selection.first();
     QJsonObject zone = zoneAt(item);
-    if (!isTileCell(zone, layer().body()) || !zone.contains(key)) return;
+    const bool textSizeField = key == QLatin1String("textSize");
+    if ((!isTileCell(zone, layer().body())
+         && !(textSizeField && !layer().body() && !zone.isEmpty()))
+        || !zone.contains(key))
+        return;
     zone.remove(key);
     State after = layer().current;
     after.zones[item] = zone;

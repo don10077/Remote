@@ -19,6 +19,7 @@
 
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/ir/irSignal.h"
+#include "harmony/core/ir/nativeProtocol.h"
 #include "harmony/core/model/remoteConfig.h"
 
 #include <optional>
@@ -64,6 +65,13 @@ struct MigratedCommand {
  * @return По результату на каждую команду, в том же порядке.
  */
 [[nodiscard]] std::vector<MigratedCommand> mapIrCommands(std::span<const SourceCommand> commands);
+
+/**
+ * @brief Восстанавливает Protocol Code только при совпадении полного поведения записи.
+ * Проверяет оба состояния toggle, обычное нажатие и два цикла удержания.
+ * @return Протокол и код либо причина, по которой конкретную команду перенести нельзя.
+ */
+[[nodiscard]] Result<ir::NativeCommand> protocolFromSequences(const SourceCommand& command);
 
 /**
  * @brief Назначает перенесённым командам ссылки Press/Hold с номерами цели.

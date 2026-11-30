@@ -9,6 +9,7 @@
 #include "harmony/core/error.h"
 #include "harmony/core/formats/ssirSequences.h"
 #include "harmony/core/ir/irSignal.h"
+#include "harmony/core/ir/carrierVm.h"
 #include "harmony/core/modelMigrationIr.h"
 
 #include <gtest/gtest.h>
@@ -302,4 +303,76 @@ TEST(ModelMigrationIr, SegmentsBeginWithTheLeadInSilenceFromDeviceProperties) {
         << "задержка удержания, кадр, повтор без задержки";
     EXPECT_EQ(result[0].holdSequence.variants.front().repeatAt, std::optional<std::size_t>(1 + 2 + 2))
         << "точка повтора — первое слово сегмента повтора";
+}
+
+namespace {
+
+/// Записи нажатия и удержания с двумя вариантами из исполняемой программы протокола.
+harmony::SourceCommand reversibleRecording(std::string_view protocol, unsigned variants) {
+    harmony::SourceCommand source;
+    source.name = "Recorded";
+    const auto native = harmony::ir::nativeCommand(protocol, 1, 5);
+    if (!native) { ADD_FAILURE() << native.error().message; return source; }
+    for (unsigned toggle = 0; toggle < variants; ++toggle) {
+        const auto tap = harmony::ir::runCarrier(native->protocol, native->code, toggle, 0);
+        const auto held = harmony::ir::runCarrier(native->protocol, native->code, toggle, 1);
+        if (!tap || !held || held->stageDurations.empty()) {
+            ADD_FAILURE() << "fixture protocol did not render";
+            return source;
+        }
+        auto press = harmony::formats::sequenceFromSignal(tap->signal);
+        auto hold = press;
+        auto& words = hold.variants.front();
+        words.repeatAt = words.words.size();
+        const auto repeat = harmony::formats::sequenceFromSignal(
+            {tap->signal.frequency, held->stageDurations.back()});
+        words.words.insert(words.words.end(), repeat.variants.front().words.begin(),
+                           repeat.variants.front().words.end());
+        if (!source.nativePress) {
+            source.nativePress = press;
+            source.nativeHold = hold;
+        } else {
+            source.nativePress->variants.push_back(press.variants.front());
+            source.nativeHold->variants.push_back(hold.variants.front());
+        }
+    }
+    return source;
+}
+
+} // namespace
+
+TEST(ModelMigrationIr, ReverseChecksCompletePressHoldAndToggle) {
+    for (const auto& protocol : {"NEC", "RC5"}) {
+        const auto source = reversibleRecording(protocol, std::string_view(protocol) == "RC5" ? 2 : 1);
+        const auto converted = harmony::protocolFromSequences(source);
+        ASSERT_TRUE(converted) << protocol << ": " << converted.error().message;
+        const auto tap = harmony::ir::runCarrier(converted->protocol, converted->code, 0, 0);
+        ASSERT_TRUE(tap);
+        EXPECT_EQ(tap->signal.durations,
+            harmony::formats::firstFrameSignal(*source.nativePress)->durations);
+    }
+}
+
+TEST(ModelMigrationIr, ReverseRefusesChangedRepeatAndMissingToggleVariant) {
+    auto nec = reversibleRecording("NEC", 1);
+    ASSERT_TRUE(nec.nativeHold);
+    auto& variant = nec.nativeHold->variants.front();
+    ASSERT_TRUE(variant.repeatAt);
+    variant.words[*variant.repeatAt] = 0x8000 | 1234;
+    EXPECT_FALSE(harmony::protocolFromSequences(nec));
+    auto rc5 = reversibleRecording("RC5", 2);
+    rc5.nativePress->variants.resize(1);
+    rc5.nativeHold->variants.resize(1);
+    EXPECT_FALSE(harmony::protocolFromSequences(rc5));
+}
+
+TEST(ModelMigrationIr, ReverseRefusesCarrierAndDelayChanges) {
+    auto source = reversibleRecording("NEC", 1);
+    ASSERT_TRUE(source.nativePress);
+    source.nativePress->carrierOnNs = 0;
+    EXPECT_FALSE(harmony::protocolFromSequences(source));
+    source = reversibleRecording("NEC", 1);
+    source.nativePress->variants.front().words.insert(
+        source.nativePress->variants.front().words.begin(), 1000);
+    EXPECT_FALSE(harmony::protocolFromSequences(source));
 }

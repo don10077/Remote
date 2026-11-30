@@ -45,14 +45,36 @@ struct RemoteModel {
     bool hubDefault = false;        ///< Строка называет конфигурацию хаба: файл хаба не несёт аппаратного id (I5).
     int maxDevices = 0;             ///< 0 — числа нет: модель не проверяется.
     std::string_view maxDevicesSource; ///< Вид источника (kMaxDevicesSources); пусто — числа нет.
+    std::string_view viewGroup;     ///< имя группы вида (ViewGroup); пусто — модели нет в таблице групп.
 };
 
-/// Виды источника числа устройств: заявка страницы Logitech, измерение на пульте, решение
+/// Виды источника чисел каталога: заявка страницы Logitech, измерение на пульте, решение
 /// программы. Строка каталога обязана называть источник (правило 9): число без источника
 /// не используется, и модель без числа не проверяется.
 inline constexpr std::array<std::string_view, 3> kMaxDevicesSources = {
     "product table", "measured on remote", "program decision"};
 inline constexpr std::string_view kProductTableSource = "product table";
+inline constexpr std::string_view kMeasuredOnRemoteSource = "measured on remote";
+inline constexpr std::string_view kProgramDecisionSource = "program decision";
+
+/**
+ * @brief Группа вида пульта (решение владельца 28.11): оформление плитки одинаково у моделей
+ *        одной группы, отличается только палитра. Значения группы — поля таблицы
+ *        `viewGroups.json`; в коде нет ни списка моделей, ни условия по id модели.
+ *
+ * Пустая строка и 0 — значения нет: уровень группы пропускается, работает встроенный дефолт
+ * схемы. Строка таблицы обязана называть источник чисел (правило 9).
+ */
+struct ViewGroup {
+    std::string_view name;
+    std::string_view source;         ///< вид источника (kMaxDevicesSources)
+    std::string_view content;        ///< пусто — значения нет
+    std::string_view iconPosition;   ///< пусто — значения нет
+    double iconSize = 0.0;           ///< доля меньшей стороны; 0 — нет (у 600-серии значка нет)
+    double textRatio = 0.0;          ///< доля меньшей стороны для размера шрифта; 0 — нет
+    int textLines = 0;               ///< 0 — значения нет
+    std::string_view textAlign;      ///< пусто — значения нет
+};
 
 /// @return Все записи каталога, включая модели без профиля.
 std::span<const RemoteModel> remoteCatalog();
@@ -62,6 +84,10 @@ const RemoteModel* catalogModel(std::string_view id);
 const RemoteModel* catalogModelBySkin(int skin);
 /// @return Строка, которой программа называет конфигурацию хаба; nullptr — в каталоге такой нет.
 const RemoteModel* hubModel();
+/// @return Все группы вида, в порядке таблицы `viewGroups.json`.
+std::span<const ViewGroup> viewGroups();
+/// @return Группа вида модели (id нормализуется); nullptr — модели нет в таблице групп.
+const ViewGroup* viewGroup(std::string_view modelId);
 /// @return Способ связи модели: поле `connection.driver` файла profile.json, если оно задано,
 /// иначе — каталог; неизвестная модель без поля — `LinkKind::None`.
 LinkKind modelLink(std::string_view modelId);

@@ -263,102 +263,81 @@ QJsonObject screenWithFonts(const QString& name, const QJsonObject& font) {
     return screen;
 }
 
-QJsonObject remoteWithFonts(const QString& name, const QJsonObject& font) {
-    QJsonObject remote;
-    remote["fonts"] = QJsonObject{{name, font}};
-    return remote;
+/// Один шрифт пульта: `fonts` — объект `{size, weight}` (решение владельца 29.11).
+QJsonObject remoteWithOneFont(int size, const QString& weight) {
+    return QJsonObject{{"fonts", QJsonObject{{"size", size}, {"weight", weight}}}};
 }
 
 } // namespace
 
-TEST(RemoteSchema, FontSizeIsTakenFromTheDirectKeysThenTheFontGroup) {
-    const auto remote = remoteWithFonts(kFontClock, QJsonObject{{"size", 13.0}, {"weight", "bold"}});
-
-    EXPECT_EQ(resolveFont(level("textSize", 15.0), QJsonObject(), remote).size, 15)
-        << "прямой ключ ячейки главнее группы";
-    EXPECT_EQ(resolveFont(QJsonObject(), screenWith(level("textSize", 13.0)), remote).size, 13)
-        << "прямой ключ экрана главнее группы";
-    EXPECT_EQ(resolveFont(QJsonObject(), QJsonObject(), remoteWith(level("textSize", 12.0))).size, 12)
-        << "прямой ключ tiles главнее группы";
-
-    // Прямых ключей нет — берётся группа по имени ячейки (часы).
-    EXPECT_EQ(resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), remote).size, 13);
-    // Группы нет и прямого ключа нет — встроенного размера нет (правило 9).
-    EXPECT_FALSE(resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), QJsonObject()).size.has_value());
+// Решение владельца 29.11: один шрифт на весь текст пульта — заголовок, служебные
+// надписи (часы, страницы), подписи у экрана и плитки. Ролей в интерфейсе больше нет.
+TEST(RemoteSchema, OneFontAppliesToEveryCell) {
+    const auto remote = remoteWithOneFont(16, kWeightNormal);
+    for (const auto& cell : {cellOf("ScreenLabel", "Title"), cellOf("ScreenLabel", "Clock"),
+                             cellOf("ScreenSlot", "Slot1"), cellOf("ScreenKey", "Settings")}) {
+        const auto font = resolveFont(cell, QJsonObject(), remote);
+        ASSERT_TRUE(font.size.has_value());
+        EXPECT_EQ(*font.size, 16);
+        EXPECT_FALSE(font.bold);
+    }
 }
 
-TEST(RemoteSchema, FontNameComesFromTheCellOrFromTheConfirmedFacts) {
-    EXPECT_EQ(fontGroup(cellOf("ScreenSlot", "Slot1", QJsonObject{{"font", kFontClock}})), kFontClock)
-        << "имя группы задаёт сама ячейка";
+TEST(RemoteSchema, DirectTextSizeAndWeightWinOverTheOneFont) {
+    const auto remote = remoteWithOneFont(16, kWeightNormal);
 
-    // Факты сегодняшнего рендера (paintLcdHeader и плитки):
-    EXPECT_EQ(fontGroup(cellOf("ScreenSlot", "Slot1")), kFontTiles);
-    EXPECT_EQ(fontGroup(cellOf("ScreenKey", "Settings")), kFontTiles);
-    EXPECT_EQ(fontGroup(cellOf("ScreenLabel", "Title")), kFontHeader);
-    EXPECT_EQ(fontGroup(cellOf("ScreenLabel", "Caption")), kFontHeader);
-    EXPECT_EQ(fontGroup(cellOf("ScreenLabel", "Clock")), kFontClock);
-    EXPECT_EQ(fontGroup(cellOf("ScreenLabel", "Page")), kFontClock)
-        << "страница и часы сегодня рисуются одним шрифтом (13 px bold)";
-    EXPECT_EQ(fontGroup(cellOf("ScreenSide", "Options")), kFontFooter);
-    EXPECT_EQ(fontGroup(cellOf("ScreenSide", "Devices")), kFontFooter);
-
-    // Значок батареи рисуется картинкой, шрифта у него нет; подложка — не подпись.
-    EXPECT_TRUE(fontGroup(cellOf("ScreenLabel", "Battery")).isEmpty());
-    EXPECT_TRUE(fontGroup(cellOf("ScreenPanel", "BandTop")).isEmpty());
-    // Вида без подтверждённого шрифта нет — имени нет, решается дефолтом.
-    EXPECT_TRUE(fontGroup(QJsonObject{{"kind", "Other"}, {"id", "X"}}).isEmpty());
+    EXPECT_EQ(resolveFont(level("textSize", 20.0), QJsonObject(), remote).size, 20)
+        << "прямой ключ ячейки главнее одного шрифта";
+    EXPECT_TRUE(resolveFont(level("textWeight", kWeightBold), QJsonObject(), remote).bold);
+    EXPECT_EQ(resolveFont(QJsonObject(), screenWith(level("textSize", 12.0)), remote).size, 12)
+        << "прямой ключ экрана главнее одного шрифта";
+    EXPECT_EQ(resolveFont(QJsonObject(), QJsonObject(), remoteWith(level("textSize", 11.0))).size, 11)
+        << "прямой ключ tiles главнее одного шрифта";
 }
 
-TEST(RemoteSchema, ScreenFontGroupOverridesTheProfileGroup) {
-    const auto remote = remoteWithFonts(kFontClock, QJsonObject{{"size", 13.0}, {"weight", "bold"}});
-    const auto screen = screenWithFonts(kFontClock, QJsonObject{{"size", 11.0}, {"weight", "normal"}});
-    const auto cell = cellOf("ScreenLabel", "Clock");
+TEST(RemoteSchema, LegacyRoleGroupsCollapseToOneFont) {
+    // Старые профили хранят роли `header`, `clock`, `footer`, `tiles`. Пока в файле нет
+    // одного шрифта, они читаются как один: размер тела (наименьший явный, у 900 — 13 px),
+    // вес — из `tiles`, иначе жирный. Заголовок больше не получает отдельный размер.
+    const auto remote = QJsonObject{{"fonts", QJsonObject{
+        {"header", QJsonObject{{"size", 19.0}, {"weight", "bold"}}},
+        {"clock", QJsonObject{{"size", 13.0}, {"weight", "bold"}}},
+        {"footer", QJsonObject{{"size", 13.0}, {"weight", "bold"}}},
+        {"tiles", QJsonObject{{"weight", "bold"}}}}}};
 
-    EXPECT_EQ(resolveFont(cell, screen, remote).size, 11) << "группа экрана главнее группы пульта";
-    EXPECT_FALSE(resolveFont(cell, screen, remote).bold);
-    EXPECT_EQ(resolveFont(cell, QJsonObject(), remote).size, 13) << "без группы экрана — группа пульта";
+    for (const auto& cell : {cellOf("ScreenLabel", "Title"), cellOf("ScreenLabel", "Clock"),
+                             cellOf("ScreenSlot", "Slot1")}) {
+        const auto font = resolveFont(cell, QJsonObject(), remote);
+        ASSERT_TRUE(font.size.has_value());
+        EXPECT_EQ(*font.size, 13);
+        EXPECT_TRUE(font.bold);
+    }
 }
 
-TEST(RemoteSchema, CellFontObjectWinsOverTheNamedGroup) {
-    const auto remote = remoteWithFonts(kFontTiles, QJsonObject{{"size", 17.0}, {"weight", "bold"}});
-    const auto cell = cellOf("ScreenSlot", "Slot1",
-                             QJsonObject{{"font", QJsonObject{{"size", 14.0}, {"weight", "normal"}}}});
+TEST(RemoteSchema, ScreenAndCellFontGroupsAreIgnored) {
+    // Один шрифт на все экраны: группы экрана и ячейки больше не переопределяют его.
+    const auto remote = remoteWithOneFont(16, kWeightNormal);
+    const auto screen = screenWithFonts(QStringLiteral("clock"), QJsonObject{{"size", 11.0}, {"weight", "bold"}});
+    const auto cell = cellOf("ScreenLabel", "Clock",
+                             QJsonObject{{"font", QJsonObject{{"size", 14.0}, {"weight", "bold"}}}});
 
-    EXPECT_EQ(resolveFont(cell, QJsonObject(), remote).size, 14);
-    EXPECT_FALSE(resolveFont(cell, QJsonObject(), remote).bold);
-
-    // Строка `cell.font` — имя группы, а не значение шрифта.
-    EXPECT_EQ(resolveFont(cellOf("ScreenSlot", "Slot1", QJsonObject{{"font", kFontHeader}}), QJsonObject(),
-                          remoteWithFonts(kFontHeader, QJsonObject{{"size", 19.0}})).size, 19);
-    EXPECT_EQ(resolveFont(cellOf("ScreenSlot", "Slot1", QJsonObject{{"font", kFontHeader}}), QJsonObject(),
-                          remoteWithFonts(kFontTiles, QJsonObject{{"size", 17.0}})).size, 17)
-        << "если группы с таким именем нет, решается по группе вида ячейки";
+    const auto font = resolveFont(cell, screen, remote);
+    ASSERT_TRUE(font.size.has_value());
+    EXPECT_EQ(*font.size, 16);
+    EXPECT_FALSE(font.bold);
 }
 
-TEST(RemoteSchema, FontWeightIsTakenFromTheDirectKeysThenTheGroupAndDefaultsBold) {
-    const auto remote = remoteWithFonts(kFontClock, QJsonObject{{"weight", "normal"}});
-
-    EXPECT_FALSE(resolveFont(level("textWeight", kWeightNormal), QJsonObject(), remote).bold);
-    EXPECT_TRUE(resolveFont(QJsonObject(), screenWith(level("textWeight", kWeightBold)), remote).bold);
-    EXPECT_FALSE(resolveFont(QJsonObject(), QJsonObject(), remoteWith(level("textWeight", kWeightNormal))).bold);
-    EXPECT_FALSE(resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), remote).bold);
-    EXPECT_TRUE(resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), QJsonObject()).bold)
-        << "сегодня все подписи рисуются жирным — это и есть дефолт";
+TEST(RemoteSchema, WrongFontValuesAreNotValues) {
+    const auto remote = QJsonObject{{"fonts", QJsonObject{{"size", QString("16")}, {"weight", "heavy"}}}};
+    const auto font = resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), remote);
+    EXPECT_FALSE(font.size.has_value()) << "строка с числом — не размер";
+    EXPECT_TRUE(font.bold) << "неизвестный вес — не значение, остаётся встроенный жирный";
 }
 
-TEST(RemoteSchema, WrongValuesInFontGroupAreNotValues) {
-    const auto remote = remoteWithFonts(kFontClock,
-                                        QJsonObject{{"size", QString("13")}, {"weight", QString("heavy")}});
-    const auto cell = cellOf("ScreenLabel", "Clock");
-
-    EXPECT_FALSE(resolveFont(cell, QJsonObject(), remote).size.has_value());
-    EXPECT_TRUE(resolveFont(cell, QJsonObject(), remote).bold);
-
-    // Группа с другим именем не помогает: имя решается по ячейке.
-    const auto other = remoteWithFonts(kFontTiles, QJsonObject{{"size", 17.0}});
-    EXPECT_FALSE(resolveFont(cell, QJsonObject(), other).size.has_value())
-        << "для часов нет группы с их именем";
-    EXPECT_EQ(resolveFont(cellOf("ScreenSlot", "Slot1"), QJsonObject(), other).size, 17);
+TEST(RemoteSchema, NoFontMeansFitByRect) {
+    const auto font = resolveFont(cellOf("ScreenLabel", "Clock"), QJsonObject(), QJsonObject());
+    EXPECT_FALSE(font.size.has_value()) << "встроенного размера нет: подбор по rect (правило 9)";
+    EXPECT_TRUE(font.bold);
 }
 
 namespace {
@@ -678,6 +657,26 @@ TEST(RemoteSchema, ScreenRegionOverridesOnlyItsOwnKeys) {
     EXPECT_TRUE(regions.headerPinned) << "pinned тоже решается по каскаду";
 }
 
+TEST(RemoteSchema, HeaderAndFooterPicturesComeFromTheRegion) {
+    // Решение владельца 29.11: шапка и подвал, как фон и плитка, задаются цветом или
+    // готовым спрайтом. Картинка региона решается по тому же каскаду, что и цвет.
+    const auto screen = screenOf(100, 100, QJsonObject{
+        {"header", QJsonObject{{"height", 20.0}, {"image", "sprites/head_900.png"}}},
+        {"footer", QJsonObject{{"height", 10.0}, {"image", "sprites/foot_900.png"}}}});
+    const auto regions = screenRegions(screen, QJsonObject());
+
+    EXPECT_EQ(regions.headerImage, "sprites/head_900.png");
+    EXPECT_EQ(regions.footerImage, "sprites/foot_900.png");
+
+    // Картинка на уровне пульта тоже работает; пустая строка — не значение.
+    const auto defaults = QJsonObject{{"header", QJsonObject{{"height", 20.0}, {"image", "sprites/head_600.png"}}}};
+    EXPECT_EQ(screenRegions(screenOf(100, 100, QJsonObject{}), remoteOf(defaults, QJsonArray{})).headerImage,
+              "sprites/head_600.png");
+    EXPECT_TRUE(screenRegions(screenOf(100, 100, QJsonObject{{"header", QJsonObject{{"height", 20.0},
+                                                                                  {"image", QString()}}}}),
+                              QJsonObject()).headerImage.isEmpty());
+}
+
 TEST(RemoteSchema, NullRegionRemovesTheDefaultRegion) {
     const auto defaults = QJsonObject{{"header", QJsonObject{{"height", 52.0}}},
                                       {"footer", QJsonObject{{"height", 24.0}, {"color", "#000000"}}}};
@@ -809,19 +808,18 @@ TEST(RemoteSchema, ScreenZonesIsAWrapperOverScreenRegions) {
     EXPECT_EQ(legacy.body, QRectF(0, 50, 100, 150));
 }
 
-TEST(RemoteSchema, CellStyleUsesTheFontGroupForItsLabel) {
-    const auto remote = remoteWithFonts(kFontHeader, QJsonObject{{"size", 19.0}, {"weight", "bold"}});
+TEST(RemoteSchema, CellStyleUsesTheOneFont) {
+    const auto remote = remoteWithOneFont(16, kWeightBold);
 
-    const auto title = cellOf("ScreenLabel", "Title");
-    const auto style = resolveCellStyle(title, QJsonObject(), remote);
-    EXPECT_EQ(style.textSize, 19) << "подпись заголовка берёт шрифт группы";
+    const auto style = resolveCellStyle(cellOf("ScreenLabel", "Title"), QJsonObject(), remote);
+    EXPECT_EQ(style.textSize, 16) << "все подписи берут один шрифт пульта";
     EXPECT_TRUE(style.bold);
 
-    // Ключ ячейки главнее группы.
-    EXPECT_EQ(resolveCellStyle(cellOf("ScreenLabel", "Title", QJsonObject{{"textSize", 16.0}}), QJsonObject(),
-                               remote).textSize, 16);
+    // Ключ ячейки главнее одного шрифта.
+    EXPECT_EQ(resolveCellStyle(cellOf("ScreenLabel", "Title", QJsonObject{{"textSize", 12.0}}), QJsonObject(),
+                               remote).textSize, 12);
 
-    // Ячейка без шрифта и без подтверждённого факта — дефолт.
+    // Ячейка без шрифта — дефолт: размер подбирается по rect.
     const auto plain = resolveCellStyle(cellOf("ScreenPanel", "BandTop"), QJsonObject(), QJsonObject());
     EXPECT_FALSE(plain.textSize.has_value());
     EXPECT_TRUE(plain.bold);
@@ -851,5 +849,52 @@ TEST(RemoteSchema, StyleLevelNamesTheLevelTheValueComesFrom) {
     EXPECT_EQ(styleLevel(QJsonObject{{"iconPosition", QStringLiteral("center")}},
                          screenWith(QJsonObject{{"iconPosition", QStringLiteral("left")}}), remote,
                          QStringLiteral("iconPosition")), "cell");
+}
+
+// Шаг `V6e` (решение владельца 28.11): дефолты содержимого плитки — по группе вида в таблице
+// пультов. Порядок каскада: cell → `cell` экрана → `tiles` → группа вида → встроенный дефолт.
+TEST(RemoteSchema, ViewGroupIsTheLevelAfterTheProfile) {
+    const QJsonObject remote = QJsonObject{{"id", QStringLiteral("650")}};
+
+    // 600-серия: на настоящем пульте значков устройств и активностей нет, поэтому группа
+    // даёт `text`, и правило размера шрифта — доля меньшей стороны.
+    const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), remote);
+    EXPECT_EQ(style.content, QStringLiteral("text"));
+    EXPECT_EQ(style.textRatio.value_or(0.0), 0.25);
+
+    // Значение профиля главнее группы: группа работает только там, где значения нет.
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(),
+                               remoteWith(QJsonObject{{"content", QStringLiteral("icon-text")}})).content,
+              QStringLiteral("icon-text"));
+
+    // Модели вне групп — встроенный дефолт схемы.
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(),
+                               QJsonObject{{"id", QStringLiteral("525")}}).content, kContentIconText);
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()).content, kContentIconText);
+}
+
+TEST(RemoteSchema, StyleLevelNamesTheViewGroup) {
+    const QJsonObject remote = QJsonObject{{"id", QStringLiteral("650")}};
+    EXPECT_EQ(styleLevel(QJsonObject(), QJsonObject(), remote, QStringLiteral("content")), "view group");
+
+    // Значение профиля и значение ячейки называются своими уровнями.
+    EXPECT_EQ(styleLevel(QJsonObject(), QJsonObject(), remoteWith(QJsonObject{{"content", QStringLiteral("text")}}),
+                         QStringLiteral("content")), "tiles");
+    EXPECT_EQ(styleLevel(level("content", QStringLiteral("icon")), QJsonObject(), remote,
+                         QStringLiteral("content")), "cell");
+}
+
+TEST(RemoteSchema, FontSizeComesFromTheGroupRatioWhenDataHasNoNumber) {
+    const auto group = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject{{"id", QStringLiteral("650")}});
+
+    // Правило одно: доля меньшей стороны плитки. Плитка 100×60, доля группы 0.25 → 15 px.
+    EXPECT_EQ(group.textPixels(60), 15);
+
+    // Число из данных главнее правила группы.
+    EXPECT_EQ(resolveCellStyle(level("textSize", 14.0), QJsonObject(),
+                               QJsonObject{{"id", QStringLiteral("650")}}).textPixels(60), 14);
+
+    // Модели вне групп — встроенная доля 0.22 (решение программы, не измерение): 13 px.
+    EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()).textPixels(60), 13);
 }
 

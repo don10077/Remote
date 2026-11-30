@@ -124,12 +124,14 @@ private:
 
     /// Одно поле содержимого плитки (`V6c`): значение, подпись источника и кнопка «Сбросить».
     struct ContentField {
-        QString key;                       ///< ключ схемы: content, iconPosition, iconSize, textLines, textAlign
+        QString key;                       ///< ключ схемы: content, iconPosition, iconSize, textLines, textAlign, textSize
         QComboBox* box = nullptr;          ///< список значений; пусто — число
         QDoubleSpinBox* number = nullptr;  ///< `iconSize`: доля меньшей стороны плитки
-        QLabel* source = nullptr;          ///< откуда значение: ячейка, экран, пульт или дефолт
+        QSpinBox* pixels = nullptr;        ///< `textSize`: размер текста в пикселях (шаг `V6f`)
+        QLabel* source = nullptr;          ///< откуда значение: ячейка, экран, пульт, группа или дефолт
         QToolButton* reset = nullptr;      ///< «Сбросить» — убирает ключ из ячейки
         QWidget* row = nullptr;            ///< строка формы: прячется, когда выбрана не экранная ячейка
+        bool anyScreenCell = false;        ///< видно и у подписи, а не только у плитки (`textSize`)
     };
 
     /// Прочитать модель (remoteResources::readRemote); false — модель не прочитана, прежнее состояние сохранено.
@@ -211,8 +213,9 @@ private:
     void applyRadius(double value);
     /// Применить роль подложки `ScreenPanel` (band, oval, side) из списка.
     void applyPanelRole(int index);
-    /// Записать цвет выбранной кнопки или плитки экрана (поле `color` ячейки); пусто — убрать.
-    void applyZoneColor();
+    /// Записать поле выбранной кнопки или плитки: заливка, рамка, цвет текста, картинка.
+    /// Пустое поле убирает ключ, значение снова приходит по каскаду (`V6g`).
+    void applyZoneField(const QString& key, QLineEdit* input);
     /// Поля содержимого плитки (`V6c`): значение пишется в ячейку выбранного списка или числа.
     void applyContentField(const QString& key);
     /// «Сбросить» поле содержимого плитки: удалить ключ из ячейки, значение снова по каскаду.
@@ -343,9 +346,11 @@ private:
     QLineEdit* backgroundImageEdit_ = nullptr;  ///< background.image
     QDoubleSpinBox* headerHeightBox_ = nullptr; ///< background.header.height; 0 — шапки нет
     QLineEdit* headerColorEdit_ = nullptr;      ///< background.header.color; пусто — прозрачная
+    QLineEdit* headerImageEdit_ = nullptr;      ///< background.header.image; картинка главнее цвета
     QDoubleSpinBox* footerHeightBox_ = nullptr; ///< background.footer.height; 0 — подвала нет
     QLineEdit* footerColorEdit_ = nullptr;      ///< background.footer.color; пусто — прозрачный
-    QLineEdit* cellImageEdit_ = nullptr;        ///< cell.image
+    QLineEdit* footerImageEdit_ = nullptr;      ///< background.footer.image; картинка главнее цвета
+    QLineEdit* cellImageEdit_ = nullptr;        ///< cell.image (картинка плиток всего экрана)
     QLineEdit* panelColorEdit_ = nullptr;       ///< panel.color
     QLineEdit* panelTextEdit_ = nullptr;        ///< panel.text
     QCheckBox* centerLastRowCheck_ = nullptr;   ///< centerLastRow
@@ -362,6 +367,8 @@ private:
     QCheckBox* touchCheck_ = nullptr;           ///< capabilities.touch
     QLineEdit* tileColorEdit_ = nullptr;        ///< tiles.color
     QLineEdit* tileBorderEdit_ = nullptr;       ///< tiles.border
+    QSpinBox* fontSizeBox_ = nullptr;           ///< fonts.size: один размер текста на весь пульт
+    QCheckBox* fontBoldCheck_ = nullptr;        ///< fonts.weight: bold | normal
     QLabel* tilesHint_ = nullptr;               ///< на каких экранах цвет плиток не виден
     bool writing_ = false;                      ///< идёт запись profile.json (повторный editingFinished не пишет)
     QListWidget* zoneList_ = nullptr;
@@ -373,7 +380,11 @@ private:
     QDoubleSpinBox* hBox_ = nullptr;
     QDoubleSpinBox* radiusBox_ = nullptr;
     QComboBox* panelRoleBox_ = nullptr;         ///< role подложки ScreenPanel
-    QFormLayout* propsForm_ = nullptr;          ///< форма свойств зоны (строки прячутся по виду зоны)
+    QLabel* propertiesTitle_ = nullptr;         ///< заголовок свойств: чьи свойства показаны
+    QFormLayout* buttonForm_ = nullptr;         ///< группа «Кнопка»: id, вид, действие
+    QFormLayout* geometryForm_ = nullptr;       ///< группа «Положение и размер»
+    QFormLayout* coloursForm_ = nullptr;        ///< группа «Цвета»: заливка, рамка, текст, картинка
+    QFormLayout* contentForm_ = nullptr;        ///< группа «Содержимое»: поля плитки
     QList<ContentField> contentFields_;
     QWidget* actionPanel_ = nullptr;
     QComboBox* actionBox_ = nullptr;
@@ -381,6 +392,10 @@ private:
     QComboBox* targetBox_ = nullptr;
     QComboBox* buttonBox_ = nullptr;
     QLineEdit* zoneColorEdit_ = nullptr; ///< цвет заливки выбранной кнопки или плитки экрана (поле `color` ячейки)
+    QLineEdit* zoneBorderEdit_ = nullptr; ///< рамка выбранной плитки (поле `border` ячейки)
+    QLineEdit* zoneTextColorEdit_ = nullptr; ///< цвет подписи выбранной плитки (поле `textColor`)
+    QLineEdit* zoneImageEdit_ = nullptr; ///< картинка выбранной плитки (поле `image` ячейки)
+    QWidget* coloursGroup_ = nullptr;   ///< группа цветов: видна только у кнопки или плитки
     QLabel* selectionHint_ = nullptr;
     QLabel* checkLabel_ = nullptr;
     QListWidget* checkList_ = nullptr;

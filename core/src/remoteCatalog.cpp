@@ -26,7 +26,8 @@ const RemoteModel* catalogModel(std::string_view id) {
                                        .rawRestore = true,
                                        .configWriteTested = false,
                                        .maxDevices = 0,
-                                       .maxDevicesSource = ""};
+                                       .maxDevicesSource = "",
+                                        .viewGroup = ""};
     if (id == "auto") return &automatic;
     for (const auto& model : remoteCatalog())
         if (model.id == id) return &model;
@@ -42,6 +43,21 @@ const RemoteModel* catalogModelBySkin(int skin) {
 const RemoteModel* hubModel() {
     for (const auto& model : remoteCatalog())
         if (model.hubDefault) return &model;
+    return nullptr;
+}
+
+std::span<const ViewGroup> viewGroups() {
+    static const std::array groups = {
+#include "harmony/core/viewGroups.inc"
+    };
+    return groups;
+}
+
+const ViewGroup* viewGroup(std::string_view modelId) {
+    const auto* model = catalogModel(normalizedModelId(modelId));
+    if (model == nullptr || model->viewGroup.empty()) return nullptr;
+    for (const auto& group : viewGroups())
+        if (group.name == model->viewGroup) return &group;
     return nullptr;
 }
 

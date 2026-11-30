@@ -11,6 +11,7 @@
 #include "../modelKeysQt.h"
 #include "../modern/remoteView.h"
 #include "../remoteResources.h"
+#include "../remoteSchema.h"
 #include "../zoneEditing.h"
 
 #include "harmony/core/remoteProfile.h"
@@ -345,22 +346,41 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     connect(zoneList_, &QListWidget::itemSelectionChanged, this, &ZoneEditorDialog::onListSelection);
     zonesLayout->addWidget(zoneList_, 1);
 
-    // Свойства выделенной зоны
-    auto* propsGroup = new QGroupBox(tr("Properties"), this);
-    auto* propsLayout = new QFormLayout(propsGroup);
-    propsLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    propsLayout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    propsLayout->setHorizontalSpacing(8);
-    propsLayout->setVerticalSpacing(6);
+    // Свойства выделенной зоны: заголовок называет кнопку, чьи свойства показаны (`V6g`),
+    // чтобы щелчок по плитке было видно. Поля сгруппированы по смыслу.
+    propertiesTitle_ = new QLabel(tr("Properties"), this);
+    propertiesTitle_->setObjectName("zonePropertiesTitle");
+    propertiesTitle_->setWordWrap(true);
+    zonesLayout->addWidget(propertiesTitle_);
+
+    // «Кнопка»: id, вид и действие.
+    auto* buttonGroup = new QGroupBox(tr("Button"), this);
+    buttonGroup->setObjectName("zoneButtonGroup");
+    auto* buttonLayout = new QFormLayout(buttonGroup);
+    buttonLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    buttonLayout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    buttonLayout->setHorizontalSpacing(8);
+    buttonLayout->setVerticalSpacing(6);
+    buttonForm_ = buttonLayout;
 
     idEdit_ = new QLineEdit(this);
     connect(idEdit_, &QLineEdit::editingFinished, this, &ZoneEditorDialog::applyId);
-    propsLayout->addRow(tr("Button ID:"), idEdit_);
+    buttonLayout->addRow(tr("Button ID:"), idEdit_);
     idEdit_->setToolTip(tr("The ID links this zone to a remote button, for example VolumeUp or Play. Renaming it does not move existing command assignments."));
 
     kindBox_ = new QComboBox(this);
     connect(kindBox_, qOverload<int>(&QComboBox::currentIndexChanged), this, &ZoneEditorDialog::applyKind);
-    propsLayout->addRow(tr("Kind:"), kindBox_);
+    buttonLayout->addRow(tr("Kind:"), kindBox_);
+
+    // «Положение и размер»: прямоугольник, радиус и форма подложки.
+    auto* geometryGroup = new QGroupBox(tr("Position and size"), this);
+    geometryGroup->setObjectName("zoneGeometryGroup");
+    auto* geometryLayout = new QFormLayout(geometryGroup);
+    geometryLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    geometryLayout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    geometryLayout->setHorizontalSpacing(8);
+    geometryLayout->setVerticalSpacing(6);
+    geometryForm_ = geometryLayout;
 
     // Две пары полей в сетке 2×2: подписи узкие, поля тянутся поровну.
     auto* rectLayout = new QGridLayout;
@@ -389,7 +409,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     rectLayout->setColumnStretch(1, 1);
     rectLayout->setColumnStretch(3, 1);
 
-    propsLayout->addRow(tr("Position and size:"), rectLayout);
+    geometryLayout->addRow(tr("Position and size:"), rectLayout);
 
     radiusBox_ = new QDoubleSpinBox(this);
     radiusBox_->setDecimals(2);
@@ -399,7 +419,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     radiusBox_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     radiusBox_->setToolTip(tr("0: square corners. Positive: radius in pixels. Negative: fraction of the shorter side (-0.5: circle)."));
     connect(radiusBox_, &QDoubleSpinBox::valueChanged, this, &ZoneEditorDialog::applyRadius);
-    propsLayout->addRow(tr("Radius:"), radiusBox_);
+    geometryLayout->addRow(tr("Radius:"), radiusBox_);
 
     // Роль подложки ScreenPanel: форма, которой она рисуется на экране без картинок.
     panelRoleBox_ = new QComboBox(this);
@@ -409,64 +429,161 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     panelRoleBox_->addItem(tr("Ring around buttons"), "oval");
     panelRoleBox_->setToolTip(tr("How the screen panel is drawn when the screen has no pictures; its colour is set on the Screens tab."));
     connect(panelRoleBox_, qOverload<int>(&QComboBox::activated), this, &ZoneEditorDialog::applyPanelRole);
-    propsLayout->addRow(tr("Panel shape:"), panelRoleBox_);
-    propsForm_ = propsLayout;
+    geometryLayout->addRow(tr("Panel shape:"), panelRoleBox_);
+    zonesLayout->addWidget(geometryGroup);
+
+    // «Цвета»: заливка, рамка, цвет подписи и картинка кнопки. Видны только у кнопки или
+    // плитки: у подписи и подложки их нет.
+    auto* coloursGroup = new QGroupBox(tr("Colours"), this);
+    coloursGroup->setObjectName("zoneColoursGroup");
+    coloursGroup_ = coloursGroup;
+    auto* coloursLayout = new QFormLayout(coloursGroup);
+    coloursLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    coloursLayout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    coloursLayout->setHorizontalSpacing(8);
+    coloursLayout->setVerticalSpacing(6);
+    coloursForm_ = coloursLayout;
+
     zoneColorEdit_ = new QLineEdit(this);
+    zoneColorEdit_->setObjectName("zoneColor");
     zoneColorEdit_->setPlaceholderText(tr("Screen default"));
     zoneColorEdit_->setToolTip(tr("Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen."));
-    connect(zoneColorEdit_, &QLineEdit::editingFinished, this, &ZoneEditorDialog::applyZoneColor);
-    propsLayout->addRow(tr("Colour:"), zoneColorEdit_);
+    connect(zoneColorEdit_, &QLineEdit::editingFinished, this,
+            [this] { applyZoneField(QStringLiteral("color"), zoneColorEdit_); });
+    coloursLayout->addRow(tr("Fill colour:"), zoneColorEdit_);
+
+    zoneBorderEdit_ = new QLineEdit(this);
+    zoneBorderEdit_->setObjectName("zoneBorder");
+    zoneBorderEdit_->setPlaceholderText(tr("Screen default"));
+    zoneBorderEdit_->setToolTip(tr("Border colour of this tile, like #2a6fdb. Empty: the border common to the screen."));
+    connect(zoneBorderEdit_, &QLineEdit::editingFinished, this,
+            [this] { applyZoneField(QStringLiteral("border"), zoneBorderEdit_); });
+    coloursLayout->addRow(tr("Border:"), zoneBorderEdit_);
+
+    zoneTextColorEdit_ = new QLineEdit(this);
+    zoneTextColorEdit_->setObjectName("zoneTextColor");
+    zoneTextColorEdit_->setPlaceholderText(tr("Screen default"));
+    zoneTextColorEdit_->setToolTip(tr("Colour of the text on this button or tile. Empty: the colour common to the screen."));
+    connect(zoneTextColorEdit_, &QLineEdit::editingFinished, this,
+            [this] { applyZoneField(QStringLiteral("textColor"), zoneTextColorEdit_); });
+    coloursLayout->addRow(tr("Text colour:"), zoneTextColorEdit_);
+
+    zoneImageEdit_ = new QLineEdit(this);
+    zoneImageEdit_->setObjectName("zoneCellImage");
+    zoneImageEdit_->setPlaceholderText(tr("none"));
+    zoneImageEdit_->setToolTip(tr("A tile picture replaces the fill colour and border of this tile."));
+    connect(zoneImageEdit_, &QLineEdit::editingFinished, this,
+            [this] { applyZoneField(QStringLiteral("image"), zoneImageEdit_); });
+    auto* zoneImageRow = new QHBoxLayout;
+    zoneImageRow->setSpacing(6);
+    zoneImageRow->addWidget(zoneImageEdit_, 1);
+    auto* zoneImageBrowse = new QPushButton(tr("Browse…"), this);
+    connect(zoneImageBrowse, &QPushButton::clicked, this, [this] {
+        if (browseImage(zoneImageEdit_)) applyZoneField(QStringLiteral("image"), zoneImageEdit_);
+    });
+    zoneImageRow->addWidget(zoneImageBrowse);
+    coloursLayout->addRow(tr("Tile picture:"), zoneImageRow);
+    zonesLayout->addWidget(coloursGroup);
+
+    // «Содержимое»: что показывать на плитке (`V6c`, `V6f`).
+    auto* contentGroup = new QGroupBox(tr("Content"), this);
+    contentGroup->setObjectName("zoneContentGroup");
+    auto* contentLayout = new QFormLayout(contentGroup);
+    contentLayout->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    contentLayout->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    contentLayout->setHorizontalSpacing(8);
+    contentLayout->setVerticalSpacing(6);
+    contentForm_ = contentLayout;
 
     // Содержимое плитки (`V6c`, `zoneEditor:E7`): поле показывает значение по каскаду,
     // «Сбросить» убирает ключ из ячейки, рядом — подпись, откуда значение взято.
+    // Вид поля: список значений, доля (`iconSize`) или размер текста в пикселях (`V6f`).
+    enum class FieldKind { Choice, Fraction, Pixels };
     const auto addContentField = [this](const QString& key, const QString& name, const QString& caption,
-                                        const QList<std::pair<QString, QString>>& options) {
+                                        FieldKind kind, const QList<std::pair<QString, QString>>& options,
+                                        bool anyScreenCell = false) {
         ContentField field;
         field.key = key;
+        field.anyScreenCell = anyScreenCell;
         field.row = new QWidget(this);
         auto* rowLayout = new QHBoxLayout(field.row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
-        if (options.isEmpty()) {
-            field.number = new QDoubleSpinBox(this);
-            field.number->setObjectName(name);
-            field.number->setDecimals(2);
-            field.number->setRange(0.20, 0.80);
-            field.number->setSingleStep(0.05);
-            field.number->setToolTip(tr("Fraction of the shorter side of the tile."));
-            connect(field.number, &QDoubleSpinBox::valueChanged, this,
-                    [this, key] { applyContentField(key); });
-            rowLayout->addWidget(field.number, 1);
-        } else {
+        rowLayout->setSpacing(6);
+        // Все поля значения одной ширины: подписи источника стоят столбцом, строка не
+        // растягивает окно свойств, а список показывает выбранное значение целиком.
+        const auto fitEditor = [](QWidget* editor) { editor->setFixedWidth(120); };
+        if (kind == FieldKind::Choice) {
             field.box = new QComboBox(this);
             field.box->setObjectName(name);
             for (const auto& [text, value] : options) field.box->addItem(text, value);
             connect(field.box, qOverload<int>(&QComboBox::activated), this,
                     [this, key] { applyContentField(key); });
-            rowLayout->addWidget(field.box, 1);
+            fitEditor(field.box);
+            rowLayout->addWidget(field.box);
+        } else if (kind == FieldKind::Fraction) {
+            field.number = new QDoubleSpinBox(this);
+            field.number->setObjectName(name);
+            field.number->setDecimals(2);
+            field.number->setRange(0.10, 1.00);
+            field.number->setSingleStep(0.05);
+            field.number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            field.number->setToolTip(tr("Fraction of the shorter side of the tile."));
+            connect(field.number, &QDoubleSpinBox::valueChanged, this,
+                    [this, key] { applyContentField(key); });
+            fitEditor(field.number);
+            rowLayout->addWidget(field.number);
+        } else {
+            field.pixels = new QSpinBox(this);
+            field.pixels->setObjectName(name);
+            field.pixels->setRange(harmony::app::remoteSchema::kTextSizeMin,
+                                   harmony::app::remoteSchema::kTextSizeMax);
+            field.pixels->setSingleStep(1);
+            field.pixels->setSuffix(QStringLiteral(" px"));
+            field.pixels->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            field.pixels->setToolTip(tr("Text size in pixels for this cell."));
+            connect(field.pixels, &QSpinBox::valueChanged, this,
+                    [this, key] { applyContentField(key); });
+            fitEditor(field.pixels);
+            rowLayout->addWidget(field.pixels);
         }
+        // Источник значения — пояснение приглушённой краской, а не второе поле: подпись
+        // не забирает ширину у формы и не выглядит как поле ввода.
         field.source = new QLabel(this);
         field.source->setObjectName(name + QStringLiteral("Source"));
+        field.source->setForegroundRole(QPalette::PlaceholderText);
+        field.source->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        field.source->setTextFormat(Qt::PlainText);
         rowLayout->addWidget(field.source, 1);
         field.reset = new QToolButton(this);
         field.reset->setObjectName(name + QStringLiteral("Reset"));
         field.reset->setText(tr("Reset"));
+        field.reset->setAutoRaise(true);
         field.reset->setToolTip(tr("Remove the key from this cell: the value then comes from the screen, the remote, or the default."));
         connect(field.reset, &QToolButton::clicked, this, [this, key] { resetContentField(key); });
         rowLayout->addWidget(field.reset);
-        propsForm_->addRow(caption, field.row);
+        contentForm_->addRow(caption, field.row);
         contentFields_.append(field);
     };
+    // Размер текста — общее поле подписи и плитки: у подписи числа нет ни на одном уровне,
+    // тогда показано то, что подбирает рендер по высоте ячейки (решение владельца 29.11).
+    addContentField(QStringLiteral("textSize"), QStringLiteral("zoneTextSize"), tr("Text size:"),
+                    FieldKind::Pixels, {}, true);
     addContentField(QStringLiteral("content"), QStringLiteral("zoneContent"), tr("Content:"),
+                    FieldKind::Choice,
                     {{tr("Icon and text"), QStringLiteral("icon-text")},
                      {tr("Only text"), QStringLiteral("text")},
                      {tr("Only icon"), QStringLiteral("icon")}});
     addContentField(QStringLiteral("iconPosition"), QStringLiteral("zoneIconPosition"), tr("Icon position:"),
+                    FieldKind::Choice,
                     {{tr("Above the text"), QStringLiteral("top")},
                      {tr("Left of the text"), QStringLiteral("left")}});
     addContentField(QStringLiteral("textLines"), QStringLiteral("zoneTextLines"), tr("Lines:"),
+                    FieldKind::Choice,
                     {{tr("1 line"), QStringLiteral("1")}, {tr("2 lines"), QStringLiteral("2")}});
-    addContentField(QStringLiteral("iconSize"), QStringLiteral("zoneIconSize"), tr("Icon size:"), {});
+    addContentField(QStringLiteral("iconSize"), QStringLiteral("zoneIconSize"), tr("Icon size:"),
+                    FieldKind::Fraction, {});
     addContentField(QStringLiteral("textAlign"), QStringLiteral("zoneTextAlign"), tr("Text align:"),
+                    FieldKind::Choice,
                     {{tr("Center"), QStringLiteral("center")},
                      {tr("Left"), QStringLiteral("left")},
                      {tr("Right"), QStringLiteral("right")}});
@@ -496,12 +613,12 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     buttonBox_ = new QComboBox(this);
     actions->addRow(tr("Physical button:"), buttonBox_);
     buttonBox_->setToolTip(tr("For a side cell, choose the physical button next to the screen that activates it."));
-    propsLayout->addRow(actionPanel_);
+    buttonLayout->addRow(actionPanel_);
     for (auto* box : {actionBox_, commandBox_, targetBox_, buttonBox_})
         connect(box, qOverload<int>(&QComboBox::activated), this, [this] { applyAction(); });
     connect(commandBox_->lineEdit(), &QLineEdit::editingFinished, this, &ZoneEditorDialog::applyAction);
 
-    zonesLayout->addWidget(propsGroup);
+    zonesLayout->insertWidget(0, buttonGroup);
 
     // Вкладка «Экраны»
     auto* screensPage = new QWidget(this);
@@ -698,7 +815,13 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     const auto footerColour = zoneColour(footerColorEdit_, "zoneFooterColor", QStringLiteral("footer"));
     footerColorEdit_->setPlaceholderText(tr("transparent"));
     selectedForm->addRow(tr("Footer:"), zoneRow(footerHeightBox_, footerColour));
-    const auto [cellImageRow, cellImageBrowse] = imageRow(cellImageEdit_, "zoneCellImage",
+    const auto [headerImageRow, headerImageBrowse] = imageRow(headerImageEdit_, "zoneHeaderImage",
+        screenImage(headerImageEdit_, {"background", "header", "image"}));
+    selectedForm->addRow(tr("Header picture:"), headerImageRow);
+    const auto [footerImageRow, footerImageBrowse] = imageRow(footerImageEdit_, "zoneFooterImage",
+        screenImage(footerImageEdit_, {"background", "footer", "image"}));
+    selectedForm->addRow(tr("Footer picture:"), footerImageRow);
+    const auto [cellImageRow, cellImageBrowse] = imageRow(cellImageEdit_, "zoneScreenCellImage",
         screenImage(cellImageEdit_, {QStringLiteral("cell"), QStringLiteral("image")}));
     cellImageEdit_->setToolTip(tr("A tile picture replaces the tile colour and border of the remote."));
     selectedForm->addRow(tr("Tile picture:"), cellImageRow);
@@ -736,7 +859,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     screenHint_->setObjectName("pageMeta");
     screenHint_->setWordWrap(true);
     selectedForm->addRow(screenHint_);
-    screenWidgets_ = {arrangeColsBox_, arrangeRowsBox_, gapBox_, backgroundColorEdit_, bgColourPick,
+    screenWidgets_ = {headerImageEdit_, headerImageBrowse, footerImageEdit_, footerImageBrowse, arrangeColsBox_, arrangeRowsBox_, gapBox_, backgroundColorEdit_, bgColourPick,
                       headerHeightBox_, headerColorEdit_, headerColour.second,
                       footerHeightBox_, footerColorEdit_, footerColour.second,
                       backgroundImageEdit_, bgImageBrowse, cellImageEdit_, cellImageBrowse, panelColorEdit_,
@@ -798,6 +921,20 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
         setRemoteField({QStringLiteral("capabilities"), QStringLiteral("touch")}, on);
     });
     remoteForm->addRow(touchCheck_);
+    fontSizeBox_ = new QSpinBox(this);
+    fontSizeBox_->setObjectName("zoneFontSize");
+    fontSizeBox_->setRange(remoteSchema::kTextSizeMin, remoteSchema::kTextSizeMax);
+    fontBoldCheck_ = new QCheckBox(tr("Bold"), this);
+    fontBoldCheck_->setObjectName("zoneFontBold");
+    const auto applyFont = [this] {
+        setRemoteField({QStringLiteral("fonts")}, QJsonObject{
+            {QStringLiteral("size"), fontSizeBox_->value()},
+            {QStringLiteral("weight"), fontBoldCheck_->isChecked() ? QStringLiteral("bold") : QStringLiteral("normal")}});
+    };
+    connect(fontSizeBox_, &QSpinBox::editingFinished, this, applyFont);
+    connect(fontBoldCheck_, &QCheckBox::toggled, this, applyFont);
+    remoteForm->addRow(tr("Font size:"), fontSizeBox_);
+    remoteForm->addRow(fontBoldCheck_);
     const auto remoteColour = [this](QLineEdit*& input, const QStringList& keys) {
         return [this, &input, keys] {
             if (const auto value = colourValue(input)) setRemoteField(keys, *value);

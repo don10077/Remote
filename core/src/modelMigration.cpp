@@ -253,7 +253,9 @@ MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& t
             if (irStorageOf(targetModel.architecture) == IrStorage::ProtocolCode) {
                 out.commands.push_back(command);
                 add(result.report, MigrationKind::Command, command.name,
-                    MigrationOutcome::Carried, "native protocol and code retained");
+                    command.press ? MigrationOutcome::Converted : MigrationOutcome::Carried,
+                    command.press ? "device recording selected for protocol conversion"
+                                  : "native protocol and code retained");
                 continue;
             }
             model::Command outCommand;

@@ -248,3 +248,51 @@ TEST(RemoteCatalog, DeviceNumbersNameTheirSource) {
     // Строка без источника остаётся без числа.
     EXPECT_EQ(catalogModel("harman-kardon-tc-30")->maxDevices, 0);
 }
+
+// Шаг `V6e` (решение владельца 28.11): интерфейс плитки одинаков у моделей одной группы вида,
+// отличаются только палитра. Ответ — поле строки каталога: в коде нет ни списка моделей, ни
+// условия по id модели.
+TEST(RemoteCatalog, ViewGroupIsARowField) {
+    EXPECT_EQ(viewGroup("900")->name, "one");
+    EXPECT_EQ(viewGroup("one")->name, "one");
+
+    EXPECT_EQ(viewGroup("600")->name, "600");
+    EXPECT_EQ(viewGroup("650")->name, "600");
+    EXPECT_EQ(viewGroup("665")->name, "600");
+    EXPECT_EQ(viewGroup("700")->name, "600");
+
+    EXPECT_EQ(viewGroup("1000")->name, "1000");
+    EXPECT_EQ(viewGroup("1000i")->name, "1000");
+    EXPECT_EQ(viewGroup("1100")->name, "1000");
+    EXPECT_EQ(viewGroup("1100i")->name, "1000");
+
+    // Модели вне групп: ответа нет, работает встроенный дефолт схемы.
+    EXPECT_EQ(viewGroup("525"), nullptr);
+    EXPECT_EQ(viewGroup("unknown-model"), nullptr);
+}
+
+// Числа группы называют источник (правило 9): измеренное на настоящем пульте и решение
+// программы — разные источники, и для 1000-серии измерений в источниках нет.
+TEST(RemoteCatalog, ViewGroupNumbersNameTheirSource) {
+    const auto* one = viewGroup("one");
+    ASSERT_NE(one, nullptr);
+    EXPECT_EQ(one->source, kMeasuredOnRemoteSource);
+    EXPECT_DOUBLE_EQ(one->iconSize, 0.96);      // значок 48 px в строке 50 px
+    EXPECT_DOUBLE_EQ(one->textRatio, 0.30);     // шрифт строк 15 px в строке 50 px
+    EXPECT_EQ(one->content, "icon-text");
+    EXPECT_EQ(one->iconPosition, "left");
+    EXPECT_EQ(one->textLines, 1);
+    EXPECT_EQ(one->textAlign, "left");
+
+    const auto* sixty = viewGroup("600");
+    ASSERT_NE(sixty, nullptr);
+    EXPECT_EQ(sixty->source, kMeasuredOnRemoteSource);
+    // На 650 значков устройств и активностей нет вовсе, поэтому значения значка у группы нет.
+    EXPECT_EQ(sixty->content, "text");
+    EXPECT_DOUBLE_EQ(sixty->iconSize, 0.0);
+    EXPECT_DOUBLE_EQ(sixty->textRatio, 0.25);
+
+    const auto* thousand = viewGroup("1000");
+    ASSERT_NE(thousand, nullptr);
+    EXPECT_EQ(thousand->source, kProgramDecisionSource) << "для 1000-серии измерений нет";
+}

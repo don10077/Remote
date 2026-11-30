@@ -29,6 +29,7 @@ add_executable(harmony_tests
     sourceImageTest.cpp
     importTargetRemoteTest.cpp
     formats/containerTest.cpp
+    formats/arch14BuildTest.cpp
     formats/binaryHidImportTest.cpp
     formats/digestTest.cpp
     formats/ezhexTest.cpp

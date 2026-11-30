@@ -1,7 +1,11 @@
 ﻿/**
  * @file remoteSchema.cpp
  * @brief Каскад стиля ячейки экрана (`zoneEditor:C3`): значения берутся по уровням
- *        cell → `cell` экрана → `tiles` пульта → встроенный дефолт.
+ *        cell → `cell` экрана → `tiles` пульта → группа вида → встроенный дефолт.
+ *
+ * Группа вида — строка таблицы каталога (решение владельца 28.11): дефолты оформления плитки
+ * одинаковы у моделей одной группы, поэтому значения лежат в таблице, а не в списке моделей
+ * и не в условии по id модели.
  *
  * Шрифт подписи решается той же очередью уровней, но источником может быть именованная
  * группа `fonts` (решение владельца 25.11: `header`, `clock`, `footer`, `tiles`). Прямой
@@ -15,6 +19,7 @@
 #include "remoteSchema.h"
 
 #include "harmony/core/keyVocabulary.h"
+#include "harmony/core/remoteCatalog.h"
 
 #include <QFontMetricsF>
 
@@ -31,7 +36,7 @@ namespace harmony::app::remoteSchema {
 
 namespace {
 
-using Levels = std::array<const QJsonObject*, 3>;
+using Levels = std::array<const QJsonObject*, 4>;
 
 /// Значение ключа на уровне. Пустая строка и null — не значение.
 std::optional<QString> word(const QJsonObject& level, const QString& key) {
@@ -104,7 +109,7 @@ std::optional<QString> iconPositionValue(const QJsonObject& level, const QString
     return wordFrom(level, key, {kIconLeft, kIconTop});
 }
 
-/// Доля стороны; число вне 0.2…0.8 — не значение.
+/// Доля стороны; число вне 0.1…1.0 — не значение (диапазон — решение владельца 28.11).
 std::optional<qreal> iconSizeValue(const QJsonObject& level, const QString& key) {
     const auto value = number(level, key);
     if (!value || *value < kIconSizeMin || *value > kIconSizeMax) return std::nullopt;
@@ -136,96 +141,96 @@ T firstOf(const Levels& levels, const QString& key,
     return fallback;
 }
 
+// ── группа вида (`V6e`) ──────────────────────────────────────────────────────
+
+/// Строка таблицы групп для модели профиля: `id` profile.json — id модели.
+const harmony::ViewGroup* groupOf(const QJsonObject& remote) {
+    const QString id = remote.value("id").toString();
+    return id.isEmpty() ? nullptr : harmony::viewGroup(id.toStdString());
+}
+
+/// Значения группы вида как уровень каскада: пустая строка и 0 — значения нет.
+QJsonObject groupLevel(const harmony::ViewGroup* group) {
+    QJsonObject level;
+    if (group == nullptr) return level;
+    const auto put = [&](const char* key, std::string_view value) {
+        if (!value.empty()) level[QString::fromLatin1(key)] = QString::fromStdString(std::string(value));
+    };
+    put("content", group->content);
+    put("iconPosition", group->iconPosition);
+    put("textAlign", group->textAlign);
+    if (group->iconSize > 0.0) level["iconSize"] = group->iconSize;
+    if (group->textLines > 0) level["textLines"] = group->textLines;
+    return level;
+}
+
 // ── шрифт ────────────────────────────────────────────────────────────────────
 
-/// Имя группы по виду и id ячейки — только подтверждённые факты сегодняшнего рендера.
-QString groupForCell(const QJsonObject& cell) {
-    const QString kind = cell.value("kind").toString();
-    const QString id = cell.value("id").toString();
+/// Один шрифт пульта (`V6g`, решение владельца 29.11): `fonts` — объект `{size, weight}`.
+///
+/// Старые профили хранят роли `header`, `clock`, `footer`, `tiles`. Пока одного шрифта в
+/// файле нет, роли сводятся к одному значению: размер — наименьший явный (размер тела,
+/// у 900 — 13 px), вес — из `tiles`, иначе встроенный жирный. Заголовок больше не получает
+/// отдельный размер: одно правило для всего текста.
+QJsonObject oneFont(const QJsonObject& remote) {
+    const QJsonObject fonts = remote.value("fonts").toObject();
+    if (fonts.isEmpty()) return {};
+    // Новый вид: сам объект и есть шрифт.
+    if (fonts.contains("size") || fonts.contains("weight")) return fonts;
 
-    if (kind == "ScreenSlot" || kind == "ScreenKey") return kFontTiles;
-    if (kind == "ScreenLabel") {
-        if (id == "Title" || id == "Caption") return kFontHeader;
-        // Заголовок вопроса (`Heading`) сегодня рисуется тем же шрифтом, что и заголовок, но
-        // подтверждённого значения для него нет — имени нет.
-        if (id == "Clock" || id == "Page" || id == "PageLabel") return kFontClock;
-        return QString();                       // батарея — значок, шрифта нет
+    QJsonObject font;
+    std::optional<int> size;
+    for (const auto& value : fonts) {
+        if (!value.isObject()) continue;
+        const auto roleSize = integer(value.toObject(), "size");
+        if (roleSize && (!size || *roleSize < *size)) size = *roleSize;
     }
-    if (kind == "ScreenSide" && (id == "Options" || id == "Devices")) return kFontFooter;
-    return QString();
-}
-
-/// Группа шрифта уровня: значение `fonts[имя]`; если имени нет, берётся группа по виду ячейки.
-QJsonObject groupEntry(const QJsonObject& group, const QString& name, const QString& fallback) {
-    if (group.isEmpty()) return {};
-    if (!name.isEmpty() && group.value(name).isObject()) return group.value(name).toObject();
-    if (!fallback.isEmpty() && group.value(fallback).isObject()) return group.value(fallback).toObject();
-    return {};
-}
-
-/// Размер шрифта уровня: прямой ключ уровня главнее именованной группы того же уровня.
-std::optional<int> levelSize(const QJsonObject& level, const QJsonObject& group) {
-    const auto direct = integer(level, "textSize");
-    if (direct) return direct;
-    if (!group.isEmpty()) return integer(group, "size");
-    return std::nullopt;
-}
-
-std::optional<bool> levelWeight(const QJsonObject& level, const QJsonObject& group) {
-    const auto direct = weightValue(level, "textWeight");
-    if (direct) return *direct == kWeightBold;
-    if (!group.isEmpty()) {
-        const auto value = wordFrom(group, "weight", {kWeightNormal, kWeightBold});
-        if (value) return *value == kWeightBold;
-    }
-    return std::nullopt;
+    if (size) font.insert("size", *size);
+    const auto tiles = fonts.value(QStringLiteral("tiles")).toObject();
+    if (const auto weight = wordFrom(tiles, "weight", {kWeightNormal, kWeightBold})) font.insert("weight", *weight);
+    return font;
 }
 
 } // namespace
 
-QString fontGroup(const QJsonObject& cell) {
-    const auto name = word(cell, "font");
-    if (name) return *name;
-    return groupForCell(cell);
-}
-
 Font resolveFont(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote) {
     const QJsonObject screenCell = screen.value("cell").toObject();
     const QJsonObject tiles = remote.value("tiles").toObject();
-    const QString name = fontGroup(cell);
-    const QString fallback = groupForCell(cell);
-
-    // Группа шрифта на уровне ячейки — только сам объект `cell.font`; строка `cell.font` — имя.
-    const QJsonObject cellGroup = cell.value("font").isObject() ? cell.value("font").toObject() : QJsonObject();
-    const Levels styleLevels = {&cell, &screenCell, &tiles};
-    const std::array<QJsonObject, 3> groupLevels = {
-        cellGroup,
-        groupEntry(screen.value("fonts").toObject(), name, fallback),
-        groupEntry(remote.value("fonts").toObject(), name, fallback)};
+    const std::array<const QJsonObject*, 3> levels = {&cell, &screenCell, &tiles};
 
     Font font;
-    for (std::size_t level = 0; level < styleLevels.size(); ++level) {
-        const auto size = levelSize(*styleLevels[level], groupLevels[level]);
-        if (size) {
+    // Прямые ключи по каскаду: ячейка → `cell` экрана → `tiles` пульта. Они главнее одного
+    // шрифта пульта (например, у отдельной подписи может быть свой размер).
+    for (const auto* level : levels) {
+        if (const auto size = integer(*level, "textSize")) {
             font.size = *size;
             break;
         }
     }
-    for (std::size_t level = 0; level < styleLevels.size(); ++level) {
-        const auto weight = levelWeight(*styleLevels[level], groupLevels[level]);
-        if (weight) {
-            font.bold = *weight;
+    std::optional<bool> directBold;
+    for (const auto* level : levels) {
+        if (const auto weight = weightValue(*level, "textWeight")) {
+            directBold = *weight == kWeightBold;
             break;
         }
     }
+
+    // Один шрифт пульта применяется ко всему тексту: заголовку, служебным надписям,
+    // подписям у экрана и плиткам.
+    const QJsonObject fonts = oneFont(remote);
+    if (!font.size) font.size = integer(fonts, "size");
+    if (directBold) font.bold = *directBold;
+    else if (const auto weight = wordFrom(fonts, "weight", {kWeightNormal, kWeightBold}))
+        font.bold = *weight == kWeightBold;
     return font;
 }
 
 CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
-                           const QJsonObject& remote) {
+                           const QJsonObject& remote, std::optional<bool> hasIconData) {
     const QJsonObject screenCell = screen.value("cell").toObject();
     const QJsonObject tiles = remote.value("tiles").toObject();
-    const Levels levels = {&cell, &screenCell, &tiles};
+    const QJsonObject group = groupLevel(groupOf(remote));
+    const Levels levels = {&cell, &screenCell, &tiles, &group};
 
     CellStyle style;
     style.color = firstOf(levels, "color", colour, kDefaultTileColour);
@@ -248,11 +253,20 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
         }
     }
     style.textLines = firstOf(levels, "textLines", textLinesValue, kDefaultTextLines);
-    // Дефолт выравнивания зависит от положения значка: слева — по плану `V6a`.
-    const int defaultAlign = style.iconPosition == kIconLeft
+    // Дефолт выравнивания (`V6f`, решение владельца 29.11): текст плитки без значка — по
+    // центру; положение значка `left` выравнивает текст влево, только когда значок
+    // показывается. Если значок неизвестен (редактор), решаем по `content`: `text` значит
+    // текста без значка, `icon-text` и `icon` — значок есть.
+    const bool noIcon = hasIconData.has_value() ? !*hasIconData : style.content == kContentText;
+    const int defaultAlign = !noIcon && style.iconPosition == kIconLeft
         ? static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter)
         : static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter);
     style.textAlign = firstOf(levels, "textAlign", alignment, defaultAlign);
+
+    // Доля размера шрифта (`V6e`): её даёт только таблица групп вида, поэтому значения нет
+    // для модели вне групп, и работает встроенная доля.
+    if (const auto* row = groupOf(remote); row != nullptr && row->textRatio > 0.0)
+        style.textRatio = row->textRatio;
 
     // Шрифт подписи: прямые ключи по уровням, затем именованная группа, затем дефолт.
     // Встроенного размера нет: отсутствие числа — решение «подобрать по rect» (правило 9).
@@ -266,10 +280,29 @@ QString styleLevel(const QJsonObject& cell, const QJsonObject& screen, const QJs
                    const QString& key) {
     const QJsonObject screenCell = screen.value("cell").toObject();
     const QJsonObject tiles = remote.value("tiles").toObject();
-    const std::array<std::pair<QString, QJsonObject>, 3> levels = {
+    // Размер текста (`V6f`): число уровня, иначе группа шрифта, иначе для плитки доля
+    // группы вида. Пусто — правило подбора по rect (у подписи) или встроенная доля.
+    if (key == QLatin1String("textSize")) {
+        const std::array<std::pair<QString, QJsonObject>, 3> numberLevels = {
+            std::pair{QStringLiteral("cell"), cell},
+            std::pair{QStringLiteral("screen"), screenCell},
+            std::pair{QStringLiteral("tiles"), tiles}};
+        for (const auto& [level, values] : numberLevels)
+            if (values.value(key).isDouble()) return level;
+        if (resolveFont(cell, screen, remote).size) return QStringLiteral("fonts");
+        // Плитка — те же виды, что у `isTileCell()` редактора: Slot, Key и Side.
+        const QString kind = cell.value("kind").toString(QStringLiteral("ScreenSlot"));
+        const bool tile = kind == QLatin1String("ScreenSlot") || kind == QLatin1String("ScreenKey")
+            || kind == QLatin1String("ScreenSide");
+        if (const auto* row = groupOf(remote); tile && row != nullptr && row->textRatio > 0.0)
+            return QStringLiteral("view group");
+        return {};
+    }
+    const std::array<std::pair<QString, QJsonObject>, 4> levels = {
         std::pair{QStringLiteral("cell"), cell},
         std::pair{QStringLiteral("screen"), screenCell},
-        std::pair{QStringLiteral("tiles"), tiles}};
+        std::pair{QStringLiteral("tiles"), tiles},
+        std::pair{QStringLiteral("view group"), groupLevel(groupOf(remote))}};
     for (const auto& [level, values] : levels) {
         const auto value = values.value(key);
         // Ключа нет — уровень пропускается (`value()` возвращает Undefined для отсутствующего ключа).
@@ -333,22 +366,30 @@ QStringList tileLines(const QFontMetricsF& metrics, const QString& text, qreal w
 } // namespace
 
 TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const QString& text,
-                      const QFont& font) {
+                      const QFont& font, qreal aspect) {
     TileLayout layout;
     layout.textAlign = style.textAlign;
-    layout.pixels = style.textSize.value_or(0);
     if (rect.isEmpty()) return layout;
+
+    // Размер шрифта — одно правило (шаг `V6e`): число из данных, иначе доля группы вида,
+    // иначе встроенная доля. Строки считаются этим размером, поэтому вызывающий код рисует
+    // строки с `layout.pixels`.
+    layout.pixels = style.textPixels(std::min(rect.width(), rect.height()));
+    QFont sized = font;
+    sized.setPixelSize(layout.pixels);
+    const QFontMetricsF metrics(sized);
 
     const QRectF content = tileContent(rect);
     if (content.isEmpty()) return layout;
 
-    const QFontMetricsF metrics(font);
     layout.lineHeight = static_cast<int>(metrics.height());
     const int maxLines = layout.lineHeight > 0 ? style.textLines : 0;
 
-    // Значок — квадрат по меньшей стороне плитки; без значка в данных `icon` и `icon-text`
-    // решаются как `text` (план V6).
+    // Значок сохраняет отношение картинки (решение владельца 28.11): доля меньшей стороны
+    // плитки задаёт высоту, ширина = высота × отношение. Без значка в данных `icon` и
+    // `icon-text` решаются как `text` (план V6).
     const qreal side = std::min(content.width(), content.height());
+    const qreal ratio = aspect > 0.0 ? aspect : 1.0;
     const bool icon = style.showsIcon(hasIcon);
     const bool caption = !text.isEmpty() && (!icon || style.content != kContentIcon);
     const qreal size = side * style.iconSizeFor();
@@ -364,20 +405,30 @@ TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const Q
     }
 
     if (icon) {
-        if (style.iconPosition == kIconLeft) {
-            const qreal square = std::min(size, content.height());
-            layout.icon = QRectF(content.left(), content.center().y() - square / 2.0, square, square);
+        const bool left = style.iconPosition == kIconLeft;
+        // Место, которое значок может занять: при подписи сверху — высота после строк,
+        // при значке слева — вся высота поля; ширина — поле минус зазор, если подпись есть.
+        const qreal needed = static_cast<qreal>(lines) * layout.lineHeight + gap;
+        const qreal maxHeight = (caption && !left) ? std::max<qreal>(0.0, content.height() - needed)
+                                                    : content.height();
+        const qreal maxWidth = caption ? content.width() - gap : content.width();
+
+        qreal height = std::min(size, maxHeight);
+        qreal width = height * ratio;
+        if (width > maxWidth) {
+            // Ширина не помещается: значок уменьшается, отношение картинки сохраняется.
+            width = maxWidth;
+            height = maxWidth / ratio;
+        }
+
+        if (left) {
+            layout.icon = QRectF(content.left(), content.center().y() - height / 2.0, width, height);
             if (caption) layout.text = QRectF(layout.icon.right() + gap, content.top(),
                                                content.right() - layout.icon.right() - gap, content.height());
         } else {
-            // Две строки забирают место у значка (так рисуются плитки 1000/1100): значок
-            // уменьшается до того, что остаётся после строк подписи.
-            const qreal needed = static_cast<qreal>(lines) * layout.lineHeight + gap;
-            const qreal square = caption ? std::min(size, std::max<qreal>(0.0, content.height() - needed))
-                                         : size;
-            layout.icon = QRectF(content.center().x() - square / 2.0, content.top(), square, square);
+            layout.icon = QRectF(content.center().x() - width / 2.0, content.top(), width, height);
             if (caption) {
-                layout.text = square > 0 ? QRectF(content.left(), layout.icon.bottom() + gap, content.width(),
+                layout.text = height > 0 ? QRectF(content.left(), layout.icon.bottom() + gap, content.width(),
                                                    content.bottom() - layout.icon.bottom() - gap)
                                          : content;
             }
@@ -712,6 +763,17 @@ struct RegionLevels {
         }
         return std::nullopt;
     }
+
+    /// Строка региона по каскаду уровней; пустая строка — не значение.
+    std::optional<QString> wordOf(const QString& name, const QString& what) const {
+        for (const auto* level : all()) {
+            const auto region = level->value(name);
+            if (!region.isObject()) continue;
+            const auto value = word(region.toObject(), what);
+            if (value) return value;
+        }
+        return std::nullopt;
+    }
 };
 
 /// Прямой прямоугольник `[x, y, w, h]`; значение не из четырёх чисел — пустой прямоугольник.
@@ -780,6 +842,7 @@ ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote
         regions.headerPinned = levels.flagOf("header", "pinned").value_or(false);
         const auto col = levels.colourOf("header", "color");
         if (col) regions.headerColor = *col;
+        regions.headerImage = levels.wordOf("header", "image").value_or(QString());
     }
 
     // Боковые регионы — между шапкой и подвалом; body — остаток между ними.
@@ -808,6 +871,7 @@ ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote
     if (levels.defined("footer")) {
         const auto col = levels.colourOf("footer", "color");
         if (col) regions.footerColor = *col;
+        regions.footerImage = levels.wordOf("footer", "image").value_or(QString());
     }
 
     const QJsonArray zones = remote.value("hardware").toObject().value("zones").toArray();

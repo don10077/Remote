@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QGroupBox>
 #include <QProcess>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -19,6 +20,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QScopeGuard>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QMouseEvent>
 #include <QUndoStack>
@@ -542,9 +544,10 @@ protected:
     harmony::app::ZoneCanvas* canvas = nullptr;
     int cell = -1;
 
-    /// Профиль тестовой модели: экран с одной ячейкой `ScreenSlot`, значения на уровнях
-    /// `cell` экрана и `tiles`.
-    void open(const QJsonObject& screenCell, const QJsonObject& tiles) {
+    /// Профиль тестовой модели: экран с ячейкой `ScreenSlot`, подписью шапки (`ScreenLabel`)
+    /// и панелью без подписи; значения на уровнях `cell` экрана и `tiles`.
+    void open(const QJsonObject& screenCell, const QJsonObject& tiles,
+              const QJsonObject& fonts = QJsonObject(), const QJsonObject& cellStyle = QJsonObject()) {
         const QString root = harmony::app::remoteResources::folder();
         ASSERT_TRUE(QDir().mkpath(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/contentfixture"))));
         // Проверка профиля сравнивает `hardware.size` с размером png, поэтому единицы слоя
@@ -556,6 +559,10 @@ protected:
         const QJsonArray units{pixels.width(), pixels.height()};
         write(QDir(root).filePath(harmony::testpaths::photoKey("contentfixture")), photo);
 
+        // Ячейка плитки: стиль самой ячейки (`cellStyle`) главнее уровней экрана и пульта.
+        QJsonObject slot{{"id", "slot1"}, {"kind", "ScreenSlot"}, {"rect", QJsonArray{5, 5, 40, 40}}};
+        for (auto it = cellStyle.constBegin(); it != cellStyle.constEnd(); ++it)
+            slot.insert(it.key(), it.value());
         const QJsonObject remote{
             {"schemaVersion", 2},
             {"id", "contentfixture"},
@@ -563,14 +570,15 @@ protected:
             {"display", QJsonObject{{"rect", QJsonArray{0, 0, pixels.width(), pixels.height()}}}},
             {"hardware", QJsonObject{{"image", harmony::app::remoteResources::kPhotoFile},
                                      {"size", units}, {"zones", QJsonArray{}}}},
+            {"fonts", fonts},
             {"tiles", tiles},
             {"screens", QJsonArray{QJsonObject{
                 {"id", "test"},
                 {"ref", units},
                 {"cell", screenCell},
-                {"cells", QJsonArray{QJsonObject{
-                    {"id", "slot1"}, {"kind", "ScreenSlot"},
-                    {"rect", QJsonArray{5, 5, 40, 40}}}}}},
+                {"cells", QJsonArray{slot, QJsonObject{
+                    {"id", "Title"}, {"kind", "ScreenLabel"},
+                    {"rect", QJsonArray{5, 50, 60, 14}}}}}},
             }},
         };
         write(QDir(root).filePath(harmony::testpaths::profileKey("contentfixture")),
@@ -623,6 +631,49 @@ protected:
         return label ? label->property("styleLevel").toString() : QString();
     }
 
+    /// Выбрать зону слоя по виду и id — так же, как это делает пользователь; вернуть индекс.
+    int selectZone(const QString& kind, const QString& id) {
+        const auto zones = canvas->zones();
+        for (int i = 0; i < zones.size(); ++i) {
+            const auto zone = zones[i].toObject();
+            if (zone.value("kind").toString() == kind && zone.value("id").toString() == id) {
+                canvas->setSelection({i});
+                return i;
+            }
+        }
+        ADD_FAILURE() << "нет зоны " << kind.toStdString() << " " << id.toStdString();
+        return -1;
+    }
+
+    /// Значение поля размера текста: пиксели, которые сейчас даёт рендер.
+    int textSize() const {
+        auto* spin = dialog->findChild<QSpinBox*>("zoneTextSize");
+        EXPECT_NE(spin, nullptr) << "нет поля размера текста";
+        return spin ? spin->value() : -1;
+    }
+
+    /// Ввести размер текста так, как это делает пользователь: число и потеря фокуса.
+    void typeTextSize(int value) {
+        auto* spin = dialog->findChild<QSpinBox*>("zoneTextSize");
+        ASSERT_NE(spin, nullptr) << "нет поля размера текста";
+        spin->setValue(value);
+        ASSERT_TRUE(QMetaObject::invokeMethod(spin, "editingFinished", Qt::DirectConnection));
+    }
+
+    /// Профиль тестовой модели в том виде, в каком его записал редактор.
+    QJsonObject savedProfile() const {
+        const QString root = harmony::app::remoteResources::folder();
+        QFile file(QDir(root).filePath(harmony::testpaths::profileKey("contentfixture")));
+        if (!file.open(QIODevice::ReadOnly)) return {};
+        return QJsonDocument::fromJson(file.readAll()).object();
+    }
+
+    /// Экран тестовой модели в записанном профиле.
+    QJsonObject savedScreen() const {
+        const auto screens = savedProfile().value(QStringLiteral("screens")).toArray();
+        return screens.isEmpty() ? QJsonObject() : screens.first().toObject();
+    }
+
     /// Убрать тестовую модель и перечитать ресурсы: следующий тест видит чистый каталог.
     void TearDown() override {
         const QString root = harmony::app::remoteResources::folder();
@@ -664,4 +715,171 @@ TEST_F(ContentFieldsTest, FieldShowsWhereItsValueComesFrom) {
     EXPECT_EQ(canvas->zones()[cell].toObject().value("iconPosition").toString(), "top");
     EXPECT_EQ(sourceOf("zoneIconPositionSource"), "cell")
         << "значение ячейки важнее значения экрана";
+}
+
+// V6f (решения владельца 29.11): размер текста в свойствах ячейки. Поле показывает число
+// пикселей, которое сейчас даёт рендер (данные или правило доли), пишет `textSize` в ячейку,
+// «Сбросить» убирает ключ. Диапазон поля 7…40 px — решение программы, измерений за ним нет.
+TEST_F(ContentFieldsTest, TextSizeFieldShowsTheNumberFromTheCell) {
+    open({}, {}, {}, QJsonObject{{"textSize", 18}});
+    EXPECT_EQ(textSize(), 18) << "число самой ячейки";
+    EXPECT_EQ(sourceOf("zoneTextSizeSource"), "cell");
+}
+
+TEST_F(ContentFieldsTest, TextSizeFieldShowsTheNumberFromTheScreenLevel) {
+    open(QJsonObject{{"textSize", 16}}, {});
+    EXPECT_EQ(textSize(), 16);
+    EXPECT_EQ(sourceOf("zoneTextSizeSource"), "screen");
+}
+
+TEST_F(ContentFieldsTest, TextSizeFieldShowsTheSizeTheRuleGivesForATile) {
+    // Плитка 40×40, модель вне групп вида: встроенная доля 0.22 → 8.8 → 9 px.
+    open({}, {});
+    EXPECT_EQ(textSize(), 9);
+    EXPECT_EQ(sourceOf("zoneTextSizeSource"), "") << "встроенный дефолт";
+}
+
+TEST_F(ContentFieldsTest, TextSizeFieldWritesTheNumberAndResetRemovesIt) {
+    open({}, {});
+    typeTextSize(15);
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("textSize").toInt(), 15);
+
+    auto* reset = dialog->findChild<QToolButton*>("zoneTextSizeReset");
+    ASSERT_NE(reset, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(reset, "clicked", Qt::DirectConnection));
+    EXPECT_FALSE(canvas->zones()[cell].toObject().contains("textSize"))
+        << "«Сбросить» возвращает значение правила";
+    EXPECT_EQ(textSize(), 9);
+}
+
+TEST_F(ContentFieldsTest, TextSizeFieldIsShownForALabelAndNamesTheFontGroup) {
+    // Подпись шапки `Title` — группа `fonts.header`: 19 px. Поле видно и у подписи,
+    // а не только у плитки.
+    open({}, {}, QJsonObject{{"header", QJsonObject{{"size", 19}, {"weight", "bold"}}}});
+    selectZone("ScreenLabel", "Title");
+    EXPECT_EQ(textSize(), 19);
+    EXPECT_EQ(sourceOf("zoneTextSizeSource"), "fonts");
+}
+
+TEST_F(ContentFieldsTest, TextSizeFieldWritesTheLabelSizeToTheCell) {
+    open({}, {}, QJsonObject{{"header", QJsonObject{{"size", 19}, {"weight", "bold"}}}});
+    const int label = selectZone("ScreenLabel", "Title");
+    ASSERT_GE(label, 0);
+    typeTextSize(14);
+    EXPECT_EQ(canvas->zones()[label].toObject().value("textSize").toInt(), 14)
+        << "число пишется в подпись";
+}
+
+// V6f (решение владельца 29.11): текст плитки без значка — по центру. В редакторе значок
+// конкретной активности неизвестен, поэтому по данным: `content: text` — центр, иначе
+// положение значка (`left` → слева).
+TEST_F(ContentFieldsTest, TextOnlyTileShowsCenteredAlignEvenWhenTheIconPositionIsLeft) {
+    open(QJsonObject{{"iconPosition", "left"}, {"content", "text"}}, {});
+    auto* box = dialog->findChild<QComboBox*>("zoneTextAlign");
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->currentData().toString(), "center");
+}
+
+// Решение владельца 29.11: один шрифт на весь текст пульта. Старые роли в файле сводятся
+// к одному значению, а правка поля заменяет блок `fonts` одним объектом `{size, weight}`.
+TEST_F(ContentFieldsTest, OneFontFieldShowsAndWritesTheSingleFont) {
+    open({}, {}, QJsonObject{{"header", QJsonObject{{"size", 19}, {"weight", "bold"}}},
+                             {"clock", QJsonObject{{"size", 13}, {"weight", "bold"}}}});
+    auto* size = dialog->findChild<QSpinBox*>("zoneFontSize");
+    auto* bold = dialog->findChild<QCheckBox*>("zoneFontBold");
+    ASSERT_NE(size, nullptr) << "нет поля размера шрифта пульта";
+    ASSERT_NE(bold, nullptr) << "нет поля жирного шрифта";
+    EXPECT_EQ(size->value(), 13) << "старые роли сводятся к одному размеру тела";
+    EXPECT_TRUE(bold->isChecked());
+
+    size->setValue(17);
+    ASSERT_TRUE(QMetaObject::invokeMethod(size, "editingFinished", Qt::DirectConnection));
+    bold->setChecked(false);
+
+    const auto fonts = savedProfile().value("fonts").toObject();
+    EXPECT_EQ(fonts.value("size").toInt(), 17);
+    EXPECT_EQ(fonts.value("weight").toString(), "normal");
+    EXPECT_FALSE(fonts.contains("header")) << "старые роли заменены одним шрифтом";
+    EXPECT_FALSE(fonts.contains("clock"));
+}
+
+// Решение владельца 29.11: у кнопки (плитки) свои заливка, рамка и цвет текста, а вместо
+// цвета можно выбрать картинку. Пустое поле убирает ключ, значение снова по каскаду.
+TEST_F(ContentFieldsTest, ButtonColoursAndPictureAreWrittenToTheCell) {
+    open({}, {});
+    auto* fill = dialog->findChild<QLineEdit*>("zoneColor");
+    auto* border = dialog->findChild<QLineEdit*>("zoneBorder");
+    auto* text = dialog->findChild<QLineEdit*>("zoneTextColor");
+    auto* picture = dialog->findChild<QLineEdit*>("zoneCellImage");
+    ASSERT_NE(fill, nullptr) << "нет поля заливки";
+    ASSERT_NE(border, nullptr) << "нет поля рамки";
+    ASSERT_NE(text, nullptr) << "нет поля цвета текста";
+    ASSERT_NE(picture, nullptr) << "нет поля картинки плитки";
+
+    fill->setText("#112233");
+    ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
+    border->setText("#445566");
+    ASSERT_TRUE(QMetaObject::invokeMethod(border, "editingFinished", Qt::DirectConnection));
+    text->setText("#778899");
+    ASSERT_TRUE(QMetaObject::invokeMethod(text, "editingFinished", Qt::DirectConnection));
+    picture->setText("sprites/tile_900.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(picture, "editingFinished", Qt::DirectConnection));
+
+    auto zone = canvas->zones()[cell].toObject();
+    EXPECT_EQ(zone.value("color").toString(), "#112233");
+    EXPECT_EQ(zone.value("border").toString(), "#445566");
+    EXPECT_EQ(zone.value("textColor").toString(), "#778899");
+    EXPECT_EQ(zone.value("image").toString(), "sprites/tile_900.png");
+
+    fill->clear();
+    ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
+    zone = canvas->zones()[cell].toObject();
+    EXPECT_FALSE(zone.contains("color")) << "пустое поле убирает ключ";
+}
+
+// Владелец 29.11: свойства сгруппированы, и по щелчку на кнопке видно, чьи это свойства.
+TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
+    open({}, {});
+    for (const char* name : {"zoneButtonGroup", "zoneGeometryGroup", "zoneColoursGroup", "zoneContentGroup"}) {
+        EXPECT_NE(dialog->findChild<QGroupBox*>(name), nullptr) << name;
+    }
+    auto* title = dialog->findChild<QLabel*>("zonePropertiesTitle");
+    ASSERT_NE(title, nullptr) << "нет заголовка свойств выбранной кнопки";
+
+    selectZone("ScreenSlot", "slot1");
+    EXPECT_TRUE(title->text().contains("slot1")) << title->text().toStdString();
+    auto* colours = dialog->findChild<QGroupBox*>("zoneColoursGroup");
+    ASSERT_NE(colours, nullptr);
+    EXPECT_TRUE(colours->isVisible()) << "у плитки есть заливка, рамка и текст";
+
+    selectZone("ScreenLabel", "Title");
+    EXPECT_TRUE(title->text().contains("Title")) << title->text().toStdString();
+    EXPECT_FALSE(colours->isVisible()) << "у подписи нет заливки и рамки";
+}
+
+// Решение владельца 29.11: шапка и подвал, как фон и плитка, задаются цветом или спрайтом.
+TEST_F(ContentFieldsTest, HeaderAndFooterPicturesAreWrittenToTheScreen) {
+    open({}, {});
+    auto* headerHeight = dialog->findChild<QDoubleSpinBox*>("zoneHeaderHeight");
+    auto* footerHeight = dialog->findChild<QDoubleSpinBox*>("zoneFooterHeight");
+    auto* headerPicture = dialog->findChild<QLineEdit*>("zoneHeaderImage");
+    auto* footerPicture = dialog->findChild<QLineEdit*>("zoneFooterImage");
+    ASSERT_NE(headerHeight, nullptr);
+    ASSERT_NE(footerHeight, nullptr);
+    ASSERT_NE(headerPicture, nullptr) << "нет поля картинки шапки";
+    ASSERT_NE(footerPicture, nullptr) << "нет поля картинки подвала";
+
+    headerHeight->setValue(20);
+    ASSERT_TRUE(QMetaObject::invokeMethod(headerHeight, "editingFinished", Qt::DirectConnection));
+    headerPicture->setText("sprites/head_900.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(headerPicture, "editingFinished", Qt::DirectConnection));
+    footerHeight->setValue(12);
+    ASSERT_TRUE(QMetaObject::invokeMethod(footerHeight, "editingFinished", Qt::DirectConnection));
+    footerPicture->setText("sprites/foot_900.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(footerPicture, "editingFinished", Qt::DirectConnection));
+
+    const auto background = savedScreen().value("background").toObject();
+    EXPECT_EQ(background.value("header").toObject().value("image").toString(), "sprites/head_900.png");
+    EXPECT_EQ(background.value("footer").toObject().value("image").toString(), "sprites/foot_900.png");
+    EXPECT_EQ(background.value("header").toObject().value("height").toDouble(), 20.0);
 }

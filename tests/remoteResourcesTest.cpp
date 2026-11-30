@@ -737,11 +737,11 @@ TEST_F(RemoteResourcesTest, LabelAlignComesFromTheCell) {
     EXPECT_LT(left.left() + 10, center.left()) << "textAlign: left сдвигает подпись к левому краю";
 }
 
-// `zoneEditor:D2`: размер шрифта — из `cell.font`, без подбора по rect.
+// `zoneEditor:D2`: размер шрифта — из `cell.textSize`, без подбора по rect.
 TEST_F(RemoteResourcesTest, LabelFontSizeComesFromTheCell) {
     const QRectF box(0, 100, 220, 60);
     const auto label = [&](qreal size) {
-        return paintedCell("ScreenLabel", "Clock", box, {{"font", QJsonObject{{"size", size}}}});
+        return paintedCell("ScreenLabel", "Clock", box, {{"textSize", size}});
     };
     const auto big = inkBounds(paintPixels(paintedRemote(paintedScreen(QJsonArray{label(40)}))),
                                QColor(Qt::white), box);
@@ -1047,6 +1047,37 @@ TEST_F(RemoteResourcesTest, WideRowLayoutUsesTheProfileData) {
     EXPECT_TRUE(layout.icon.right() <= layout.text.left()) << "значок слева от текста";
     EXPECT_EQ(static_cast<int>(layout.lines.size()), 1);
     EXPECT_TRUE(layout.lines.front().endsWith(QChar(0x2026)));
+}
+
+// Решение владельца 29.11: шапка и подвал задаются цветом или готовым спрайтом. Картинка
+// региона главнее цвета; здесь проверяется, что рендер рисует именно её.
+TEST_F(RemoteResourcesTest, HeaderPictureIsDrawnInsteadOfTheColour) {
+    auto remote = remoteOf("900");
+    QJsonObject screen = screenOf(remote, "devices");
+    ASSERT_FALSE(screen.isEmpty());
+
+    // Красный спрайт 2×2 в папке пульта: цвет шапки — зелёный, чтобы подмена была видна.
+    QImage picture(2, 2, QImage::Format_ARGB32);
+    picture.fill(QColor("#ff0000"));
+    QByteArray png;
+    QBuffer buffer(&png);
+    ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));
+    ASSERT_TRUE(picture.save(&buffer, "PNG"));
+    write(QStringLiteral("remotes/900/header.png"), png);
+
+    auto background = screen.value("background").toObject();
+    background.insert("header", QJsonObject{{"height", 20.0},
+                                            {"color", "#00ff00"},
+                                            {"image", "remotes/900/header.png"}});
+    screen.insert("background", background);
+    screen.insert("id", "test");
+    auto screens = remote.value("screens").toArray();
+    for (int i = 0; i < screens.size(); ++i)
+        if (screens[i].toObject().value("id").toString() == QLatin1String("devices")) screens[i] = screen;
+    remote.insert("screens", screens);
+
+    const auto pixels = paintPixels(remote);
+    EXPECT_EQ(pixels.pixelColor(10, 10), QColor("#ff0000")) << "картинка шапки главнее цвета";
 }
 
 }

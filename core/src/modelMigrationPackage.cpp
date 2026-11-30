@@ -176,7 +176,23 @@ Result<std::vector<std::uint8_t>> buildTargetPackage(std::span<const std::uint8_
         return std::unexpected(std::move(merged.error()));
     }
 
-    if (auto stored = put(*archive, "userconfig/UserConfiguration.xml", toBytes(*merged), false);
+    // Хеш относится к новой таблице команд, а не к старым устройствам целевого пульта.
+    std::string targetXml = *merged;
+    if (irStorageOf(baseModel->architecture) == IrStorage::ProtocolCode) {
+        if (const auto* protocols = ownArchive->find("userconfig/IrProto.bin")) {
+            const auto data = formats::entryContent(*protocols);
+            if (!data) return std::unexpected(data.error());
+            pugi::xml_document targetDocument;
+            if (auto loaded = detail::loadDom(targetDocument, targetXml); !loaded)
+                return std::unexpected(loaded.error());
+            auto properties = targetDocument.child("Root").child("Properties");
+            if (!properties) properties = targetDocument.child("Root").prepend_child("Properties");
+            detail::setProperty(properties, "ProtocolCacheHash", formats::protocolHash(*data));
+            targetXml = detail::saveDom(targetDocument);
+        }
+    }
+
+    if (auto stored = put(*archive, "userconfig/UserConfiguration.xml", toBytes(targetXml), false);
         !stored) {
         return std::unexpected(std::move(stored.error()));
     }

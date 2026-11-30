@@ -199,7 +199,8 @@ void MainWindow::exportConfiguration() {
             for (const auto& problem : result->problems)
                 errors << labels::errorText(problem.what);
             for (const auto& item : result->migrated.report.reported())
-                errors << QString::fromStdString(item.name + ": " + item.reason);
+                errors << QString::fromStdString(item.name) + ": " +
+                    QCoreApplication::translate("core", item.reason.c_str());
         }
         QMessageBox::warning(this, tr("Export for remote"), errors.join('\n'));
         return;

@@ -225,6 +225,13 @@ void drawCellIcon(QPainter& p, const QRectF& rect, const CellContent& cell, qrea
     }
 }
 
+/// Отношение ширины к высоте картинки значка; пустая картинка — квадрат (шаг V6d, решение
+/// владельца 28.11: значок сохраняет отношение файла, а не рисуется квадратом).
+qreal iconAspect(const QPixmap& pixmap) {
+    return pixmap.isNull() || pixmap.height() == 0 ? 1.0
+                                                    : static_cast<qreal>(pixmap.width()) / pixmap.height();
+}
+
 /// Цвет подписей на панелях экрана: `panel.text` экрана в profile.json, по умолчанию белый.
 QColor panelTextColor(const QJsonObject& layout) {
     const QColor colour(layout.value("panel").toObject().value("text").toString());
@@ -696,14 +703,18 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
         const bool plain = !background.contains("color") && !background.contains("image");
         p.fillRect(QRectF(0, 0, refW, refH), plain ? QColor(Qt::black) : bgColor);
     }
-    // Регионы поверх картинки или заливки; без color регион прозрачен.
-    const auto paintRegion = [&](const QRectF& region, const QColor& colour) {
-        if (!region.isEmpty() && colour.isValid()) p.fillRect(region, colour);
+    // Регионы поверх картинки или заливки; без color регион прозрачен. Картинка региона
+    // (решение владельца 29.11) главнее цвета: шапка и подвал могут быть готовым спрайтом.
+    const auto paintRegion = [&](const QRectF& region, const QColor& colour, const QString& file) {
+        if (region.isEmpty()) return;
+        const QImage& picture = image(file);
+        if (!picture.isNull()) p.drawImage(region, picture);
+        else if (colour.isValid()) p.fillRect(region, colour);
     };
-    paintRegion(regions.header, regions.headerColor);
-    paintRegion(regions.footer, regions.footerColor);
-    paintRegion(regions.left, regions.leftColor);
-    paintRegion(regions.right, regions.rightColor);
+    paintRegion(regions.header, regions.headerColor, regions.headerImage);
+    paintRegion(regions.footer, regions.footerColor, regions.footerImage);
+    paintRegion(regions.left, regions.leftColor, QString());
+    paintRegion(regions.right, regions.rightColor, QString());
 
     const int capacity = std::max(1, slotsPerPage(activeMode));
     const int first = currentPage() * capacity;
@@ -750,14 +761,12 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
             if (ink.lightness() > 140) {
                 const qreal d = std::max<qreal>(0.6, box.height() * 0.06);
                 drawSingleLine(p, box.translated(d, d), text, QColor(0, 0, 0, 160), labelFont.bold,
-                               1.0, 0.72, align, pixels);
+                               1.0, remoteSchema::kLabelFitFactor, align, pixels);
             }
-            drawSingleLine(p, box, text, ink, labelFont.bold, 1.0, 0.72, align, pixels);
+            drawSingleLine(p, box, text, ink, labelFont.bold, 1.0, remoteSchema::kLabelFitFactor,
+                           align, pixels);
             continue;
         }
-        const auto style = remoteSchema::resolveCellStyle(zone, layout, styleRemote);
-        const auto labelFont = remoteSchema::resolveFont(zone, layout, styleRemote);
-        const qreal radius = zone.value("radius").toDouble(style.radius);
         const bool slotCell = zone.value("kind").toString("ScreenSlot") == "ScreenSlot";
         const bool hover = hoverScreenHit == screenHits.size();
         QString label = zone.value("label").toString();
@@ -778,6 +787,11 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
                 active = selectedSoft == index;
             }
         }
+        // Есть ли у плитки значок в данных: от этого зависит выравнивание текста (`V6f`).
+        const bool iconData = !itemType.isEmpty();
+        const auto style = remoteSchema::resolveCellStyle(zone, layout, styleRemote, iconData);
+        const auto labelFont = remoteSchema::resolveFont(zone, layout, styleRemote);
+        const qreal radius = zone.value("radius").toDouble(style.radius);
         const TileFace* sprite = slotCell ? tileFace(style) : nullptr;
         if (sprite != nullptr) {
             // Плитки заданы спрайтом (как у 1000): рисуем его, цвет не меняется.
@@ -790,18 +804,13 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
         if (!label.isEmpty()) {
             // Раскладка содержимого — `layoutTile()` (шаг V6a), значения берутся из данных
             // профиля (шаг V6b): у 900 и One записаны `iconPosition: left` и `textLines: 1`.
-            const bool iconData = !itemType.isEmpty();
-
-            // Размер шрифта — решение вызывающего кода (правило 9): когда числа нет в данных,
-            // он подбирается по rect. Здесь остаются два прежних правила подбора (17 px для
-            // широкой строки списка и доля rect для остальных); какое из них остаётся —
-            // вопрос владельцу (отчёт V6b).
-            const bool wideRow = activityScreen && rect.width() >= refW * 0.6;
+            // Размер шрифта — одно правило схемы (шаг `V6e`): число из данных, иначе доля
+            // группы вида, иначе встроенная доля. Прежние два правила подбора (17 px для
+            // широкой строки списка и доля rect для остальных) убраны.
             QFont tileFont = screenFont(p, labelFont.bold);
-            tileFont.setPixelSize(labelFont.size.value_or(
-                wideRow ? 17 : std::clamp(static_cast<int>(std::lround(rect.width() * 0.14)), 10, 14)));
-
-            const auto tileLayout = remoteSchema::layoutTile(rect, style, iconData, label, tileFont);
+            const auto tileLayout = remoteSchema::layoutTile(rect, style, iconData, label, tileFont,
+                                                             iconData ? iconAspect(activityPixmap(itemType)) : 1.0);
+            tileFont.setPixelSize(tileLayout.pixels);
 
             if (!tileLayout.icon.isEmpty()) {
                 const QPixmap& pix = activityPixmap(itemType);
@@ -919,9 +928,6 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
         const qreal pad = std::min(rect.width(), rect.height()) * 0.08;
         return rect.adjusted(pad, pad, -pad, -pad);
     };
-    auto tileLabelPixels = [](const QRectF& content, bool activity) {
-        return std::max(6, static_cast<int>(content.height() * (activity ? 0.17 : 0.22)));
-    };
 
     int slot = 0;
     for (const auto& value : zones) {
@@ -971,13 +977,13 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
                                hover ? 0.9 : 0.45, 0.55);
             } else {
                 // Раскладка содержимого — `layoutTile()` (шаг V6a): значок и строки из стиля,
-                // две строки забирают место у значка. Размер шрифта — подбор по rect, когда
-                // `textSize` нет в данных (правило 9).
+                // две строки забирают место у значка. Размер шрифта — правило схемы (шаг `V6e`):
+                // число из данных, иначе доля группы вида, иначе встроенная доля.
                 const bool iconData = !cell.activityType.isEmpty();
-                const int pixels = tileLabelPixels(content, iconData);
+                const auto tileLayout = remoteSchema::layoutTile(rect, tile, iconData, cell.label, tileFont,
+                                                                 iconData ? iconAspect(activityPixmap(cell.activityType)) : 1.0);
                 QFont font = tileFont;
-                font.setPixelSize(pixels);
-                const auto tileLayout = remoteSchema::layoutTile(rect, tile, iconData, cell.label, font);
+                font.setPixelSize(tileLayout.pixels);
                 const QColor ink = tileText.isValid() ? tileText : QColor(Qt::white);
 
                 if (!tileLayout.icon.isEmpty()) drawCellIcon(p, tileLayout.icon, cell, 1.0);

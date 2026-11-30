@@ -4,6 +4,8 @@
  */
 
 #include "zoneEditorDialog.h"
+#include "../remoteSchema.h"
+#include <QSpinBox>
 #include "zoneEditorShared.h"
 
 #include "../modern/remoteView.h"
@@ -169,8 +171,11 @@ bool ZoneEditorDialog::save() {
 }
 
 void ZoneEditorDialog::refreshRemote() {
-    const QList<QObject*> widgets{nameEdit_, driverBox_, touchCheck_, tileColorEdit_, tileBorderEdit_};
+    const QList<QObject*> widgets{fontSizeBox_, fontBoldCheck_, nameEdit_, driverBox_, touchCheck_, tileColorEdit_, tileBorderEdit_};
     for (QObject* widget : widgets) widget->blockSignals(true);
+    const auto font = remoteSchema::resolveFont({}, {}, remote_);
+    fontSizeBox_->setValue(font.size.value_or(13));
+    fontBoldCheck_->setChecked(font.bold);
     nameEdit_->setText(remote_.value(QStringLiteral("name")).toString());
 
     // W3: `connection.driver` — способ подключения, заданный пользователем; без поля в файле
