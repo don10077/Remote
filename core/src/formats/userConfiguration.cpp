@@ -191,6 +191,12 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
         device.properties.emplace_back(property.attribute("name").value(), property.text().get());
     }
 
+    // Паузы — свойства блока <Commands>, а не устройства: их читает firmware,
+    // когда считает время между нажатиями и повторами удержания.
+    for (const pugi::xml_node property : node.child("Commands").child("Properties").children("Property")) {
+        device.timing.emplace_back(property.attribute("name").value(), property.text().get());
+    }
+
     // Состояния, которые пульт отслеживает: возможные значения и задержка в миллисекундах.
     for (const pugi::xml_node state : node.child("States").children("State")) {
         DeviceState parsed;

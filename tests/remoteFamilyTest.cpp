@@ -39,3 +39,13 @@ TEST(RemoteFamilyTest, UnknownArchitectureHasNoFamily) {
     EXPECT_EQ(harmony::remoteFamily(0), nullptr);
     EXPECT_EQ(harmony::remoteFamily(99), nullptr);
 }
+
+// Как семейство включает страницы активности — по реальным файлам: config 1100 (skin 63,
+// замер 30.11) имеет свойство на каждую страницу, config 900 — два общих флага.
+// Архитектуры без файла ничего не утверждают.
+TEST(RemoteFamilyTest, PagePropertiesArePerGroupOnlyWhereAFileWasMeasured) {
+    EXPECT_EQ(harmony::pagePropertyStyleOf(11), harmony::PagePropertyStyle::PerGroupFlags);
+    EXPECT_EQ(harmony::pagePropertyStyleOf(15), harmony::PagePropertyStyle::GenericFlags);
+    EXPECT_EQ(harmony::pagePropertyStyleOf(14), harmony::PagePropertyStyle::Unknown);
+    EXPECT_EQ(harmony::pagePropertyStyleOf(99), harmony::PagePropertyStyle::Unknown);
+}

@@ -149,9 +149,8 @@ TEST(KeyVocabulary, SourceOfANameIsRecordedByTheSourceItCameFrom) {
 }
 
 TEST(KeyVocabulary, NameKnownOnlyThroughItsPrintedAliasIsPrinted) {
-    // `SoftLeft1` в данных подтверждается только печатным алиасом `ScreenLeft1`.
+    // `PageLeft` подтверждается только печатным алиасом `ScreenPrev`.
     const std::vector<std::pair<std::string_view, NameSource>> expected = {
-        {"SoftLeft1", NameSource::Printed},
         {"PageLeft", NameSource::Printed},
     };
     for (const auto& [name, source] : expected) {
@@ -159,6 +158,16 @@ TEST(KeyVocabulary, NameKnownOnlyThroughItsPrintedAliasIsPrinted) {
         ASSERT_NE(info, nullptr) << name;
         EXPECT_EQ(info->source, source) << name;
     }
+}
+
+// Боковые клавиши 1100: настоящее имя в файле Logitech — `SideBar*`, имя словаря — `Soft*`.
+// Решение: алиас, а не второе имя, иначе словарь начинает придумывать роль (правило 9).
+TEST(KeyVocabulary, SideBarNamesOfTheMeasured1100ConfigResolveToTheScreenNames) {
+    EXPECT_EQ(canonicalKeyName("SideBarLeft1"), "SoftLeft1");
+    EXPECT_EQ(canonicalKeyName("SideBarRight3"), "SoftRight3");
+    EXPECT_EQ(keyInfo("SideBarRight3"), nullptr) << "алиас не становится именем словаря";
+    EXPECT_EQ(keyInfo("SoftRight3")->source, NameSource::Config)
+        << "имя подтверждено фактической конфигурацией, а не только надписью";
 }
 
 TEST(KeyVocabulary, DictionaryCoversEveryZoneNameOfBuiltInProfiles) {

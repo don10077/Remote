@@ -63,6 +63,7 @@ constexpr const char* kSmallConfig = R"(<?xml version="1.0" encoding="UTF-8"?>
         <Parameter name="Modifier">Press</Parameter></Operation></Action></Digit></FirstDigit>
     </Numeric>
     <Commands>
+      <Properties><Property name="PressPreSilence">70</Property><Property name="HoldInterKey">100</Property></Properties>
       <Command><Name>PowerToggle</Name><Data><Protocol>2</Protocol><Code>0x0A</Code></Data></Command>
       <Command><Name>Text</Name><Data><Protocol>2</Protocol><Code>0x0B</Code></Data></Command>
     </Commands>
@@ -167,6 +168,21 @@ TEST(UserConfiguration, ReadsDevicePropertiesAndStates) {
     // Прежние значения — из тех же состояний: их чтение не менялось.
     EXPECT_TRUE(device.powerControlled);
     EXPECT_EQ(device.inputs, (std::vector<std::string>{"HDMI1", "AV"}));
+}
+
+// Паузы — свойства блока <Commands>, а не устройства: по ним пульт считает время
+// между одиночным нажатием и повторами удержания. Они читаются отдельно от
+// свойств устройства и не смешиваются с ними.
+TEST(UserConfiguration, ReadsPausePropertiesOfTheCommandsBlock) {
+    const auto config = parseUserConfiguration(kSmallConfig);
+    ASSERT_TRUE(config) << config.error().message;
+
+    const auto& device = config->devices.front();
+    EXPECT_EQ(device.timing, (std::vector<harmony::model::Property>{
+        {"PressPreSilence", "70"}, {"HoldInterKey", "100"}}));
+    EXPECT_EQ(device.properties, (std::vector<harmony::model::Property>{
+        {"AlwaysOn", "false"}, {"ManualPower", "true"}}))
+        << "свойства устройства остаются отдельными от пауз блока команд";
 }
 
 // Свойства активности: файл их хранит как имена и значения, модель их сохраняет.

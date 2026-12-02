@@ -22,6 +22,7 @@ struct ScreenCell {
     std::string key;        ///< Поле `key`; пусто — имени нет
     int position = -1;      ///< Место внутри экрана
     bool fixed = false;     ///< true — фиксированная ячейка; command slot — false
+    std::string physicalKey;///< Поле `button`: физическая клавиша этой клетки; пусто — рисуемая клетка
 };
 
 struct ScreenRole {

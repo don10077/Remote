@@ -14,10 +14,20 @@ namespace harmony::cli {
 /// Команда backup: конфигурация с пульта → файл .EZHex (существующий файл не затирается).
 int runBackup(const std::filesystem::path& file, const std::string& host);
 
-/// Команда write: проверка, резервная копия с пульта, отличия, запись. 0 / 2 / 3 — ошибки без --force.
-/// @param experimental Разрешение на один экспериментальный прогон модели (D3); решение даёт ядро.
+/**
+ * @brief Команда write: проверка, резервная копия с пульта, отличия, запись.
+ * @param path Что записать.
+ * @param host Адрес пульта.
+ * @param force Писать и с ошибками проверки, и если копию с пульта не удалось разобрать.
+ * @param experimental Разрешение владельца на один экспериментальный прогон модели (D3).
+ * @param noBackup Писать без копии: при экспериментальном прогоне — всегда, вне его только
+ *                когда точка возврата названа и существует (I12).
+ * @param returnPoint Файл, куда конфигурация пульта уже сохранена.
+ * @return 0 — записано, 2 — ошибка, 3 — в конфигурации ошибки (без --force).
+ */
 int runWrite(const std::filesystem::path& path, const std::string& host, bool force,
-             bool experimental = false);
+             bool experimental = false, bool noBackup = false,
+             const std::filesystem::path& returnPoint = {});
 
 /// Команда learn: выучить сигнал родного пульта и напечатать протокол и длительности.
 int runLearn(const std::string& host);

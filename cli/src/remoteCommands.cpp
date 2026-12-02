@@ -169,10 +169,22 @@ int runBackup(const std::filesystem::path& file, const std::string& host) {
  * @param host Адрес пульта.
  * @param force Писать и с ошибками проверки, и если копию с пульта не удалось разобрать.
  * @param experimental Разрешение владельца на один экспериментальный прогон модели (D3).
+ * @param noBackup Писать без копии — разрешено при экспериментальном прогоне, иначе только
+ *                с названной точкой возврата (I12).
+ * @param returnPoint Файл, куда конфигурация пульта уже сохранена.
  * @return 0 — записано, 2 — ошибка, 3 — в конфигурации ошибки (без --force).
  */
 int runWrite(const std::filesystem::path& path, const std::string& host, bool force,
-             bool experimental) {
+             bool experimental, bool noBackup, const std::filesystem::path& returnPoint) {
+    // Правило точки возврата (I12): вне эксперимента без названного файла копия перед записью
+    // обязательна. Проверочный прогон модели копии не требует.
+    if (noBackup) {
+        const auto reason = noBackupError(true, returnPoint, experimental);
+        if (!reason.empty()) {
+            std::cerr << "Error: " << reason << "\n";
+            return 2;
+        }
+    }
     const auto document = harmony::ConfigDocument::open(path);
     if (!document) {
         std::cerr << "Error: " << document.error().message << "\n";
@@ -206,7 +218,9 @@ int runWrite(const std::filesystem::path& path, const std::string& host, bool fo
     }
     catchInterrupt();
 
-    // Резервная копия обязательна: другого способа вернуть прежнюю конфигурацию нет.
+    // Чтение пульта нужно всегда: с него берутся настройки RF-бластеров и с ним сравнивается
+    // записываемое. Копия обязательна вне эксперимента: другого способа вернуть прежнюю
+    // конфигурацию нет; проверочный прогон модели копии не требует.
     char stamp[32] = {};
     const std::time_t now = std::time(nullptr);
     std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
@@ -217,12 +231,18 @@ int runWrite(const std::filesystem::path& path, const std::string& host, bool fo
         std::cerr << "Error: " << current.error().message << " — writing cancelled\n";
         return 2;
     }
-    const std::filesystem::path backup = saveCopy(wantedBackup, *current);
-    if (backup.empty()) {
+    const std::filesystem::path backup = noBackup ? std::filesystem::path() : saveCopy(wantedBackup, *current);
+    if (!noBackup && backup.empty()) {
         std::cerr << "Error: could not save the backup — writing cancelled\n";
         return 2;
     }
-    std::cout << "Backup: " << backup.string() << "\n";
+    if (noBackup) {
+        std::cout << (returnPoint.empty() ? "No backup: experimental run"
+                                          : "No backup: the point of return is " + returnPoint.string())
+                  << "\n";
+    } else {
+        std::cout << "Backup: " + backup.string() << "\n";
+    }
 
     // Настройки RF-бластеров — с пульта, как они сейчас (их меняют на самом пульте).
     const auto onRemote = harmony::ConfigDocument::fromEzHex(*current, "remote");
@@ -244,7 +264,8 @@ int runWrite(const std::filesystem::path& path, const std::string& host, bool fo
         return 2;
     }
     if (cancelRequested) {
-        std::cerr << "Writing cancelled. The backup is kept.\n";
+        std::cerr << "Writing cancelled. " << (noBackup ? "Nothing was written." : "The backup is kept.")
+                  << "\n";
         return 2;
     }
     auto written = link.writeConfig(*ezhex, printProgress);

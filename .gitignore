@@ -25,7 +25,7 @@ CMakeUserPresets.json
 # Кэш Python
 __pycache__/
 *.pyc
-
+*.EZHex
 *.zip
 ideas.txt
 /docs/

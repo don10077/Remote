@@ -37,6 +37,30 @@ std::vector<std::uint8_t> readBytes(const std::filesystem::path& path) {
 
 } // namespace
 
+// Бэкап перед обычной записью обязателен, потому что другого способа вернуть конфигурацию нет.
+// --no-backup снимает это правило для экспериментального прогона: во время проверки
+// конфигурация пульта заведомо не рабочая, и терять нечего. Вне эксперимента точка возврата
+// должна быть названа и существовать. Рабочую конфигурацию выбирает владелец — по файлу
+// программа не может знать, работала ли она на пульте.
+TEST(CliFiles, NoBackupNeedsANamedReturnPointOutsideAnExperimentalRun) {
+    const TempFolder folder;
+    const std::filesystem::path point = folder.path / "Harmony-1100-20261123-1717.remote.json";
+
+    EXPECT_FALSE(harmony::cli::noBackupError(false, point).empty()) << "без флага бэкап обязателен";
+    EXPECT_FALSE(harmony::cli::noBackupError(true, {}).empty()) << "без названной точки возврата писать нельзя";
+    EXPECT_FALSE(harmony::cli::noBackupError(true, point).empty()) << "файла точки возврата нет";
+
+    harmony::cli::writeFileNew(point, std::vector<std::uint8_t>{1, 2, 3});
+    EXPECT_TRUE(harmony::cli::noBackupError(true, point).empty())
+        << "точка возврата названа и существует — бэкап не нужен";
+
+    // Экспериментальный прогон модели пишется без копии, даже когда точка возврата не названа.
+    EXPECT_TRUE(harmony::cli::noBackupError(true, {}, true).empty())
+        << "проверочный прогон не требует копии";
+    EXPECT_FALSE(harmony::cli::noBackupError(false, {}, true).empty())
+        << "эксперимент не снимает правило без --no-backup";
+}
+
 TEST(CliFiles, FreePathKeepsExistingFiles) {
     const TempFolder folder;
     const auto wanted = folder.path / "backup.EZHex";

@@ -53,4 +53,26 @@ bool writeFileAtomic(const std::filesystem::path& path, const std::vector<std::u
     return true;
 }
 
+std::string noBackupError(bool noBackup, const std::filesystem::path& returnPoint,
+                          bool experimental) {
+    if (!noBackup) {
+        return "the backup before writing is required: there is no other way to return the "
+               "remote's configuration";
+    }
+    // Проверочный прогон модели: копия с пульта не нужна. Рабочую точку возврата выбирает
+    // владелец, когда копия понадобится; программа не решает, рабочая ли конфигурация на пульте.
+    if (experimental) {
+        return {};
+    }
+    if (returnPoint.empty()) {
+        return "--no-backup needs the point of return: the file where the remote's current "
+               "configuration is already saved";
+    }
+    std::error_code error;
+    if (!std::filesystem::exists(returnPoint, error) || error) {
+        return "the point of return does not exist: " + returnPoint.string();
+    }
+    return {};
+}
+
 } // namespace harmony::cli

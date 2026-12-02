@@ -9,6 +9,8 @@
  *   ссылаются на несуществующие команды или устройства;
  * - активность не говорит, включено ли устройство, или не включает устройство,
  *   которому шлют команды её кнопки; нет роли DEFAULT; роль у двух устройств;
+ * - страница активности с кнопками без свойства, которое её включает: 1100 включает каждую
+ *   страницу отдельно (замер 30.11 по настоящему config), такая страница остаётся пустой;
  * - клавиши, которых нет у модели документа, и имена-заполнители скан-кодов; skin файла
  *   не принадлежит модели документа (то же решение, что при записи);
  * - одинаковые id и имена, пустые имена, устройств больше, чем помнит пульт.
@@ -19,6 +21,7 @@
 #include "harmony/core/modelKeys.h"
 #include "harmony/core/macro.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/remoteFamily.h"
 #include "harmony/core/writePolicy.h"
 
 #include <algorithm>
@@ -369,6 +372,13 @@ private:
                                                {button->icon}));
                 if (positional) problem.softPosition = button->position;
             }
+            // Клетка, которую целевое семейство показывает текстом: без текста показать нечего.
+            if (positional && button->label.empty() &&
+                cellLabelStyleOf(target.architecture) == CellLabelStyle::TextInCell) {
+                warning(where, id, place,
+                        say("%1 shows text in screen cells: the button has no text to show",
+                            {target.id}));
+            }
             if (isMacroAction(button->actionId)) {
                 continue; // шаги макроса проверяет checkMacros()
             }
@@ -474,6 +484,7 @@ private:
         if (!activity.isPowerOff()) {
             checkActivityButtons(activity, name, used);
         }
+        checkActivityPages(activity, name);
         checkStartSteps(activity, name);
         checkPowerLists(activity, name, powered, listed);
         if (!activity.isPowerOff()) {
@@ -521,6 +532,30 @@ private:
         if (hard.empty() && soft.empty()) {
             warning(Problem::Where::Activity, id, say(name),
                     say("the activity has no buttons: it only switches devices"));
+        }
+    }
+
+    /// Страницы активности: 1100 включает каждую страницу своим свойством
+    /// `ControlGroup_<страница>` — по одному на страницу с кнопками (замер 30.11 по
+    /// настоящему config 1100). Страница без этого свойства на пульте остаётся пустой.
+    /// Семейство, которое читает общие флаги, постраничных свойств не имеет.
+    void checkActivityPages(const model::Activity& activity, const std::string& name) {
+        if (pagePropertyStyleOf(document_.targetModel().architecture) !=
+            PagePropertyStyle::PerGroupFlags) {
+            return;
+        }
+        for (const auto& group : activity.controlGroups) {
+            if (group.buttons.empty()) {
+                continue;
+            }
+            const std::string key = "ControlGroup_" + group.name;
+            if (std::ranges::find(activity.properties, key, &model::Property::first) !=
+                activity.properties.end()) {
+                continue;
+            }
+            warning(Problem::Where::Activity, activity.id, say("%1 · %2", {name, group.name}),
+                    say("page %1 has buttons, but no property enables it: "
+                        "the remote shows an empty page", {group.name}));
         }
     }
 

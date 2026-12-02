@@ -89,7 +89,8 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
     if (args.size() < 4) {
         std::cerr << "Usage: harmony-cli migrate <source config> <target model> "
                      "--base <snapshot of the target remote> [--profile <profile.json>] "
-                     "[--out <file.EZHex>] [--yes] [--experimental]\n";
+                     "[--out <file.EZHex>] [--yes] [--experimental] "
+                     "[--no-backup [<point of return>]]\n";
         return 1;
     }
 
@@ -99,6 +100,8 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
     std::filesystem::path out;
     bool yes = false;
     bool experimental = false;
+    bool noBackup = false;
+    std::filesystem::path returnPoint;
     for (std::size_t i = 4; i < args.size(); ++i) {
         const std::string_view option(args[i]);
         if (option == "--base" && i + 1 < args.size()) {
@@ -107,6 +110,11 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
             profileFile = path(args[++i]);
         } else if (option == "--out" && i + 1 < args.size()) {
             out = path(args[++i]);
+        } else if (option == "--no-backup") {
+            // При экспериментальном прогоне точка возврата не нужна: во время проверки
+            // конфигурация пульта заведомо не рабочая.
+            noBackup = true;
+            if (i + 1 < args.size()) returnPoint = path(args[++i]);
         } else if (option == "--yes") {
             yes = true;
         } else if (option == "--experimental") {
@@ -198,14 +206,17 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
 
     if (!yes) {
         std::cout << "Nothing was written to the remote. To write: --yes (a fresh backup of "
-                      "the remote is made before writing, and the write right is decided by "
-                      "the core).\n";
+                      "the remote is made for a normal write, unless --no-backup is used for an "
+                      "experimental run, and the write right is decided by the core).\n";
         return 0;
     }
 
-    // Запись — тем же путём, что команда `write`: право записи решает ядро, обязателен свежий
-    // бэкап пульта, для неподтверждённой модели нужно --experimental.
-    return runWrite(out, host, false, experimental);
+    // Запись — тем же путём, что команда `write`: право записи решает ядро, перед записью
+    // обязателен свежий бэкап пульта: исключение — экспериментальный прогон или
+    // названная владельцем точка возврата (I12); рабочую конфигурацию для точки возврата
+    // выбирает владелец, программа её не оценивает;
+    // для неподтверждённой модели нужно --experimental.
+    return runWrite(out, host, false, experimental, noBackup, returnPoint);
 }
 
 } // namespace harmony::cli

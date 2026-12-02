@@ -174,7 +174,7 @@ void ZoneEditorDialog::refreshRemote() {
     const QList<QObject*> widgets{fontSizeBox_, fontBoldCheck_, nameEdit_, driverBox_, touchCheck_, tileColorEdit_, tileBorderEdit_};
     for (QObject* widget : widgets) widget->blockSignals(true);
     const auto font = remoteSchema::resolveFont({}, {}, remote_);
-    fontSizeBox_->setValue(font.size.value_or(13));
+    fontSizeBox_->setValue(font.size.value_or(0));
     fontBoldCheck_->setChecked(font.bold);
     nameEdit_->setText(remote_.value(QStringLiteral("name")).toString());
 

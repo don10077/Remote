@@ -37,8 +37,14 @@ ModelKey key(const std::string& name) {
     return {name, std::nullopt, harmony::KeySource::Profile};
 }
 
-ScreenCell cell(const std::string& screen, const std::string& key, int position, bool fixed) {
-    return ScreenCell{screen, key, position, fixed};
+/// Имя из поля `key` или `button` ячейки экрана: назначаемая клавиша, не зона вида `Key`.
+ModelKey screenKey(const std::string& name) {
+    return {name, std::nullopt, harmony::KeySource::ProfileScreen};
+}
+
+ScreenCell cell(const std::string& screen, const std::string& key, int position, bool fixed,
+                const std::string& physicalKey = {}) {
+    return ScreenCell{screen, key, position, fixed, physicalKey};
 }
 
 std::vector<int> positions(const KeyPlacement& place) {
@@ -72,6 +78,23 @@ TEST(KeyMapping, MissingModelKeyBecomesScreenButtonWithSameName) {
     EXPECT_FALSE(plan[0].physical);
     EXPECT_EQ(plan[0].screen, "command");
     EXPECT_EQ(positions(plan[0]), (std::vector<int>{5}));
+    EXPECT_TRUE(plan[0].warning.empty());
+}
+
+// Клетка `ScreenSide` с `button` — физическая клавиша корпуса, а не рисуемая клетка:
+// решение хранит имя клавиши, иначе писатель потеряет её (замер config 1100, skin 63).
+// Имя берётся по канону словаря: `SideBarRight2` — то же имя, что `SoftRight2`.
+TEST(KeyMapping, SideCellKeepsThePhysicalKeyOfTheModel) {
+    const auto target = model({screenKey("SoftRight2")}, true);
+    const std::vector<ScreenCell> cells{cell("command", "", 1, true, "SoftRight2")};
+    const auto plan = harmony::planKeyMapping(target, {"SideBarRight2"}, cells, "activity");
+
+    ASSERT_EQ(plan.size(), 1U);
+    EXPECT_EQ(plan[0].name, "SoftRight2");
+    EXPECT_FALSE(plan[0].physical) << "клетка экрана, а не зона вида `Key`";
+    EXPECT_EQ(plan[0].screen, "command");
+    EXPECT_EQ(plan[0].physicalKey, "SoftRight2");
+    EXPECT_EQ(positions(plan[0]), (std::vector<int>{1}));
     EXPECT_TRUE(plan[0].warning.empty());
 }
 
@@ -136,6 +159,25 @@ TEST(KeyMapping, FixedCellLeavesEarlierFreePositionsForOtherButtons) {
 
     EXPECT_EQ(positions(plan[3]), (std::vector<int>{2}));
     EXPECT_TRUE(plan[3].warning.empty());
+}
+
+// Именованная фиксированная клетка пишется именем без позиции, поэтому место сетки она не
+// тратит: кнопка без имени получает своё место, даже если клетка клавиши стоит в том же месте.
+TEST(KeyMapping, NamedFixedCellDoesNotUseTheGridPlace) {
+    const auto target = model({screenKey("SoftRight1")}, true);
+    const std::vector<ScreenCell> cells{
+        cell("command", "", 0, true, "SoftRight1"),
+        cell("command", "", 0, false),
+    };
+    const auto plan = harmony::planKeyMapping(target, {"SoftRight1", "DVR"}, cells);
+
+    ASSERT_EQ(plan.size(), 2U);
+    EXPECT_EQ(positions(plan[0]), (std::vector<int>{0}));
+
+    EXPECT_EQ(plan[1].screen, "command");
+    EXPECT_FALSE(plan[1].fixed);
+    EXPECT_EQ(positions(plan[1]), (std::vector<int>{0}))
+        << "кнопка без имени не сдвигается из-за именованной клетки";
 }
 
 // Фиксированное имя не выбирает одно место молча: если целевых фиксированных ячеек

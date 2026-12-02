@@ -90,6 +90,46 @@ TEST(ProfileKeys, CellsKeepScreenAndPlace) {
     EXPECT_TRUE(names->cells[4].fixed);
 }
 
+// Клетка `ScreenSide` с полем `button` — физическая клавиша корпуса: config Logitech для 1100
+// (skin 63) пишет кнопки на таких клетках именами клавиш. Ядро читает `button`, иначе список
+// клавиш модели отвечает на вопрос «можно ли назначить» без боковых клавиш.
+TEST(ProfileKeys, SideCellNamesItsPhysicalKey) {
+    const auto names = harmony::profileNames(R"({"screens":[
+        {"role":"command","cells":[
+            {"id":"Left1","kind":"ScreenSide","button":"SoftLeft1"},
+            {"id":"Right1","kind":"ScreenSide","key":"Menu","button":"SoftRight1"},
+            {"id":"Slot1","kind":"ScreenSlot"}]}]})");
+    ASSERT_TRUE(names) << names.error().message;
+
+    ASSERT_EQ(names->cells.size(), 3U);
+    EXPECT_EQ(names->cells[0].physicalKey, "SoftLeft1");
+    EXPECT_TRUE(names->cells[0].fixed);
+    EXPECT_EQ(names->cells[1].key, "Menu");
+    EXPECT_EQ(names->cells[1].physicalKey, "SoftRight1");
+    EXPECT_EQ(names->cells[2].physicalKey, "") << "command slot — рисуемая клетка, клавиши нет";
+
+    // `key` — назначение клетки, `button` — её клавиша: в списке оба имени, порядок по файлу.
+    EXPECT_EQ(names->screenKeys, (std::vector<std::string>{"SoftLeft1", "Menu", "SoftRight1"}));
+}
+
+// Панель и подпись экрана — не клетка: на них нельзя назначить команду, поэтому места сетки
+// у них нет, и кнопка без имени не сдвигается из-за панели.
+TEST(ProfileKeys, PanelsAndLabelsHaveNoPlace) {
+    const auto names = harmony::profileNames(R"({"screens":[
+        {"role":"command","cells":[
+            {"id":"BandTop","kind":"ScreenPanel","role":"band"},
+            {"id":"Clock","kind":"ScreenLabel"},
+            {"id":"Left1","kind":"ScreenSide","button":"SoftLeft1"},
+            {"id":"Slot1","kind":"ScreenSlot"}]}]})");
+    ASSERT_TRUE(names) << names.error().message;
+
+    ASSERT_EQ(names->cells.size(), 4U);
+    EXPECT_EQ(names->cells[0].position, -1) << "панель места не тратит";
+    EXPECT_EQ(names->cells[1].position, -1) << "подпись экрана места не тратит";
+    EXPECT_EQ(names->cells[2].position, 0);
+    EXPECT_EQ(names->cells[3].position, 0);
+}
+
 // Если в файле есть отдельное `position`, читатель использует его, а не порядок файла.
 // Без `position` место остаётся порядком группы внутри экрана.
 TEST(ProfileKeys, ExplicitPositionWinsWhenPresent) {
@@ -174,7 +214,9 @@ TEST(ProfileKeys, RefusesTextThatIsNotAProfileOrScreenRole) {
 // Встроенный профиль 1100 (файл `app/resources/remotes/1100/profile.json`): экран
 // мультимедиа — роль `transport`, экран цифр — роль `keypad`. Фиксированная таблица
 // ставит `transport` раньше `keypad`, поэтому имена экрана мультимедиа идут раньше цифр.
-// Числа теста — из этого файла.
+// Числа теста — из этого файла. Профиль называет и физические клавиши клеток (`button`):
+// восемь боковых клавиш в каждом из четырёх экранов, поэтому их имена в списке раньше
+// имён `key` того же экрана — порядок задаёт файл, а не вид клетки.
 TEST(ProfileKeys, BuiltInProfile1100UsesTransportRoleBeforeKeypadRole) {
     const std::filesystem::path file = std::filesystem::path(HARMONY_SOURCE_DIR) / "app" /
                                        "resources" / "remotes" / "1100" / "profile.json";
@@ -184,12 +226,16 @@ TEST(ProfileKeys, BuiltInProfile1100UsesTransportRoleBeforeKeypadRole) {
     EXPECT_EQ(names->zones.size(), 11U) << "в файле 11 зон вида Key";
     EXPECT_EQ(names->zones.front(), "VolumeUp");
 
-    ASSERT_EQ(names->screenKeys.size(), 25U)
-        << "13 ячеек экрана мультимедиа и 12 ячеек экрана цифр в файле";
-    EXPECT_EQ(names->screenKeys.front(), "Menu")
+    ASSERT_EQ(names->screenKeys.size(), 57U)
+        << "32 боковых клавиш по полю `button` (4 экрана по 8), 13 ячеек экрана мультимедиа "
+        << "и 12 ячеек экрана цифр в файле";
+    EXPECT_EQ(names->screenKeys.front(), "SoftLeft1")
+        << "первая названная клетка — боковая клавиша экрана избранного";
+    EXPECT_EQ(names->screenKeys[16], "SoftLeft1") << "секция transport начинается с боковых клавиш";
+    EXPECT_EQ(names->screenKeys[20], "Menu");
+    EXPECT_EQ(names->screenKeys[35], "Slow");
+    EXPECT_EQ(names->screenKeys[36], "Stop");
+    EXPECT_EQ(names->screenKeys[45], "Number1")
         << "фиксированная таблица: роль transport раньше роли keypad";
-    EXPECT_EQ(names->screenKeys[11], "Slow");
-    EXPECT_EQ(names->screenKeys[12], "Stop");
-    EXPECT_EQ(names->screenKeys[13], "Number1");
     EXPECT_EQ(names->screenKeys.back(), "NumberHash");
 }

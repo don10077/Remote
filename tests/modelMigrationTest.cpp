@@ -30,8 +30,9 @@ using harmony::model::DeviceState;
 using harmony::model::RemoteConfig;
 using harmony::ScreenCell;
 
-ScreenCell cell(const std::string& screen, const std::string& key, int position, bool fixed) {
-    return ScreenCell{screen, key, position, fixed};
+ScreenCell cell(const std::string& screen, const std::string& key, int position, bool fixed,
+                const std::string& physicalKey = {}) {
+    return ScreenCell{screen, key, position, fixed, physicalKey};
 }
 
 /// Кнопка: name — физическая клавиша; пусто — экранная (тогда имя даёт подпись).
@@ -214,6 +215,15 @@ std::vector<const Button*> findButtons(const RemoteConfig& config, const std::st
     return found;
 }
 
+std::string propertyOf(const Activity& activity, const std::string& name) {
+    for (const auto& [key, value] : activity.properties) {
+        if (key == name) {
+            return value;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 // Писатель цели: команда Device Sequence — ссылка на последовательность цели,
@@ -285,6 +295,46 @@ TEST(ModelMigration, CarriesDevicePropertiesStatesAndDelay) {
     // Свойства активности — то же: имена и значения как в источнике.
     EXPECT_NE(xml.find("<Property name=\"PowerOffUnusedDevices\">True</Property>"), std::string::npos)
         << xml;
+}
+
+// Паузы устройства — свойства блока <Commands>, а не самого устройства: по ним пульт
+// считает время между одиночным нажатием и повторами удержания. Переносятся как
+// записаны и пишутся первыми внутри <Commands>, как в файле пульта.
+TEST(ModelMigration, CarriesThePausePropertiesOfTheCommandsBlock) {
+    auto source = sourceConfig();
+    source.devices[0].timing = {{"PressPreSilence", "70"}, {"HoldInterKey", "100"}};
+
+    const auto keys = targetKeys({{"Power", std::nullopt, harmony::KeySource::Profile}});
+    const std::vector<harmony::ScreenCell> deviceCells{cell("devices", "DVR", 3, false)};
+    const auto result = harmony::migrateModel(source, harmony::modelInfo("1100"), keys,
+                                              deviceCells, {}, migratedCommands());
+
+    const auto* tv = result.target.findDevice("tv");
+    ASSERT_NE(tv, nullptr);
+    EXPECT_EQ(tv->timing, source.devices[0].timing) << "паузы переносятся";
+
+    const std::string xml = harmony::migratedModelXml(result, harmony::modelInfo("1100"));
+    const auto commands = xml.find("<Commands>");
+    const auto properties = xml.find("<Properties><Property name=\"PressPreSilence\">70</Property>"
+                                     "<Property name=\"HoldInterKey\">100</Property></Properties>");
+    ASSERT_NE(commands, std::string::npos) << xml;
+    ASSERT_NE(properties, std::string::npos) << "паузы не перенесены" << xml;
+    EXPECT_EQ(properties, commands + 10) << "свойства блока — первыми в <Commands>" << xml;
+}
+
+// Роль пишется с пустым <Presentation>: так записана каждая роль в файле пульта.
+TEST(ModelMigration, WritesTheRolePresentationLikeTheRemoteFile) {
+    const auto keys = targetKeys({{"Power", std::nullopt, harmony::KeySource::Profile},
+                                  {"VolumeUp", std::nullopt, harmony::KeySource::Profile}});
+    const std::vector<harmony::ScreenCell> deviceCells{cell("devices", "DVR", 3, false)};
+    const auto result = harmony::migrateModel(sourceConfig(), harmony::modelInfo("1100"), keys,
+                                             deviceCells, {}, migratedCommands());
+
+    const std::string xml = harmony::migratedModelXml(result, harmony::modelInfo("1100"));
+    EXPECT_NE(xml.find("<Role><Name>DEFAULT</Name><DeviceId>tv</DeviceId><Presentation"),
+              std::string::npos) << xml;
+    EXPECT_NE(xml.find("<Role><Name>VOLUME</Name><DeviceId>rx</DeviceId><Presentation"),
+              std::string::npos) << xml;
 }
 
 // Действия переходов состояний и цифры переносятся как записано: шаг остаётся тем же
@@ -472,6 +522,103 @@ TEST(ModelMigration, UsesNativeActivityGroupsAndUniquePagedDevicePositions) {
               std::string::npos);
 }
 
+// Кнопка на боковой клавише страницы пишется именем клавиши, а не позицией: такую клетку
+// нажимают клавишей на корпусе. Настоящий config Logitech для 1100 (skin 63) пишет её внутри
+// группы страницы; без имени кнопка становится рисуемой клеткой, и нажатие клавиши на пульте
+// ничего не делает — это измерено 30.11.
+TEST(ModelMigration, SideKeyOfThePageKeepsItsKeyName) {
+    RemoteConfig source = sourceConfig();
+    source.activities.back().controlGroups = {
+        {"Misc", {button("SideBarRight2", "Меню", 0, "tv_DVR_Hold")}}};
+    const std::vector<harmony::ScreenCell> cells{cell("command", "", 2, true, "SoftRight2")};
+    const auto model = harmony::modelInfo("1100");
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), cells, cells,
+                                              migratedCommands());
+
+    const auto& groups = result.target.activities.back().controlGroups;
+    ASSERT_EQ(groups.size(), 1U);
+    EXPECT_EQ(groups.front().name, "Misc");
+    ASSERT_EQ(groups.front().buttons.size(), 1U);
+    const auto& placed = groups.front().buttons.front();
+    EXPECT_EQ(placed.name, "SoftRight2") << "имя клавиши сохранено: канал словаря, не alias-строка";
+
+    const auto* item = result.report.find("SideBarRight2", MigrationKind::Button);
+    ASSERT_NE(item, nullptr) << "кнопка не потеряна молча";
+    EXPECT_EQ(item->outcome, MigrationOutcome::Converted);
+    EXPECT_NE(item->reason.find("side key SoftRight2"), std::string::npos) << item->reason;
+
+    const auto xml = harmony::migratedModelXml(result, model);
+    EXPECT_NE(xml.find("<ControlGroup name=\"Misc\"><Button name=\"SoftRight2\">"),
+              std::string::npos);
+}
+
+// Назначение боковой клавиши у активности одно, а страниц у активности несколько: config 1100
+// (skin 63) пишет её первой кнопкой в каждой группе страницы, где есть кнопки. `HardButtons` —
+// группа физических клавиш без клеток экрана, там боковой клавиши нет.
+TEST(ModelMigration, SideKeyIsWrittenInEveryPageGroupOfTheActivity) {
+    RemoteConfig source = sourceConfig();
+    source.activities.back().controlGroups = {{"Misc", {
+        button("", "Первая", 0, "tv_DVR_Hold"),
+        button("Play", "", 0, "tv_DVR_Hold"),
+        button("Guide", "", 0, "tv_DVR_Hold"),
+    }}};
+    const std::vector<harmony::ScreenCell> cells{
+        cell("transport", "Play", 1, true),
+        cell("transport", "Guide", 4, true, "SoftRight2"),
+    };
+    const auto model = harmony::modelInfo("1100");
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), cells, cells,
+                                              migratedCommands());
+
+    const auto& groups = result.target.activities.back().controlGroups;
+    ASSERT_EQ(groups.size(), 2U);
+    for (const auto& group : groups) {
+        ASSERT_FALSE(group.buttons.empty()) << group.name;
+        EXPECT_EQ(group.buttons.front().name, "SoftRight2") << group.name;
+    }
+
+    const auto* item = result.report.find("Guide", MigrationKind::Button);
+    ASSERT_NE(item, nullptr);
+    EXPECT_NE(item->reason.find("side key SoftRight2"), std::string::npos) << item->reason;
+}
+
+// Имя страницы источника сохраняется: писатель не придумывает имя группы. Config 1100
+// (skin 63) хранит страницы именами групп, и боковая клавиша пишется в каждой из них.
+TEST(ModelMigration, KeepsTheSourcePageGroupNameOfTheActivity) {
+    RemoteConfig source = sourceConfig();
+    source.activities.back().controlGroups = {
+        {"Discs", {button("Guide", "", 0, "tv_DVR_Hold")}},
+        {"Misc", {button("", "Первая", 0, "tv_DVR_Hold")}},
+    };
+    const std::vector<harmony::ScreenCell> cells{cell("command", "Guide", 4, true, "SoftRight2")};
+    const auto model = harmony::modelInfo("1100");
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), cells, cells,
+                                              migratedCommands());
+
+    const auto& groups = result.target.activities.back().controlGroups;
+    ASSERT_EQ(groups.size(), 2U);
+    EXPECT_EQ(groups.front().name, "Discs") << "имя страницы источника сохранено";
+    for (const auto& group : groups) {
+        EXPECT_EQ(group.buttons.front().name, "SoftRight2") << group.name;
+    }
+}
+
+// Кнопка без имени экрана не попадает в группу физических клавиш: `HardButtons` — это клавиши,
+// и позиционной кнопки там нет. Кнопка экрана пишется в группу страницы.
+TEST(ModelMigration, ScreenButtonFromTheHardGroupGoesToThePageGroup) {
+    RemoteConfig source = sourceConfig();
+    source.activities.back().controlGroups = {{"HardButtons", {button("", "Green", 1, "tv_DVR_Hold")}}};
+    const auto model = harmony::modelInfo("1100");
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), {}, {},
+                                              migratedCommands());
+
+    const auto& groups = result.target.activities.back().controlGroups;
+    ASSERT_EQ(groups.size(), 1U);
+    EXPECT_EQ(groups.front().name, "Misc");
+    ASSERT_EQ(groups.front().buttons.size(), 1U);
+    EXPECT_TRUE(groups.front().buttons.front().name.empty());
+}
+
 // Фиксированное имя не выбирает одно целевое место: если у имени несколько
 // фиксированных целевых ячеек, отчёт и целевая конфигурация показывают все места.
 TEST(ModelMigration, FixedNameCopiesToMultipleFixedTargetPlaces) {
@@ -535,4 +682,54 @@ TEST(ModelMigration, DoesNotSilentlyDropUnsupportedData) {
     EXPECT_TRUE(exitButton->icon.empty());
     EXPECT_NE(findButton(result.target, "DVR"), nullptr);
     EXPECT_TRUE(result.report.blocksExport());
+}
+
+// Страница показывает кнопки только когда у неё есть своё свойство. 1100 включает каждую
+// страницу отдельно (замер 30.11 по реальному config), поэтому перенос пишет свойство на
+// каждую страницу активности, а два общих флага источника заменяет, а не теряет молча.
+TEST(ModelMigration, WritesPagePropertyForEveryPageOfTheTargetModel) {
+    const auto model = harmony::modelInfo("1100");
+    auto source = sourceConfig();
+    source.activities[1].properties = {{"PowerOffUnusedDevices", "True"},
+                                       {"ControlGroup_Hard Buttons", "True"},
+                                       {"ControlGroup_Soft Buttons", "True"}};
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), {}, {},
+                                              migratedCommands());
+
+    const auto& activity = result.target.activities[1];
+    ASSERT_FALSE(activity.controlGroups.empty()) << "страница активности осталась";
+    const std::string page = activity.controlGroups.front().name;
+    EXPECT_EQ(propertyOf(activity, "ControlGroup_" + page), "True")
+        << "страница с кнопками не включена — пульт показывает пустую страницу";
+    EXPECT_TRUE(propertyOf(activity, "ControlGroup_Soft Buttons").empty())
+        << "флаг источника заменён, а не перенесён";
+
+    const auto* item = result.report.find("ТВ + AV", MigrationKind::Activity);
+    ASSERT_NE(item, nullptr);
+    EXPECT_EQ(item->outcome, MigrationOutcome::Converted);
+    EXPECT_NE(item->reason.find(page), std::string::npos) << item->reason;
+
+    const auto xml = harmony::migratedModelXml(result, model);
+    EXPECT_NE(xml.find("<Property name=\"ControlGroup_" + page + "\">True</Property>"),
+              std::string::npos) << xml;
+    EXPECT_EQ(xml.find("ControlGroup_Soft Buttons"), std::string::npos) << xml;
+}
+
+// 900 включает страницы двумя общими флагами: на неё свойства источника остаются как есть,
+// потому что целевое семейство читает именно их, а не постраничные.
+TEST(ModelMigration, CarriesGenericPageFlagsForModelsThatUseThem) {
+    const auto model = harmony::modelInfo("900");
+    auto source = sourceConfig();
+    source.activities[1].properties = {{"ControlGroup_Soft Buttons", "True"}};
+    const auto result = harmony::migrateModel(source, model, targetKeys({}), {}, {},
+                                              migratedCommands());
+
+    const auto& activity = result.target.activities[1];
+    EXPECT_EQ(propertyOf(activity, "ControlGroup_Soft Buttons"), "True");
+    EXPECT_TRUE(propertyOf(activity, "ControlGroup_Transport").empty())
+        << "постраничных свойств у 900 нет";
+
+    const auto* item = result.report.find("ТВ + AV", MigrationKind::Activity);
+    ASSERT_NE(item, nullptr);
+    EXPECT_EQ(item->outcome, MigrationOutcome::Carried);
 }

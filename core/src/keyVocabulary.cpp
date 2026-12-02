@@ -137,15 +137,18 @@ constexpr std::array<KeyNameInfo, 87> kDictionary = {{
     // Экран. `Options` — имени с источником нет (правило 9): в keys.md и в afterglow это имя
     // экрана, а не клавиши. `Devices` и четыре клавиши по углам экрана подтверждены только
     // печатными алиасами (`Device`, `ScreenLeft1…4`, `ScreenRight1…4`).
+    // Боковые клавиши экрана: подтверждены печатными алиасами, а `SoftLeft1…4` и
+    // `SoftRight1…3` — ещё и настоящим config Logitech для 1100 (skin 63), где они написаны
+    // именами `SideBarLeft1…4` и `SideBarRight1…3`. `SoftRight4` в этом файле не встречалась.
     {"Options", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Unknown},
     {"Devices", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftLeft1", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftLeft2", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftLeft3", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftLeft4", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftRight1", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftRight2", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
-    {"SoftRight3", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
+    {"SoftLeft1", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftLeft2", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftLeft3", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftLeft4", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftRight1", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftRight2", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
+    {"SoftRight3", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Config},
     {"SoftRight4", KeyCategory::Screen, static_cast<unsigned>(PhysicalKind::ScreenSoft), NameSource::Printed},
 
     // Листание. Имена подтверждены печатными алиасами `ScreenPrev`/`ScreenNext` (One, 885).
@@ -155,7 +158,7 @@ constexpr std::array<KeyNameInfo, 87> kDictionary = {{
 
 // Алиасы (раздел 2.1 [../key-names.md]): импорт и миграция принимают алиас, редактор
 // показывает каноническое имя. Порядок — порядок таблицы документа.
-constexpr std::array<KeyAlias, 22> kAliases = {{
+constexpr std::array<KeyAlias, 29> kAliases = {{
     {"AllOff", "Off"},
     {"Enter", "NumberEnter"},
     {"Clear", "NumberPlus"},
@@ -176,6 +179,16 @@ constexpr std::array<KeyAlias, 22> kAliases = {{
     {"ScreenRight2", "SoftRight2"},
     {"ScreenRight3", "SoftRight3"},
     {"ScreenRight4", "SoftRight4"},
+    // Боковые клавиши 1100: в настоящем config Logitech (skin 63) они названы `SideBar*`,
+    // в словаре — именами вида зоны. Имена измерены файлом, поэтому алиас, а не новое имя.
+    // В файле подтверждены `SideBarLeft1…4` и `SideBarRight1…3`; `SideBarRight4` не измерена.
+    {"SideBarLeft1", "SoftLeft1"},
+    {"SideBarLeft2", "SoftLeft2"},
+    {"SideBarLeft3", "SoftLeft3"},
+    {"SideBarLeft4", "SoftLeft4"},
+    {"SideBarRight1", "SoftRight1"},
+    {"SideBarRight2", "SoftRight2"},
+    {"SideBarRight3", "SoftRight3"},
     {"Tv", "TV"},
     {"Dvr", "DVR"},
 }};

@@ -67,9 +67,12 @@ std::vector<KeyPlacement> planKeyMapping(const ModelKeys& target,
 
         const auto* info = keyInfo(place.name);
         const std::string screen = info ? screenFromCategory(*info, defaultScreen) : defaultScreen;
+        const auto matches = [&](const ScreenCell& cell) {
+            return cell.position >= 0 && (cell.key == place.name || cell.physicalKey == place.name);
+        };
         const ScreenCell* preferred = nullptr;
         for (const auto& cell : cells) {
-            if (cell.key == place.name && cell.position >= 0) {
+            if (matches(cell)) {
                 if (!preferred) preferred = &cell;
                 if (cell.screen == screen) {
                     preferred = &cell;
@@ -80,12 +83,19 @@ std::vector<KeyPlacement> planKeyMapping(const ModelKeys& target,
         place.screen = preferred ? preferred->screen : defaultScreen;
         if (preferred) {
             place.fixed = preferred->fixed;
+            place.physicalKey = preferred->physicalKey;
+            std::set<int> taken;
             for (const auto& cell : cells) {
-                if (cell.key == place.name && cell.position >= 0 &&
-                    cell.screen == place.screen && cell.fixed == place.fixed &&
-                    used[place.screen].insert(cell.position).second) {
-                    place.positions.push_back(cell.position);
+                if (!matches(cell) || cell.screen != place.screen || cell.fixed != place.fixed ||
+                    taken.count(cell.position)) {
+                    continue;
                 }
+                taken.insert(cell.position);
+                place.positions.push_back(cell.position);
+                // Место сетки тратит только command slot. Именованная фиксированная клетка
+                // (боковая клавиша, клетка transport или keypad) пишется именем и без позиции,
+                // поэтому для других кнопок она остаётся свободной.
+                if (!cell.fixed) used[place.screen].insert(cell.position);
             }
         }
 

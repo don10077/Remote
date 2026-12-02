@@ -86,7 +86,7 @@ std::vector<std::string> profileKeysOf(const QString& id) {
 const std::array<std::string, 6> kFixedRoleOrder{
     "activity", "favorites", "devices", "command", "transport", "keypad"};
 
-/// Поле `key` ячеек экранов профиля: фиксированная таблица ролей, ячейки по файлу.
+/// Поля `key` и `button` ячеек экранов профиля: фиксированная таблица ролей, ячейки по файлу.
 std::vector<std::string> screenKeysOf(const QString& id) {
     const auto remote = resources::remote(id);
     std::array<QJsonArray, kFixedRoleOrder.size()> cellsByRole;
@@ -105,9 +105,15 @@ std::vector<std::string> screenKeysOf(const QString& id) {
     std::vector<std::string> keys;
     for (const auto& cells : std::as_const(cellsByRole)) {
         for (const auto& entry : cells) {
-            const QString key = entry.toObject().value("key").toString();
+            const auto cell = entry.toObject();
+            const QString key = cell.value("key").toString();
             if (!key.isEmpty()) {
                 keys.push_back(key.toStdString());
+            }
+            // Ядро читает и `button` — физическую клавишу клетки; здесь тот же порядок.
+            const QString button = cell.value("button").toString();
+            if (!button.isEmpty() && button != key) {
+                keys.push_back(button.toStdString());
             }
         }
     }

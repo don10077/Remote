@@ -85,28 +85,42 @@ Result<ProfileNames> profileNames(std::string_view jsonText) {
 
             const auto kind = cell.value("kind", std::string());
             const auto key = cell.value("key", std::string());
+            const auto button = cell.value("button", std::string());
             const bool commandSlot = kind == "ScreenSlot";
             const bool fixed = cell.value("fixed", !commandSlot);
             if (key.empty() && !commandSlot && !fixed) {
                 continue;
             }
 
-            const int order = commandSlot ? slotOrder++ : fixedOrder++;
-            int position = order;
-            const auto explicitPosition = cell.find("position");
-            if (explicitPosition != cell.end() && explicitPosition->is_number()) {
-                position = explicitPosition->get<int>();
+            // Панель и подпись экрана — не клетка: на неё нельзя назначить команду, поэтому
+            // места сетки у неё нет. Config 1100 (skin 63) нумерует позиции по клеткам,
+            // и боковая клавиша пишется именем без позиции.
+            const bool placeable = kind != "ScreenPanel" && kind != "ScreenLabel";
+            int position = -1;
+            if (placeable) {
+                position = commandSlot ? slotOrder++ : fixedOrder++;
+                const auto explicitPosition = cell.find("position");
+                if (explicitPosition != cell.end() && explicitPosition->is_number()) {
+                    position = explicitPosition->get<int>();
+                }
             }
 
             ScreenCell sc;
             sc.screen = std::string(kScreenRoleTable[roleIndex].role);
             sc.key = key;
+            sc.physicalKey = button;
             sc.fixed = fixed;
             sc.position = position;
             names.cells.push_back(sc);
 
+            // Имена клетки: `key` — имя словаря, `button` — физическая клавиша этой клетки.
+            // Клетка `ScreenSide` с `button` нажимается клавишей на корпусе, поэтому её имя
+            // входит в список клавиш модели наравне с `key`.
             if (!key.empty()) {
                 names.screenKeys.push_back(key);
+            }
+            if (!button.empty() && button != key) {
+                names.screenKeys.push_back(button);
             }
         }
     }

@@ -545,7 +545,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>1 line</source>
-      <translation type="unfinished" />
+      <translation>1 строка</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
@@ -555,7 +555,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>2 lines</source>
-      <translation type="unfinished" />
+      <translation>2 строки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
@@ -821,7 +821,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>A tile picture replaces the fill colour and border of this tile.</source>
-      <translation type="unfinished" />
+      <translation>Картинка плитки заменяет заливку и рамку этой плитки.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -851,7 +851,7 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Above the text</source>
-      <translation type="unfinished" />
+      <translation>Над текстом</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -1264,6 +1264,11 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: an empty tagged list must use the long form</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: an IR command needs a name and one or two variants</source>
       <translation type="unfinished" />
     </message>
@@ -1299,7 +1304,22 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: empty screen program</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: expected the native command table at base 0x030000</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: inline text contains a standalone zero</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: inline text ends inside a wide code</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -1324,7 +1344,17 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid native screen section range</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid runtime table name or count</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: invalid screen table name or count</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -1334,12 +1364,47 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: missing native screen tables</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: object exceeds the instruction limit</source>
       <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: opcode 18 case value exceeds one byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: opcode 18 field exceeds one byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: opcode 18 range exceeds one byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: opcode 19 count exceeds two bytes</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: overlapping pointer fields in %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: picture bank has no prefix</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: picture reference outside the bank</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -1354,7 +1419,47 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: screen program continues past its terminator</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: screen program has no terminator</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: section pointers are not ascending</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: startup list exceeds one byte of entries</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: tagged entry flags do not match the list form</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: tagged list exceeds one byte of entries</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: text reference does not name an inline string</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: text reference is out of range</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: too many pages in a mode</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -1364,7 +1469,22 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: unreachable screen program</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: unresolved block reference %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: unsupported screen opcode</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Build.cpp" />
+      <source>arch14: unsupported screen opcode %1</source>
       <translation type="unfinished" />
     </message>
     <message>
@@ -1461,6 +1581,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
       <source>Auto</source>
       <translation>Само</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>auto</source>
+      <translation>авто</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -1634,13 +1759,18 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Bold text</source>
+      <translation>Жирный текст</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Border colour of this tile, like #2a6fdb. Empty: the border common to the screen.</source>
-      <translation type="unfinished" />
+      <translation>Цвет рамки этой плитки, например #2a6fdb. Пусто: рамка, общая для экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Border:</source>
-      <translation type="unfinished" />
+      <translation>Рамка:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -1862,7 +1992,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Center</source>
-      <translation type="unfinished" />
+      <translation>По центру</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -1917,7 +2047,7 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Change tile content</source>
-      <translation type="unfinished" />
+      <translation>Изменить содержимое плитки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
@@ -2174,12 +2304,12 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Colour of the text on this button or tile. Empty: the colour common to the screen.</source>
-      <translation type="unfinished" />
+      <translation>Цвет текста этой кнопки или плитки. Пусто: цвет, общий для экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Colours</source>
-      <translation type="unfinished" />
+      <translation>Цвета</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2632,12 +2762,12 @@ Add a device?</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Content</source>
-      <translation type="unfinished" />
+      <translation>Содержимое</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Content:</source>
-      <translation type="unfinished" />
+      <translation>Содержимое:</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -3137,7 +3267,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>default</source>
-      <translation type="unfinished" />
+      <translation>по умолчанию</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
@@ -3860,7 +3990,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Fill colour:</source>
-      <translation type="unfinished" />
+      <translation>Заливка:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -3920,7 +4050,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>fitted to the cell</source>
-      <translation type="unfinished" />
+      <translation>подобрано под ячейку</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
@@ -4026,7 +4156,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Fraction of the shorter side of the tile.</source>
-      <translation type="unfinished" />
+      <translation>Доля меньшей стороны плитки.</translation>
     </message>
     <message>
       <location filename="../../../app/src/modern/remotePanel.cpp" />
@@ -4036,27 +4166,27 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the font group</source>
-      <translation type="unfinished" />
+      <translation>из группы шрифтов</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the remote</source>
-      <translation type="unfinished" />
+      <translation>с пульта</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the screen</source>
-      <translation type="unfinished" />
+      <translation>с экрана</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from the view group</source>
-      <translation type="unfinished" />
+      <translation>из группы вида</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>from this cell</source>
-      <translation type="unfinished" />
+      <translation>из этой ячейки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
@@ -4542,7 +4672,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Icon and text</source>
-      <translation type="unfinished" />
+      <translation>Значок и текст</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -4552,12 +4682,12 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Icon position:</source>
-      <translation type="unfinished" />
+      <translation>Положение значка:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Icon size:</source>
-      <translation type="unfinished" />
+      <translation>Размер значка:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -5040,7 +5170,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Left of the text</source>
-      <translation type="unfinished" />
+      <translation>Слева от текста</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
@@ -5065,7 +5195,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Lines:</source>
-      <translation type="unfinished" />
+      <translation>Строки:</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -5983,6 +6113,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Одна из ваших конфигураций или резервная копия с пульта.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>One text size for the whole remote. Empty (auto): the size is fitted to each cell.</source>
+      <translation>Один размер текста на весь пульт. Пусто (авто): размер подбирается под каждую ячейку.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>One text weight for the whole remote.</source>
+      <translation>Одна насыщенность текста на весь пульт.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <source>Only differences</source>
       <translation>Только отличия</translation>
@@ -5990,7 +6130,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Only icon</source>
-      <translation type="unfinished" />
+      <translation>Только значок</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -6015,7 +6155,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Only text</source>
-      <translation type="unfinished" />
+      <translation>Только текст</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/copyButtonsDialog.cpp" />
@@ -6397,7 +6537,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Position and size</source>
-      <translation type="unfinished" />
+      <translation>Положение и размер</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -7256,7 +7396,7 @@ Their buttons and start steps in this activity, including input switching, will 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Remove the key from this cell: the value then comes from the screen, the remote, or the default.</source>
-      <translation type="unfinished" />
+      <translation>Убрать ключ из этой ячейки: тогда значение берётся с экрана, с пульта или по умолчанию.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -7364,7 +7504,7 @@ Their buttons and start steps in this activity, including input switching, will 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Reset</source>
-      <translation type="unfinished" />
+      <translation>Сбросить</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -7384,7 +7524,7 @@ Their buttons and start steps in this activity, including input switching, will 
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Reset tile content</source>
-      <translation type="unfinished" />
+      <translation>Сбросить содержимое плитки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
@@ -8292,7 +8432,7 @@ Translate the strings and restart the program — the language will appear in th
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Text align:</source>
-      <translation type="unfinished" />
+      <translation>Выравнивание текста:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -8302,12 +8442,12 @@ Translate the strings and restart the program — the language will appear in th
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Text size in pixels for this cell.</source>
-      <translation type="unfinished" />
+      <translation>Размер текста в пикселях для этой ячейки.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Text size:</source>
-      <translation type="unfinished" />
+      <translation>Размер текста:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />

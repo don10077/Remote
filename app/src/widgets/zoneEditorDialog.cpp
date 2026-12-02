@@ -430,7 +430,6 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     panelRoleBox_->setToolTip(tr("How the screen panel is drawn when the screen has no pictures; its colour is set on the Screens tab."));
     connect(panelRoleBox_, qOverload<int>(&QComboBox::activated), this, &ZoneEditorDialog::applyPanelRole);
     geometryLayout->addRow(tr("Panel shape:"), panelRoleBox_);
-    zonesLayout->addWidget(geometryGroup);
 
     // «Цвета»: заливка, рамка, цвет подписи и картинка кнопки. Видны только у кнопки или
     // плитки: у подписи и подложки их нет.
@@ -483,7 +482,6 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     });
     zoneImageRow->addWidget(zoneImageBrowse);
     coloursLayout->addRow(tr("Tile picture:"), zoneImageRow);
-    zonesLayout->addWidget(coloursGroup);
 
     // «Содержимое»: что показывать на плитке (`V6c`, `V6f`).
     auto* contentGroup = new QGroupBox(tr("Content"), this);
@@ -618,7 +616,10 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
         connect(box, qOverload<int>(&QComboBox::activated), this, [this] { applyAction(); });
     connect(commandBox_->lineEdit(), &QLineEdit::editingFinished, this, &ZoneEditorDialog::applyAction);
 
-    zonesLayout->insertWidget(0, buttonGroup);
+    zonesLayout->addWidget(buttonGroup);
+    zonesLayout->addWidget(geometryGroup);
+    zonesLayout->addWidget(coloursGroup);
+    zonesLayout->addWidget(contentGroup);
 
     // Вкладка «Экраны»
     auto* screensPage = new QWidget(this);
@@ -921,19 +922,31 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
         setRemoteField({QStringLiteral("capabilities"), QStringLiteral("touch")}, on);
     });
     remoteForm->addRow(touchCheck_);
+    // Один шрифт на весь текст пульта (решение владельца 29.11): заголовок, часы, страницы,
+    // подписи и плитки. Правка заменяет старые роли одним объектом `fonts`.
     fontSizeBox_ = new QSpinBox(this);
     fontSizeBox_->setObjectName("zoneFontSize");
-    fontSizeBox_->setRange(remoteSchema::kTextSizeMin, remoteSchema::kTextSizeMax);
-    fontBoldCheck_ = new QCheckBox(tr("Bold"), this);
+    fontSizeBox_->setRange(0, harmony::app::remoteSchema::kTextSizeMax);
+    fontSizeBox_->setSpecialValueText(tr("auto"));
+    fontSizeBox_->setSuffix(QStringLiteral(" px"));
+    fontSizeBox_->setToolTip(tr("One text size for the whole remote. Empty (auto): the size is fitted to each cell."));
+    connect(fontSizeBox_, &QSpinBox::editingFinished, this, [this] {
+        QJsonObject font;
+        if (fontSizeBox_->value() > 0) font.insert(QStringLiteral("size"), fontSizeBox_->value());
+        font.insert(QStringLiteral("weight"), fontBoldCheck_->isChecked() ? QStringLiteral("bold")
+                                                                         : QStringLiteral("normal"));
+        setRemoteField({QStringLiteral("fonts")}, font);
+    });
+    remoteForm->addRow(tr("Text size:"), fontSizeBox_);
+    fontBoldCheck_ = new QCheckBox(tr("Bold text"), this);
     fontBoldCheck_->setObjectName("zoneFontBold");
-    const auto applyFont = [this] {
-        setRemoteField({QStringLiteral("fonts")}, QJsonObject{
-            {QStringLiteral("size"), fontSizeBox_->value()},
-            {QStringLiteral("weight"), fontBoldCheck_->isChecked() ? QStringLiteral("bold") : QStringLiteral("normal")}});
-    };
-    connect(fontSizeBox_, &QSpinBox::editingFinished, this, applyFont);
-    connect(fontBoldCheck_, &QCheckBox::toggled, this, applyFont);
-    remoteForm->addRow(tr("Font size:"), fontSizeBox_);
+    fontBoldCheck_->setToolTip(tr("One text weight for the whole remote."));
+    connect(fontBoldCheck_, &QCheckBox::toggled, this, [this](bool bold) {
+        QJsonObject font;
+        if (fontSizeBox_->value() > 0) font.insert(QStringLiteral("size"), fontSizeBox_->value());
+        font.insert(QStringLiteral("weight"), bold ? QStringLiteral("bold") : QStringLiteral("normal"));
+        setRemoteField({QStringLiteral("fonts")}, font);
+    });
     remoteForm->addRow(fontBoldCheck_);
     const auto remoteColour = [this](QLineEdit*& input, const QStringList& keys) {
         return [this, &input, keys] {

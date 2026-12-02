@@ -9,6 +9,7 @@
 
 #include "harmony/core/buttonIcons.h"
 #include "harmony/core/keyVocabulary.h"
+#include "harmony/core/remoteFamily.h"
 #include "xmlDom.h"
 
 #include <algorithm>
@@ -81,6 +82,48 @@ void appendButton(std::vector<model::ControlGroup>& groups, const std::string& n
     }
 }
 
+/**
+ * @brief Свойства страниц активности целевого семейства.
+ *
+ * 1100 включает каждую страницу своим свойством: по одному `ControlGroup_<страница>` на
+ * каждую страницу с кнопками (замер 30.11 по настоящему config 1100). Два общих флага 900
+ * это семейство не читает, поэтому они заменяются постраничными, а не теряются молча.
+ *
+ * @return пустая строка — свойства не изменились: семейство читает общие флаги или о
+ * страницах ничего не известно.
+ */
+std::string pagePropertyReason(const ModelInfo& model,
+                               const std::vector<model::ControlGroup>& groups,
+                               std::vector<model::Property>& properties) {
+    if (pagePropertyStyleOf(model.architecture) != PagePropertyStyle::PerGroupFlags) {
+        return {};
+    }
+
+    std::vector<std::string> pages;
+    for (const auto& group : groups) {
+        if (!group.buttons.empty()) pages.push_back(group.name);
+    }
+    if (pages.empty()) return {};
+
+    std::erase_if(properties, [](const model::Property& property) {
+        return property.first == "ControlGroup_Soft Buttons" ||
+               property.first == "ControlGroup_Hard Buttons";
+    });
+    for (const auto& page : pages) {
+        const std::string key = "ControlGroup_" + page;
+        if (std::ranges::find(properties, key, &model::Property::first) == properties.end()) {
+            properties.emplace_back(key, "True");
+        }
+    }
+
+    std::string reason = "page properties of the target model: ";
+    for (std::size_t i = 0; i < pages.size(); ++i) {
+        if (i != 0) reason += ", ";
+        reason += pages[i];
+    }
+    return reason;
+}
+
 /// Именованные ячейки активностей Device Sequence записываются без Position.
 const char* namedActivityGroup(const KeyPlacement& placement) {
     if (!placement.fixed) return nullptr;
@@ -100,12 +143,24 @@ void migrateButtons(MigrationReport& report, const ModelInfo& model, const Model
             if (!button.name.empty()) names.push_back(button.name);
         }
     }
+    std::vector<model::Button> sideKeys;
     const auto plan = planKeyMapping(keys, names, cells, targetRole);
     const bool namedActivityScreens =
         targetRole == "activity" && irStorageOf(model.architecture) == IrStorage::DeviceSequence;
     const auto usesMiscPosition = [&targetRole](const KeyPlacement& place) {
         return place.screen == targetRole || place.screen == "command";
     };
+
+    // Имя страницы берётся из источника: config 1100 (skin 63) хранит страницы именами групп
+    // (`Misc`, `Transport`, `Numbers`, `Discs`, `GameController`), и писатель не должен
+    // переименовывать страницу, где у источника были кнопки.
+    if (namedActivityScreens) {
+        for (const auto& group : source) {
+            if (group.buttons.empty() || group.name == "HardButtons") continue;
+            if (std::ranges::find(target, group.name, &model::ControlGroup::name) == target.end())
+                target.push_back({group.name, {}});
+        }
+    }
 
     // У владельца один список позиций Misc. Места других экранов имеют своё значение
     // только в именованных группах, в общем списке такие кнопки получают свободные места.
@@ -144,6 +199,17 @@ void migrateButtons(MigrationReport& report, const ModelInfo& model, const Model
                 continue;
             }
             if (place && namedActivityScreens) {
+                // Клетка, у которой профиль называет физическую клавишу (`button`), нажимается
+                // клавишей на корпусе. Настоящий config 1100 (skin 63) пишет такие кнопки именем
+                // клавиши внутри группы страницы; без имени кнопка становится рисуемой клеткой,
+                // и нажатие клавиши ничего не делает (проверка 30.11).
+                if (!place->physicalKey.empty()) {
+                    item.name = place->physicalKey;
+                    sideKeys.push_back(item);
+                    add(report, MigrationKind::Button, button.name, MigrationOutcome::Converted,
+                        std::string("screen: side key ") + place->physicalKey);
+                    continue;
+                }
                 if (const char* screenGroup = namedActivityGroup(*place)) {
                     item.name = place->name;
                     appendButton(target, screenGroup, std::move(item));
@@ -168,13 +234,34 @@ void migrateButtons(MigrationReport& report, const ModelInfo& model, const Model
                                                       : "screen: placed at positions ";
             for (std::size_t i = 0; i < positions.size(); ++i) {
                 item.position = positions[i];
-                appendButton(target, "Misc", item);
+                // `HardButtons` — группа физических клавиш: позиционной кнопки там нет, кнопка
+                // без имени экрана пишется в группу страницы.
+                const char* page = namedActivityScreens && group.name != "HardButtons"
+                    ? group.name.c_str()
+                    : "Misc";
+                appendButton(target, page, item);
                 if (i != 0) reason += ", ";
                 reason += std::to_string(item.position);
             }
             const auto& name = place ? button.name
                                      : (button.label.empty() ? button.actionId : button.label);
             add(report, MigrationKind::Button, name, MigrationOutcome::Converted, reason);
+        }
+    }
+
+    // Назначение боковой клавиши у активности одно, а страниц у активности несколько:
+    // config 1100 (skin 63) пишет её первой кнопкой в каждой группе страницы, где есть
+    // кнопки. `HardButtons` — группа физических клавиш без клеток экрана, там её нет.
+    if (sideKeys.empty()) return;
+    if (target.empty()) appendButton(target, "Misc", sideKeys.front());
+    for (auto& group : target) {
+        if (group.name == "HardButtons") continue;
+        for (const auto& key : sideKeys) {
+            if (std::ranges::find(group.buttons, key.name, &model::Button::name) !=
+                group.buttons.end()) {
+                continue;
+            }
+            group.buttons.insert(group.buttons.begin(), key);
         }
     }
 }
@@ -236,6 +323,7 @@ MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& t
         out.inputs = device.inputs;
         out.states = device.states;
         out.properties = device.properties;
+        out.timing = device.timing;
         out.controllerId = device.controllerId;
         out.numeric = device.numeric;
         out.powerControlled = device.powerControlled;
@@ -307,10 +395,12 @@ MigratedModel migrateModel(const model::RemoteConfig& source, const ModelInfo& t
         out.steps = activity.steps;
         out.notSent = activity.notSent;
 
-        add(result.report, MigrationKind::Activity, activity.label, MigrationOutcome::Carried,
-            "carried as recorded");
         migrateButtons(result.report, targetModel, targetKeys, "activity", activityCells,
                        activity.controlGroups, out.controlGroups);
+        const auto pages = pagePropertyReason(targetModel, out.controlGroups, out.properties);
+        add(result.report, MigrationKind::Activity, activity.label,
+            pages.empty() ? MigrationOutcome::Carried : MigrationOutcome::Converted,
+            pages.empty() ? "carried as recorded" : pages);
         result.target.activities.push_back(std::move(out));
     }
 
@@ -411,6 +501,13 @@ std::string migratedModelXml(const MigratedModel& migrated, const ModelInfo& tar
             }
         }
         pugi::xml_node commands = node.append_child("Commands");
+        // Паузы пишутся перед командами, как в файле пульта.
+        if (!device.timing.empty()) {
+            pugi::xml_node timing = commands.append_child("Properties");
+            for (const auto& [name, value] : device.timing) {
+                appendProperty(timing, name.c_str(), value);
+            }
+        }
         for (const auto& command : device.commands) {
             pugi::xml_node item = commands.append_child("Command");
             appendText(item, "Name", command.name);
@@ -455,6 +552,8 @@ std::string migratedModelXml(const MigratedModel& migrated, const ModelInfo& tar
             pugi::xml_node item = node.append_child("Role");
             appendText(item, "Name", role.name);
             appendText(item, "DeviceId", role.deviceId);
+            // Пустой <Presentation> — как в файле пульта у каждой роли.
+            item.append_child("Presentation");
         }
         pugi::xml_node power = node.append_child("Power");
         for (const auto& id : activity.powerOn) {

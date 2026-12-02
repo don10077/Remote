@@ -171,9 +171,9 @@ Result<std::size_t> screenInstructionSize(const Arch14ScreenInstruction& instruc
                 return makeError(ErrorCode::Format, "arch14: opcode 18 range exceeds one byte");
         return 4 + 4 * instruction.cases.size() + 5 * instruction.ranges.size();
     case 19:
-        if (instruction.cases.size() > 0xffff || instruction.ranges.size() > 0xffff)
-            return makeError(ErrorCode::Format, "arch14: opcode 19 count exceeds two bytes");
-        return 7 + 5 * instruction.cases.size() + 7 * instruction.ranges.size();
+        if (instruction.state > 0xff || instruction.cases.size() > 0xffff || instruction.ranges.size() > 0xffff)
+            return makeError(ErrorCode::Format, "arch14: opcode 19 state or count exceeds its width");
+        return 6 + 5 * instruction.cases.size() + 7 * instruction.ranges.size();
     case 20:
         return 4;
     default:
@@ -711,9 +711,10 @@ Result<Arch14Screens> readArch14Screens(std::span<const std::uint8_t> payload) {
                     break;
                 }
                 case 19: {
-                    instruction.state = static_cast<std::uint16_t>(reader.number(opAt + 1, 2));
-                    const auto cases = reader.number(opAt + 3, 2);
-                    std::size_t row = opAt + 5;
+                    // Состояние всегда один байт: у opcode 19 шире только счётчики и значения.
+                    instruction.state = static_cast<std::uint16_t>(reader.number(opAt + 1, 1));
+                    const auto cases = reader.number(opAt + 2, 2);
+                    std::size_t row = opAt + 4;
                     reader.need(row, 5 * cases);
                     for (std::size_t i = 0; i < cases; ++i) {
                         instruction.cases.push_back(
@@ -973,6 +974,7 @@ Result<std::vector<Arch14Block>> buildArch14Screens(const std::string& name, con
         for (std::size_t j = 0; j < screens.programs[i].instructions.size(); ++j) {
             const auto& instruction = screens.programs[i].instructions[j];
             const auto at = offsets[i][j];
+            block.bytes[at] = instruction.opcode;
             switch (instruction.opcode) {
             case 0:
                 break;
@@ -1030,9 +1032,9 @@ Result<std::vector<Arch14Block>> buildArch14Screens(const std::string& name, con
                 break;
             }
             case 19: {
-                put(block.bytes, at + 1, instruction.state, 2);
-                put(block.bytes, at + 3, static_cast<std::uint32_t>(instruction.cases.size()), 2);
-                std::size_t row = at + 5;
+                block.bytes[at + 1] = static_cast<std::uint8_t>(instruction.state);
+                put(block.bytes, at + 2, static_cast<std::uint32_t>(instruction.cases.size()), 2);
+                std::size_t row = at + 4;
                 for (const auto& branch : instruction.cases) {
                     put(block.bytes, row, branch.value, 2);
                     block.fixups.push_back({row + 2, {programName(branch.program), 0}});

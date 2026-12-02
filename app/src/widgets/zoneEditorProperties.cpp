@@ -285,14 +285,28 @@ void ZoneEditorDialog::applyZoneField(const QString& key, QLineEdit* input) {
     const QString kind = zone.value(QStringLiteral("kind")).toString(QStringLiteral("ScreenSlot"));
     if (kind != QLatin1String("ScreenKey") && kind != QLatin1String("ScreenSide") && kind != QLatin1String("ScreenSlot")) return;
     const QString colour = input->text().trimmed();
-    if (key != QLatin1String("image") && !colour.isEmpty() && !QColor::isValidColorName(colour)) {
-        note(tr("Unknown colour. Use a name or #rrggbb."));
-        input->setText(zone.value(key).toString());
-        return;
+    if (key == QLatin1String("image")) {
+        // Картинка проверяется тем же правилом, что и на вкладке «Экраны»: sprites/ или
+        // remotes/ и существующий файл (V6g).
+        const auto value = imageValue(input);
+        if (!value) {
+            input->setText(zone.value(key).toString());
+            return;
+        }
+        const QString picture = value->isUndefined() ? QString() : value->toString();
+        if (picture == zone.value(key).toString()) return;
+        if (picture.isEmpty()) zone.remove(key);
+        else zone.insert(key, picture);
+    } else {
+        if (!colour.isEmpty() && !QColor::isValidColorName(colour)) {
+            note(tr("Unknown colour. Use a name or #rrggbb."));
+            input->setText(zone.value(key).toString());
+            return;
+        }
+        if (colour == zone.value(key).toString()) return;
+        if (colour.isEmpty()) zone.remove(key);
+        else zone.insert(key, colour);
     }
-    if (colour == zone.value(key).toString()) return;
-    if (colour.isEmpty()) zone.remove(key);
-    else zone.insert(key, colour);
     State after = layer().current;
     after.zones[item] = zone;
     edit(tr("Change button colour"), after);

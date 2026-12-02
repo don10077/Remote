@@ -83,6 +83,26 @@ enum class ActionStorage {
 };
 
 /**
+ * @brief Что семейство показывает в клетке экрана кнопки.
+ *
+ * 1100 (arch 11) — текст: в настоящем config 1100 у всех 195 кнопок с позицией текст,
+ * значков в клетках нет. 900 (arch 15) — значок. Архитектуры без замеренного файла ничего
+ * не утверждают — там `Unknown`, и проверка молчит.
+ */
+enum class CellLabelStyle { TextInCell, IconInCell, Unknown };
+
+/**
+ * @brief Как семейство включает страницы активности свойствами.
+ *
+ * 900 (arch 15) — два общих флага: `ControlGroup_Soft Buttons` и
+ * `ControlGroup_Hard Buttons`. 1100 (arch 11) — по флагу на страницу:
+ * `ControlGroup_<имя страницы>`, по одному на каждую страницу активности. Значение
+ * взято из реальных файлов (замер 30.11); архитектур, где файла нет, оно ни о чём не
+ * говорит — там `Unknown`, и перенос свойства не меняет.
+ */
+enum class PagePropertyStyle { GenericFlags, PerGroupFlags, Unknown };
+
+/**
  * @brief Описание семейства архитектуры.
  *
  * S1 содержит ключ, название, рамку контейнера и экран. S2 добавляет поля по каждой
@@ -118,6 +138,14 @@ struct RemoteFamily {
     /// Где семейство хранит определения действий кнопок (D2.2). По умолчанию — отдельный файл.
     ActionStorage actionStorage = ActionStorage::SeparateFile;
 
+    /// Как семейство включает страницы активности (замер 30.11). По умолчанию — неизвестно,
+    /// и перенос свойства не меняет.
+    PagePropertyStyle pageProperties = PagePropertyStyle::Unknown;
+
+    /// Что семейство показывает в клетке экрана (замер 30.11). По умолчанию — неизвестно,
+    /// и проверка об этом не сообщает.
+    CellLabelStyle cellLabel = CellLabelStyle::Unknown;
+
     /// @return фактический слот секции по логическому номеру; nullopt — секции нет.
     [[nodiscard]] std::optional<unsigned> sectionSlot(unsigned base) const {
         if (!sectionSlots.empty()) {
@@ -145,6 +173,10 @@ struct RemoteFamily {
 [[nodiscard]] IrStorage irStorageOf(int architecture);
 /// @return где семейство хранит определения действий; неизвестная архитектура — SeparateFile.
 [[nodiscard]] ActionStorage actionStorageOf(int architecture);
+/// @return как семейство включает страницы активности; неизвестная архитектура — Unknown.
+[[nodiscard]] PagePropertyStyle pagePropertyStyleOf(int architecture);
+/// @return что семейство показывает в клетке экрана; неизвестная архитектура — Unknown.
+[[nodiscard]] CellLabelStyle cellLabelStyleOf(int architecture);
 /// @return строка файла по пути для архитектуры; nullptr — такой строки в семействе нет.
 [[nodiscard]] const AnswerableFile* answerableFile(int architecture, std::string_view path);
 /// @return true, если ответ на этот путь подтверждён именно на этой модели семейства.

@@ -143,7 +143,7 @@ MigrationInput input(const ConfigDocument& source, const std::string& target,
                           .deviceCells = cells, .activityCells = {}, .baseEzHex = base};
 }
 
-const std::vector<ScreenCell> kDeviceCells = {ScreenCell{"devices", "DVR", 3, false}};
+const std::vector<ScreenCell> kDeviceCells = {ScreenCell{"devices", "DVR", 3, false, {}}};
 
 // ————— Фикстура общего повтора (правило 19) —————
 

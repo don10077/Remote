@@ -202,7 +202,7 @@ struct Arch14ScreenInstruction {
     std::uint16_t color = 0;                 ///< opcode 1, старший байт первым
     std::uint8_t font = 0;                   ///< opcode 16
     Arch14Atom action;                       ///< opcode 17
-    std::uint16_t state = 0;                 ///< opcode 18/19
+    std::uint16_t state = 0;                 ///< opcode 18/19; на диске всегда один байт
     std::vector<Arch14SwitchCase> cases;     ///< opcode 18/19
     std::vector<Arch14SwitchRange> ranges;   ///< opcode 18/19
     std::vector<std::uint8_t> text;          ///< opcode 5, без завершающего нуля

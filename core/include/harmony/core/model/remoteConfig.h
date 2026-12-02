@@ -173,6 +173,9 @@ struct Device {
     std::vector<std::string> inputs; ///< Входы, которые пульт умеет переключать («HDMI1», ...)
     std::vector<DeviceState> states; ///< Состояния устройства в порядке файла (<States>)
     std::vector<Property> properties; ///< Свойства устройства (<Properties>)
+    /// Паузы команд устройства (<Commands><Properties>): PressPreSilence, PressInterKey,
+    /// HoldPreSilence, HoldInterKey. Свойства блока команд, а не устройства.
+    std::vector<Property> timing;
     std::optional<int> controllerId;  ///< <ControllerId> устройства; пусто — элемента в файле нет
     std::optional<NumericKeyboard> numeric; ///< Цифровая клавиатура (<Numeric>); пусто — блока нет
     bool powerControlled = false;    ///< Пульт знает, включено ли оно (есть состояние Power)

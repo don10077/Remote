@@ -107,10 +107,15 @@ void printUsage(std::ostream& out) {
         << "  harmony-cli remote               information about the connected remote\n"
         << "  harmony-cli backup <file.EZHex>  read the configuration from the remote into a file\n"
         << "                                   (an existing file is kept: a number is added to the name)\n"
-        << "  harmony-cli write <path> --yes [--force] [--experimental]\n"
+        << "  harmony-cli write <path> --yes [--force] [--experimental] "
+           "[--no-backup [<point of return>]]\n"
         << "                                   write the configuration to the remote; before that\n"
         << "                                   the remote's current configuration is saved to\n"
         << "                                   harmony-backup-<date>.EZHex in the current folder.\n"
+        << "                                   --no-backup skips the copy for an experimental\n"
+        << "                                   run; otherwise the point of return must be named and\n"
+        << "                                   the file must exist. The remote is always read: the\n"
+        << "                                   RF blaster settings and the comparison come from it.\n"
         << "                                   Refused if the check finds errors or the remote's\n"
         << "                                   configuration cannot be read; --force writes anyway\n"
         << "                                   (Ctrl-C cancels while reading or writing)\n"
@@ -132,7 +137,8 @@ void printUsage(std::ostream& out) {
        
             << "                                   Without --yes nothing is written to the remote; --yes\n"
         << "                                   requires --out and writes through `write` (a fresh\n"
-        << "                                   backup, the write right is decided by the core)\n"
+        << "                                   backup for an experimental run, the write right is\n"
+        << "                                   decided by the core)\n"
         << "  harmony-cli learn                learn a signal of the original remote: point it\n"
         << "                                   at the Harmony and press a button\n"
         << "  harmony-cli settings [<path>]    remote settings (beep, backlight, font, theme, clock,\n"
@@ -313,6 +319,8 @@ int main(int argc, char* argv[]) {
         bool yes = false;
         bool force = false;
         bool experimental = false;
+        bool noBackup = false;
+        std::filesystem::path returnPoint;
         for (std::size_t i = 3; i < args.size(); ++i) {
             const std::string_view option(args[i]);
             if (option == "--yes") {
@@ -321,6 +329,11 @@ int main(int argc, char* argv[]) {
                 force = true;
             } else if (option == "--experimental") {
                 experimental = true;
+            } else if (option == "--no-backup") {
+                // При экспериментальном прогоне точка возврата не нужна: во время проверки
+                // конфигурация пульта заведомо не рабочая.
+                noBackup = true;
+                if (i + 1 < args.size()) returnPoint = argumentPath(args, ++i);
             } else {
                 std::cerr << "Unknown option: " << option << "\n";
                 return 1;
@@ -330,7 +343,7 @@ int main(int argc, char* argv[]) {
             std::cerr << "Writing changes the remote's configuration. Confirm: harmony-cli write <path> --yes\n";
             return 1;
         }
-        return runWrite(argumentPath(args, 2), host, force, experimental);
+        return runWrite(argumentPath(args, 2), host, force, experimental, noBackup, returnPoint);
     }
 
     if (command == "settings") {

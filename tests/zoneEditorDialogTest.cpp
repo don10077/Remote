@@ -837,6 +837,24 @@ TEST_F(ContentFieldsTest, ButtonColoursAndPictureAreWrittenToTheCell) {
     EXPECT_FALSE(zone.contains("color")) << "пустое поле убирает ключ";
 }
 
+// Картинка кнопки проверяется так же, как картинки экрана: путь из `sprites/` или `remotes/`
+// и существующий файл. Опечатка не должна молча попадать в профиль.
+TEST_F(ContentFieldsTest, ButtonPictureMustExistInTheResources) {
+    open({}, {});
+    auto* picture = dialog->findChild<QLineEdit*>("zoneCellImage");
+    ASSERT_NE(picture, nullptr) << "нет поля картинки плитки";
+
+    picture->setText("sprites/no_such_tile.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(picture, "editingFinished", Qt::DirectConnection));
+    auto zone = canvas->zones()[cell].toObject();
+    EXPECT_FALSE(zone.contains("image")) << "несуществующая картинка не пишется";
+
+    picture->setText("sprites/tile_900.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(picture, "editingFinished", Qt::DirectConnection));
+    zone = canvas->zones()[cell].toObject();
+    EXPECT_EQ(zone.value("image").toString(), "sprites/tile_900.png");
+}
+
 // Владелец 29.11: свойства сгруппированы, и по щелчку на кнопке видно, чьи это свойства.
 TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
     open({}, {});

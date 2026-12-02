@@ -422,3 +422,64 @@ TEST(ConfigCheck, ModelWithoutADeviceNumberIsNotChecked) {
     });
     EXPECT_EQ(reported, problems.end()) << "у строки каталога числа нет: проверять нечем";
 }
+
+// Страницы активности проверяются по схеме целевого семейства: 1100 включает каждую
+// страницу своим свойством (замер 30.11 по реальному config), поэтому страница с кнопками
+// без этого свойства остаётся пустой. 900 обходится двумя общими флагами, и постраничных
+// свойств у неё нет.
+TEST(ConfigCheck, PageWithoutItsPropertyShowsNothingOnPerGroupModels) {
+    auto activityXml = [](const std::string& model, const std::string& properties) {
+        return "<Root><Properties><Property name=\"HarmonyTargetRemote\">" + model +
+               "</Property></Properties><Activity><Id>300</Id><Type>VirtualTelevisionN</Type>"
+               "<Properties>" + properties + "</Properties>"
+               "<Presentation><Label>Смотреть ТВ</Label><ControlGroup name=\"Transport\">"
+               "<Button name=\"Play\"><Label></Label><ActionId>100_Play_Press</ActionId></Button>"
+               "</ControlGroup></Presentation></Activity></Root>";
+    };
+
+    const auto perGroup = openWithoutTables(activityXml("1100", "")).check();
+    const auto reported = std::ranges::find_if(perGroup, [](const Problem& p) {
+        return p.what.format == "page %1 has buttons, but no property enables it: "
+                                "the remote shows an empty page";
+    });
+    ASSERT_NE(reported, perGroup.end()) << "для 1100 страница без свойства не показывается";
+    EXPECT_EQ(reported->severity, Problem::Severity::Warning);
+    EXPECT_EQ(reported->what.args, (std::vector<std::string>{"Transport"}));
+
+    const auto enabled = openWithoutTables(
+        activityXml("1100", "<Property name=\"ControlGroup_Transport\">True</Property>")).check();
+    EXPECT_FALSE(has(enabled, "page %1 has buttons, but no property enables it: "
+                              "the remote shows an empty page"))
+        << "страница со своим свойством — не проблема";
+
+    const auto generic = openWithoutTables(
+        activityXml("900", "<Property name=\"ControlGroup_Soft Buttons\">True</Property>")).check();
+    EXPECT_FALSE(has(generic, "page %1 has buttons, but no property enables it: "
+                              "the remote shows an empty page"))
+        << "900 включает страницы общим флагом";
+}
+
+// Клетка экрана 1100 показывает текст (замер по настоящему config: 195 кнопок с позицией,
+// у всех текст, значков нет). Если текста нет, показать нечего — программа сообщает об этом,
+// а не придумывает подпись. 900 показывает в клетке значок, поэтому там это не проблема.
+TEST(ConfigCheck, CellWithoutTextShowsNothingOnTextCellModels) {
+    const auto cellXml = [](const std::string& model) {
+        return "<Root><Properties><Property name=\"HarmonyTargetRemote\">" + model +
+               "</Property></Properties><Activity><Id>300</Id><Type>VirtualTelevisionN</Type>"
+               "<Presentation><Label>Смотреть ТВ</Label><ControlGroup name=\"Misc\">"
+               "<Button><Label></Label><Icon>aspect</Icon><Position>1</Position><ActionId>"
+               "100_Aspect_Press</ActionId></Button></ControlGroup></Presentation></Activity></Root>";
+    };
+
+    const auto textCells = openWithoutTables(cellXml("1100")).check();
+    const auto reported = std::ranges::find_if(textCells, [](const Problem& p) {
+        return p.what.format == "%1 shows text in screen cells: the button has no text to show";
+    });
+    ASSERT_NE(reported, textCells.end()) << "для 1100 клетка без текста не показывается";
+    EXPECT_EQ(reported->severity, Problem::Severity::Warning);
+    EXPECT_EQ(reported->what.args, (std::vector<std::string>{"1100"}));
+
+    const auto iconCells = openWithoutTables(cellXml("900")).check();
+    EXPECT_FALSE(has(iconCells, "%1 shows text in screen cells: the button has no text to show"))
+        << "900 показывает в клетке значок";
+}
