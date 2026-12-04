@@ -30,11 +30,6 @@
 namespace harmony {
 namespace {
 
-/// Экспортёры XML-семейств: Device Sequence и Protocol Code (архитектура 15).
-bool familyHasWriter(int architecture) {
-    return irStorageOf(architecture) == IrStorage::DeviceSequence || architecture == 15;
-}
-
 /// Имена ячеек экрана в том порядке, в каком их передал вызывающий (K4, A1):
 /// служба не читает содержимое профилей и не знает порядка экранов цели.
 std::vector<std::string> cellNames(std::span<const ScreenCell> devices,
@@ -192,7 +187,7 @@ Result<void> checkMigrationTarget(std::string_view targetModel) {
         return makeError(ErrorCode::Unsupported, "the target model %1 is not in the catalog",
                          {std::string(targetModel)});
     }
-    if (!familyHasWriter(target.architecture)) {
+    if (!hasUserXmlWriter(target.architecture)) {
         return makeError(ErrorCode::Unsupported,
                          "the target model %1 has no configuration writer for family %2",
                          {std::string(targetModel), std::to_string(target.architecture)});

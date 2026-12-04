@@ -90,7 +90,8 @@ const std::array<RemoteFamily, 9> kFamilies = {{
      .irStorage = IrStorage::DeviceSequence,
      .actionStorage = ActionStorage::EmbeddedInUserConfiguration,
      .pageProperties = PagePropertyStyle::PerGroupFlags,
-     .cellLabel = CellLabelStyle::TextInCell},
+     .cellLabel = CellLabelStyle::TextInCell,
+     .userXmlWriter = true},
     // Имена применяются только на пути записи: при чтении образа One значок — безымянный
     // битмап picture bank, имя не восстанавливается.
     {.architecture = 12, .title = "One", .container = formats::ContainerFamily::Arch12,
@@ -113,7 +114,8 @@ const std::array<RemoteFamily, 9> kFamilies = {{
      .commandIndexShift = 0, .sectionFirstSplit = -1, .sectionSecondSplit = -1,
      .sectionSlots = {}, .screen = {}, .answerableFiles = {}, .buttonIcons = kFirmwareIcons,
      .pageProperties = PagePropertyStyle::GenericFlags,
-     .cellLabel = CellLabelStyle::IconInCell},
+     .cellLabel = CellLabelStyle::IconInCell,
+     .userXmlWriter = true},
     {.architecture = 16, .title = "200,300,350", .container = formats::ContainerFamily::Arch16,
      .wideTextCodes = true, .monoGlyphs = false, .nestedDrawingFollows0x16 = true,
      .commandIndexShift = 0, .sectionFirstSplit = -1, .sectionSecondSplit = -1,
@@ -155,6 +157,11 @@ PagePropertyStyle pagePropertyStyleOf(int architecture) {
 CellLabelStyle cellLabelStyleOf(int architecture) {
     const auto* family = remoteFamily(architecture);
     return family != nullptr ? family->cellLabel : CellLabelStyle::Unknown;
+}
+
+bool hasUserXmlWriter(int architecture) {
+    const auto* family = remoteFamily(architecture);
+    return family != nullptr && family->userXmlWriter;
 }
 
 const AnswerableFile* answerableFile(int architecture, std::string_view path) {

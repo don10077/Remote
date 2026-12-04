@@ -130,6 +130,31 @@ TEST(Macro, SoftMacroNeedsALabelAndValidSteps) {
     EXPECT_EQ(document.setHardMacro(ButtonOwner::device(s.first), "Red", steps(s)).error().code, ErrorCode::Format);
 }
 
+// Макрос встаёт на место экранной кнопки: подпись меняется, значок убирается.
+TEST(Macro, ScreenMacroTakesThePlaceOfTheButtonAndItsIcon) {
+    ConfigDocument document = harmony::test::openFixture(harmony::test::replaceIn(
+        harmony::test::kConfigXml, "Activity", harmony::test::kActivityId,
+        "<Label>Питание</Label>", "<Label/><Icon>power</Icon>"));
+    const Scene s = pick(document);
+    const auto owner = ButtonOwner::activity(s.activity);
+    ASSERT_TRUE(document.setSoftMacro(owner, 1, "Ночь", steps(s)));
+
+    const auto& groups = document.model().findActivity(s.activity)->controlGroups;
+    const model::Button* button = nullptr;
+    for (const auto& group : groups) {
+        for (const auto& item : group.buttons) {
+            if (item.position == 1) {
+                button = &item;
+            }
+        }
+    }
+    ASSERT_TRUE(button != nullptr);
+    EXPECT_EQ(button->label, "Ночь");
+    EXPECT_TRUE(button->icon.empty()); // значок убран: на экране макрос показывается подписью
+    EXPECT_TRUE(isMacroAction(button->actionId)) << button->actionId;
+    EXPECT_EQ(*document.macro(button->actionId), steps(s));
+}
+
 TEST(Macro, CommandUsedByAMacroIsNotRemovedAndUndoRestores) {
     auto document = sample();
     const Scene s = pick(document);

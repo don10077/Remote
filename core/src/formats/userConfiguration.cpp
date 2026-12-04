@@ -5,6 +5,8 @@
 
 #include "harmony/core/formats/userConfiguration.h"
 
+#include "../xmlDom.h"
+
 #include <pugixml.hpp>
 
 #include <algorithm>
@@ -26,6 +28,7 @@ using model::Command;
 using model::ControlGroup;
 using model::Device;
 using model::DeviceState;
+using model::DocumentController;
 using model::NumericKey;
 using model::NumericKeyboard;
 using model::RemoteConfig;
@@ -179,6 +182,7 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
 
     const pugi::xml_node presentation = node.child("Presentation");
     device.label = childText(presentation, "Label");
+    device.hasChannelList = static_cast<bool>(presentation.child("ChannelList"));
 
     auto groups = parseControlGroups(presentation, true, device.id);
     if (!groups) {
@@ -350,6 +354,7 @@ Result<Activity> parseActivity(const pugi::xml_node& node) {
 
     const pugi::xml_node presentation = node.child("Presentation");
     activity.label = childText(presentation, "Label");
+    activity.hasChannelList = static_cast<bool>(presentation.child("ChannelList"));
 
     auto groups = parseControlGroups(presentation, false, activity.id);
     if (!groups) {
@@ -363,8 +368,11 @@ Result<Activity> parseActivity(const pugi::xml_node& node) {
     }
 
     for (const pugi::xml_node roleNode : node.children("Role")) {
-        activity.roles.push_back(
-            ActivityRole{.name = childText(roleNode, "Name"), .deviceId = childText(roleNode, "DeviceId")});
+        ActivityRole role;
+        role.name = childText(roleNode, "Name");
+        role.deviceId = childText(roleNode, "DeviceId");
+        role.presentation = static_cast<bool>(roleNode.child("Presentation"));
+        activity.roles.push_back(std::move(role));
     }
 
     // Шаги запуска активности в порядке файла. Вход — это тот же шаг SetValue
@@ -423,6 +431,57 @@ Result<model::RemoteConfig> parseUserConfiguration(std::string_view xml) {
         config.properties.emplace_back(property.attribute("name").value(), property.text().get());
     }
 
+    // Хеш протоколов в файле живёт дважды: свойством ProtocolCacheHash и <Protocols><Hash>.
+    // Модель хранит его один раз — в поле protocolsHash; свойство при чтении убираем.
+    if (const pugi::xml_node hash = root.child("Protocols").child("Hash"); hash && !hash.text().empty()) {
+        config.protocolsHash = hash.text().get();
+    }
+    std::erase_if(config.properties, [&config](const auto& property) {
+        if (property.first != "ProtocolCacheHash") {
+            return false;
+        }
+        if (!config.protocolsHash && !property.second.empty()) {
+            config.protocolsHash = property.second;
+        }
+        return true;
+    });
+
+    // Формат источника — решение читателя, не данные файла: свойство SourceFormat читается в
+    // поле модели и в свойствах не остаётся (правило 8 — значение один раз).
+    std::erase_if(config.properties, [&config](const auto& property) {
+        if (property.first != kSourceFormatProperty) {
+            return false;
+        }
+        if (config.sourceFormat.empty()) {
+            config.sourceFormat = property.second;
+        }
+        return true;
+    });
+
+    if (const pugi::xml_node user = root.child("User"); user) {
+        config.user.id = childText(user, "Id");
+        for (const pugi::xml_node property : user.child("Properties").children("Property")) {
+            config.user.properties.emplace_back(property.attribute("name").value(), property.text().get());
+        }
+        const pugi::xml_node presentation = user.child("Presentation");
+        config.user.presentation = static_cast<bool>(presentation);
+        config.user.firstName = childText(presentation, "FirstName");
+        config.user.lastName = childText(presentation, "LastName");
+    }
+
+    for (const pugi::xml_node node : root.children("Controller")) {
+        DocumentController controller;
+        controller.id = childText(node, "Id");
+        controller.type = childText(node, "Type");
+        controller.manufacturer = childText(node, "Manufacturer");
+        controller.model = childText(node, "Model");
+        for (const pugi::xml_node property : node.child("Properties").children("Property")) {
+            controller.properties.emplace_back(property.attribute("name").value(), property.text().get());
+        }
+        controller.label = childText(node.child("Presentation"), "Label");
+        config.controllers.push_back(std::move(controller));
+    }
+
     for (const pugi::xml_node node : root.children("Device")) {
         auto device = parseDevice(node);
         if (!device) {
@@ -469,6 +528,30 @@ Result<model::RemoteConfig> readUserConfiguration(const std::filesystem::path& p
         return wrapError(config.error(), "%1", {pathToUtf8(file)});
     }
     return config;
+}
+
+std::string_view firmwareDeviceType(std::string_view type) {
+    // Имена из таблицы типов app-main.swf Harmony 900.
+    if (type == "MediaCenter") return "MediaCenterPC";
+    if (type == "Lighting") return "Light";
+    return type;
+}
+
+Result<void> normalizeFirmwareDeviceTypes(std::string& xml) {
+    pugi::xml_document document;
+    if (auto loaded = detail::loadDom(document, xml); !loaded) {
+        return loaded;
+    }
+    for (const auto& device : document.child("Root").children("Device")) {
+        auto type = device.child("Type").text();
+        const std::string_view old = type.get();
+        const auto canonical = firmwareDeviceType(old);
+        if (canonical != old) {
+            type.set(canonical.data());
+        }
+    }
+    xml = detail::saveDom(document);
+    return {};
 }
 
 } // namespace harmony::formats

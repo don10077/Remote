@@ -298,6 +298,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     headerLayout->setVerticalSpacing(6);
 
     modelBox_ = new QComboBox(this);
+    modelBox_->setObjectName("zoneModel");
     const QStringList models = editableModels();
     for (const QString& id : models) {
         modelBox_->addItem(modelName(id), id);
@@ -967,6 +968,35 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     remoteForm->addRow(tilesHint_);
     Q_UNUSED(tileColourPick)
     Q_UNUSED(tileBorderPick)
+
+    // V4.1: «Создать по образцу…» копирует папку модели, у которой файл есть. Файл самой
+    // модели создаёт первое сохранение (решение владельца 02.12), поэтому действия «создать
+    // заготовку» в редакторе нет.
+    auto* profileGroup = new QGroupBox(tr("Profile file"), this);
+    auto* profileForm = new QFormLayout(profileGroup);
+    profileForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    profileForm->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    profileForm->setHorizontalSpacing(8);
+    profileForm->setVerticalSpacing(6);
+    sampleBox_ = new QComboBox(this);
+    sampleBox_->setObjectName("zoneSampleSource");
+    sampleBox_->setToolTip(tr("Model whose folder is copied. A model without a profile cannot be a sample."));
+    for (const QString& id : models)
+        if (harmony::profileFor(id.toStdString()).loaded) sampleBox_->addItem(modelName(id), id);
+    profileForm->addRow(tr("Sample:"), sampleBox_);
+    createFromSampleButton_ = new QPushButton(tr("Create from sample…"), this);
+    createFromSampleButton_->setObjectName("zoneCreateFromSample");
+    createFromSampleButton_->setToolTip(tr("Copy the folder of the model above and replace its id. An existing profile is not overwritten."));
+    connect(createFromSampleButton_, &QPushButton::clicked, this, &ZoneEditorDialog::createProfileFromSample);
+    auto* profileButtons = new QHBoxLayout;
+    profileButtons->setContentsMargins(0, 0, 0, 0);
+    profileButtons->setSpacing(6);
+    profileButtons->addWidget(createFromSampleButton_);
+    profileButtons->addStretch(1);
+    profileForm->addRow(profileButtons);
+    remoteLayout->addWidget(profileGroup);
+    refreshProfileActions();
+
     remoteLayout->addStretch(1);
 
     // Вкладка «Проверка»
@@ -1003,6 +1033,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     saveButton_ = buttons->addButton(tr("Save changes"), QDialogButtonBox::AcceptRole);
+    saveButton_->setObjectName("zoneSave");
     saveButton_->setAutoDefault(false);
     saveButton_->setIcon(icons::make(icons::Icon::Save));
     auto* saveShortcut = new QAction(this);
@@ -1121,8 +1152,7 @@ bool ZoneEditorDialog::adoptProfileFile() {
 }
 
 bool ZoneEditorDialog::loadModel(const QString& model) {
-    // Папка с одним photo.png: создаём заготовку профиля, иначе запись увидит «внешнее изменение».
-    if (const QString stub = remoteResources::createStub(model); !stub.isEmpty()) note(stub);
+    // V4.1: редактор не создаёт файлы сам — оформление создаёт действие вкладки «Пульт».
     // Один разбор файла: описание и текст зон берутся из того же текста, что сверяется при записи.
     const remoteResources::RemoteFile file = remoteResources::readRemote(model);
     const QJsonObject& remote = file.remote;
@@ -1131,6 +1161,35 @@ bool ZoneEditorDialog::loadModel(const QString& model) {
     const auto zonesValue = hardware.value(QStringLiteral("zones"));
     QPixmap photo;
     photo.loadFromData(readResource(QStringLiteral("remotes/") + model + QStringLiteral("/") + remoteResources::kPhotoFile));
+
+    // Модели без профиля: показываем фото пустым, файл создаёт действие.
+    if (file.text.isEmpty() && remoteResources::data(file.path).isEmpty() && !photo.isNull()) {
+        Layer body;
+        body.key = QStringLiteral("body");
+        body.caption = tr("Body");
+        body.ref = QSizeF(photo.size());
+        body.current = body.original;
+        model_ = model;
+        remote_ = QJsonObject();
+        liveScreen_.reset();
+        liveTiles_.reset();
+        modelName_ = model;
+        photo_ = photo;
+        photoSize_ = QSizeF(photo.size());
+        modes_.clear();
+        layers_ = {body};
+        current_ = -1;
+        files_.clear();
+        profileSource_ = file.path;
+        files_.insert(profileSource_, QByteArray());
+        undo_.clear();
+        canvas_->setBackdrop(photo_, photoSize_);
+        note(tr("Photo without zones; the profile file is created on the first save."));
+        previousScreen_.reset();
+        showLayer(0);
+        return true;
+    }
+
     if (remote.isEmpty() || !zonesValue.isArray() || photo.isNull()) {
         QString text = tr("Could not read the resources of remote %1.").arg(model);
         if (!file.error.isEmpty()) text += QStringLiteral("\n\n") + file.error;

@@ -15,12 +15,14 @@
 
 #include "harmony/core/buttonOwner.h"
 #include "harmony/core/configDocument.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/macro.h"
 #include "harmony/core/remoteFamily.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <iterator>
@@ -277,6 +279,12 @@ std::vector<std::string> namesOf(const harmony::formats::ZipArchive& archive) {
         names.push_back(entry.name);
     }
     return names;
+}
+
+/// Модель без учёта порядка свойств верхнего уровня: писатель ставит ProtocolCacheHash первым.
+harmony::model::RemoteConfig normalized(harmony::model::RemoteConfig model) {
+    std::ranges::sort(model.properties);
+    return model;
 }
 
 harmony::formats::Bytes contentOf(const harmony::formats::ZipArchive& archive, const std::string& name) {
@@ -580,11 +588,35 @@ TEST(DeviceSequence, ExportAfterEditKeepsEmbeddedActionLists) {
     EXPECT_EQ(namesOf(archive), namesOf(source));
 }
 
+TEST(DeviceSequence, ProjectFileKeepsEmbeddedActionLists) {
+    std::string xml = deviceSequenceXmlWithActionLists();
+    const auto at = xml.rfind("</Root>");
+    ASSERT_NE(at, std::string::npos);
+    const std::string foreign = "<ActionList name=\"custom_definition\"/>";
+    xml.insert(at, foreign);
+
+    auto document = ConfigDocument::fromXml(xml, "1100");
+    ASSERT_TRUE(document) << document.error().message;
+    const auto json = document->toProjectJson();
+    ASSERT_TRUE(json) << json.error().message;
+    EXPECT_NE(json->find("embeddedActionLists"), std::string::npos)
+        << "проект v2 хранит вложенные определения отдельно";
+
+    auto reopened = ConfigDocument::fromProjectJson(*json);
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    harmony::test::TempFolder temp("embedded-project");
+    ASSERT_TRUE(reopened->saveAs(temp.path()));
+    const std::string saved = harmony::test::readText(temp.path() / "UserConfiguration.xml");
+    EXPECT_NE(saved.find("custom_definition"), std::string::npos)
+        << "вложенное определение пережило проект";
+}
+
 // Регрессия на настоящих пакетах (dumps/, не в git — правило 19): экспорт без правок
-// повторяет архив байт в байт, включая файлы, которых программа не знает. Файлы,
-// которые программа отвергает (повреждённый контейнер), здесь не проверяются: их
-// проверяет ezhexTest.
-TEST(DeviceSequence, RealDumpExportIsByteForByte) {
+// сохраняет набор файлов и их содержимое, включая файлы, которых программа не знает.
+// P9: UserConfiguration.xml больше не хранится текстом, поэтому сравнивается модель,
+// остальные файлы — по-прежнему байт в байт. Файлы, которые программа отвергает
+// (повреждённый контейнер), проверяет ezhexTest.
+TEST(DeviceSequence, RealDumpExportKeepsEveryFileAndConfiguration) {
     std::vector<std::filesystem::path> dumps = harmony::test::dumpFiles("EZHex", "*.EZHex");
     const auto sequence = harmony::test::dumpFiles("Json/1100", "*.EZHex");
     dumps.insert(dumps.end(), sequence.begin(), sequence.end());
@@ -609,14 +641,20 @@ TEST(DeviceSequence, RealDumpExportIsByteForByte) {
         const auto container = harmony::formats::parseEzHex(source);
         const auto written = harmony::formats::parseEzHex(*exported);
         EXPECT_TRUE(written->identity.sameModel(container->identity)) << path.string();
-        EXPECT_EQ(written->header, container->header) << path.string();
-
-        // Неизменённый пакет собирается обратно целиком: порядок записей, права, сжатие, время.
-        EXPECT_EQ(written->payload, container->payload) << path.string();
 
         const harmony::formats::ZipArchive after = sourceArchive(*exported);
         EXPECT_EQ(namesOf(after), namesOf(before)) << path.string();
         for (const auto& entry : before.entries) {
+            if (entry.name == "userconfig/UserConfiguration.xml") {
+                const auto expected = harmony::formats::parseUserConfiguration(
+                    textOfContent(before, entry.name));
+                const auto actual = harmony::formats::parseUserConfiguration(
+                    textOfContent(after, entry.name));
+                ASSERT_TRUE(expected) << path.string() << ": " << expected.error().message;
+                ASSERT_TRUE(actual) << path.string() << ": " << actual.error().message;
+                EXPECT_EQ(normalized(*actual), normalized(*expected)) << path.string();
+                continue;
+            }
             EXPECT_EQ(contentOf(after, entry.name), contentOf(before, entry.name))
                 << path.string() << " " << entry.name;
         }

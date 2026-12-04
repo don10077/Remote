@@ -208,6 +208,24 @@ TEST(ConfigCheck, BrokenSoftButtonIsRemoved) {
     EXPECT_EQ(document.fixProblem(copy).error().code, ErrorCode::NotFound); // уже исправлено
 }
 
+TEST(ConfigCheck, LastButtonOnAPageLeavesNoPage) {
+    // У ресивера одна экранная кнопка; команда переименована — кнопка битая и уходит вместе
+    // со страницей, где больше нечего показывать.
+    auto document = open(replaceIn(kConfigXml, "Device", kReceiverId, "<Name>VolumeUp</Name>",
+                                   "<Name>VolumeUpX</Name>"));
+    const auto problems = document.check();
+    const auto* broken = problem(problems, Problem::Fix::RemoveSoftButton);
+    ASSERT_NE(broken, nullptr);
+    EXPECT_EQ(broken->id, kReceiverId);
+
+    const auto fixed = document.fixProblem(*broken);
+    ASSERT_TRUE(fixed) << fixed.error().message;
+    const auto* device = document.model().findDevice(kReceiverId);
+    ASSERT_NE(device, nullptr);
+    ASSERT_EQ(device->controlGroups.size(), 1U);
+    EXPECT_EQ(device->controlGroups.front().name, "HardButtons");
+}
+
 TEST(ConfigCheck, SecondSoftButtonOnOnePlaceIsMoved) {
     // Кнопка с места 2 — на место 1, где уже есть кнопка.
     auto document = open(replaceIn(kConfigXml, "Activity", kActivityId, "<Position>2</Position>",
@@ -238,6 +256,23 @@ TEST(ConfigCheck, BrokenStartStepsAreRemoved) {
     EXPECT_TRUE(document.check().empty());
     // Шаги выбора входа остались.
     EXPECT_EQ(document.model().findActivity(kActivityId)->inputs.size(), 1U);
+}
+
+TEST(ConfigCheck, RemovingTheInputStepRemovesTheInputItCameFrom) {
+    // Единственный вход активности — производный от шага SetValue/Input; шаг обращён
+    // к устройству, которого нет.
+    auto document = open(replaceIn(kConfigXml, "Activity", kActivityId,
+                                   "<Parameter name=\"DeviceId\">100</Parameter>",
+                                   "<Parameter name=\"DeviceId\">12345</Parameter>"));
+    const auto problems = document.check();
+    const auto* broken = problem(problems, Problem::Fix::RemoveBrokenSteps);
+    ASSERT_NE(broken, nullptr);
+    EXPECT_EQ(errors(problems), 1U) << "ошибка на шаг, роли и питание не трогаем";
+
+    ASSERT_TRUE(document.fixProblem(*broken));
+    // Убран шаг — убран и вход, который из него получился.
+    EXPECT_TRUE(document.model().findActivity(kActivityId)->inputs.empty());
+    EXPECT_TRUE(document.check().empty());
 }
 
 TEST(ConfigCheck, UsedDeviceIsSwitchedOn) {

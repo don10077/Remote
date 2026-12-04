@@ -53,11 +53,7 @@ ActionRef splitAction(const std::string& actionId) {
     return {actionId.substr(0, first), actionId.substr(first + 1, last - first - 1)};
 }
 
-/// Параметр операции <Parameter name="…">.
-std::string parameter(pugi::xml_node operation, const char* name) {
-    return std::string(
-        detail::textOf(operation.find_child_by_attribute("Parameter", "name", name)));
-}
+using detail::modelParameter;
 
 std::string lower(std::string text) {
     for (char& c : text) {
@@ -102,20 +98,6 @@ std::vector<const model::Button*> hardButtons(const std::vector<model::ControlGr
     return out;
 }
 
-/// Все <Operation> внутри узла (на любой глубине).
-std::vector<pugi::xml_node> operations(pugi::xml_node node) {
-    std::vector<pugi::xml_node> out;
-    for (pugi::xml_node child : node.children()) {
-        if (std::string_view(child.name()) == "Operation") {
-            out.push_back(child);
-        } else {
-            auto inner = operations(child);
-            out.insert(out.end(), inner.begin(), inner.end());
-        }
-    }
-    return out;
-}
-
 /**
  * @brief Собирает проблемы документа: по одному методу на правило.
  *
@@ -125,8 +107,7 @@ std::vector<pugi::xml_node> operations(pugi::xml_node node) {
  */
 class Checker {
 public:
-    Checker(const ConfigDocument& document, pugi::xml_node root)
-        : document_(document), config_(document.model()), root_(root) {}
+    explicit Checker(const ConfigDocument& document) : document_(document), config_(document.model()) {}
 
     std::vector<Problem> run() {
         checkDeviceLimit();
@@ -318,30 +299,39 @@ private:
 
     /// Питание и входы: команды, которые пульт шлёт, включая и переключая устройство.
     void checkDeviceStates(const model::Device& device, const std::string& name) {
-        const pugi::xml_node node = detail::findById(root_, "Device", device.id);
+        auto hasGroup = [](const model::DeviceState& state, std::string_view groupName) {
+            return std::ranges::any_of(state.groups, [groupName](const model::StateActionGroup& group) {
+                return group.name == groupName;
+            });
+        };
 
         // Прошивка (State.lua) читает RelativeActions и только иначе — DiscreteActions:
         // при обоих прямой выбор (входа, «вкл»/«выкл») молча не используется.
-        for (const pugi::xml_node state : node.child("States").children("State")) {
-            if (state.child("RelativeActions") && state.child("DiscreteActions")) {
-                const std::string stateName(detail::textOf(state.child("Id")));
-                warning(Problem::Where::Device, device.id, say("%1 · %2", {name, stateName}),
+        for (const auto& state : device.states) {
+            if (hasGroup(state, "RelativeActions") && hasGroup(state, "DiscreteActions")) {
+                warning(Problem::Where::Device, device.id, say("%1 · %2", {name, state.id}),
                         say("the state has both step-by-step and direct actions: the remote uses only "
                             "the step-by-step ones, direct selection is ignored"));
             }
         }
         std::set<std::string> missing;
-        for (const pugi::xml_node operation : operations(node.child("States"))) {
-            if (detail::textOf(operation.child("Name")) != "SendCommand") {
-                continue;
-            }
-            const std::string command = parameter(operation, "Command");
-            const std::string target = parameter(operation, "DeviceId");
-            if ((target == device.id || target.empty()) && !hasCommand(device.id, command) &&
-                missing.insert(command).second) {
-                error(Problem::Where::Device, device.id, say("%1 · power and inputs", {name}),
-                      say("power or input switching sends “%1”, the device has no such command",
-                          {command}));
+        for (const auto& state : device.states) {
+            for (const auto& group : state.groups) {
+                for (const auto& action : group.actions) {
+                    for (const auto& step : action.steps) {
+                        if (step.operation != "SendCommand") {
+                            continue;
+                        }
+                        const std::string command = modelParameter(step, "Command");
+                        const std::string target = modelParameter(step, "DeviceId");
+                        if ((target == device.id || target.empty()) && !hasCommand(device.id, command) &&
+                            missing.insert(command).second) {
+                            error(Problem::Where::Device, device.id, say("%1 · power and inputs", {name}),
+                                  say("power or input switching sends “%1”, the device has no such command",
+                                      {command}));
+                        }
+                    }
+                }
             }
         }
     }
@@ -561,25 +551,22 @@ private:
 
     /// Шаги запуска: команды несуществующим устройствам и командам.
     void checkStartSteps(const model::Activity& activity, const std::string& name) {
-        const pugi::xml_node node = detail::findById(root_, "Activity", activity.id);
         bool reported = false;
-        for (const pugi::xml_node action : node.child("EnterActions").children("Action")) {
-            const pugi::xml_node operation = action.child("Operation");
-            const std::string device = parameter(operation, "DeviceId");
+        for (const auto& step : activity.steps) {
+            const std::string device = modelParameter(step, "DeviceId");
             if (device.empty() || reported) {
                 continue;
             }
-            const std::string_view kind = detail::textOf(operation.child("Name"));
             if (config_.findDevice(device) == nullptr) {
                 error(Problem::Where::Activity, activity.id, say("%1 · start", {name}),
                       say("a start step is addressed to a device that was deleted"))
                     .fix = Problem::Fix::RemoveBrokenSteps;
                 reported = true;
-            } else if (kind == "SendCommand" &&
-                       !hasCommand(device, parameter(operation, "Command"))) {
+            } else if (step.operation == "SendCommand" &&
+                       !hasCommand(device, modelParameter(step, "Command"))) {
                 error(Problem::Where::Activity, activity.id, say("%1 · start", {name}),
                       say("a start step sends “%1”, %2 has no such command",
-                          {parameter(operation, "Command"), deviceName(device)}))
+                          {modelParameter(step, "Command"), deviceName(device)}))
                     .fix = Problem::Fix::RemoveBrokenSteps;
                 reported = true;
             }
@@ -786,34 +773,42 @@ private:
 
     const ConfigDocument& document_;
     const model::RemoteConfig& config_;
-    pugi::xml_node root_;
     std::vector<Problem> problems_;
 };
 
-/// Узел владельца кнопок проблемы.
-pugi::xml_node ownerNode(pugi::xml_node root, const Problem& problem) {
-    return detail::findById(root, problem.where == Problem::Where::Device ? "Device" : "Activity",
-                            problem.id);
+/// Кнопки владельца проблемы в модели; пусто — владельца нет.
+std::vector<model::ControlGroup>* ownerGroups(model::RemoteConfig& config, const Problem& problem) {
+    if (problem.where == Problem::Where::Device) {
+        model::Device* device = config.findDevice(problem.id);
+        return device != nullptr ? &device->controlGroups : nullptr;
+    }
+    for (auto& activity : config.activities) {
+        if (activity.id == problem.id) {
+            return &activity.controlGroups;
+        }
+    }
+    return nullptr;
 }
 
-/// Экранные кнопки владельца в дереве (все группы, кроме аппаратных).
-std::vector<pugi::xml_node> softNodes(pugi::xml_node owner) {
-    std::vector<pugi::xml_node> out;
-    for (pugi::xml_node group : owner.child("Presentation").children("ControlGroup")) {
-        if (std::string_view(group.attribute("name").value()) != kHardGroup) {
-            for (pugi::xml_node button : group.children("Button")) {
-                out.push_back(button);
-            }
+/// Активность проблемы в модели; пусто — активности нет.
+model::Activity* ownerActivity(model::RemoteConfig& config, const Problem& problem) {
+    for (auto& activity : config.activities) {
+        if (activity.id == problem.id) {
+            return &activity;
+        }
+    }
+    return nullptr;
+}
+
+/// Экранные группы владельца: все, кроме аппаратных.
+std::vector<model::ControlGroup*> softGroups(std::vector<model::ControlGroup>& groups) {
+    std::vector<model::ControlGroup*> out;
+    for (auto& group : groups) {
+        if (group.name != kHardGroup) {
+            out.push_back(&group);
         }
     }
     return out;
-}
-
-/// Убирает группу кнопок, если в ней не осталось кнопок.
-void dropIfEmpty(pugi::xml_node group) {
-    if (group && !group.child("Button")) {
-        group.parent().remove_child(group);
-    }
 }
 
 /// Исправлять нечего: проблему уже убрала другая правка.
@@ -831,15 +826,27 @@ bool commandExists(const model::RemoteConfig& config, const std::string& actionI
 /// Fix::RemoveSoftButton: убрать последнюю кнопку на этом месте, команды которой не существует.
 Result<void> fixRemoveSoftButton(ConfigDocument::Impl& impl, const Problem& problem) {
     const model::RemoteConfig& config = impl.model;
-    return detail::mutate(impl, [&](pugi::xml_node root) -> Result<void> {
-        const auto buttons = softNodes(ownerNode(root, problem));
-        for (auto it = buttons.rbegin(); it != buttons.rend(); ++it) {
-            if (it->child("Position").text().as_int(-1) == problem.softPosition &&
-                !commandExists(config, std::string(detail::textOf(it->child("ActionId"))))) {
-                pugi::xml_node group = it->parent();
-                group.remove_child(*it);
-                dropIfEmpty(group);
-                return {};
+    return detail::mutateModel(impl, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* owner = ownerGroups(updated, problem);
+        if (owner == nullptr) {
+            return alreadyGone();
+        }
+        const auto groups = softGroups(*owner);
+        for (auto it = groups.rbegin(); it != groups.rend(); ++it) {
+            auto& group = **it;
+            for (std::size_t index = group.buttons.size(); index-- > 0;) {
+                if (group.buttons[index].position == problem.softPosition &&
+                    !commandExists(config, group.buttons[index].actionId)) {
+                    group.buttons.erase(group.buttons.begin() + static_cast<std::ptrdiff_t>(index));
+                    if (group.buttons.empty()) {
+                        // Пустую группу писатель не показывает: в модели её тоже нет.
+                        owner->erase(std::ranges::find_if(*owner,
+                                                          [&group](const model::ControlGroup& item) {
+                                                              return &item == &group;
+                                                          }));
+                    }
+                    return {};
+                }
             }
         }
         return alreadyGone();
@@ -848,12 +855,18 @@ Result<void> fixRemoveSoftButton(ConfigDocument::Impl& impl, const Problem& prob
 
 /// Fix::MoveSoftButton: вторую кнопку на этом месте — на место @p free.
 Result<void> fixMoveSoftButton(ConfigDocument::Impl& impl, const Problem& problem, int free) {
-    return detail::mutate(impl, [&](pugi::xml_node root) -> Result<void> {
+    return detail::mutateModel(impl, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* owner = ownerGroups(updated, problem);
+        if (owner == nullptr) {
+            return alreadyGone();
+        }
         int seen = 0;
-        for (pugi::xml_node button : softNodes(ownerNode(root, problem))) {
-            if (button.child("Position").text().as_int(-1) == problem.softPosition && ++seen == 2) {
-                button.child("Position").text() = free;
-                return {};
+        for (model::ControlGroup* group : softGroups(*owner)) {
+            for (auto& button : group->buttons) {
+                if (button.position == problem.softPosition && ++seen == 2) {
+                    button.position = free;
+                    return {};
+                }
             }
         }
         return alreadyGone();
@@ -863,50 +876,64 @@ Result<void> fixMoveSoftButton(ConfigDocument::Impl& impl, const Problem& proble
 /// Fix::RemoveBrokenSteps: убрать шаги запуска удалённым устройствам и несуществующих команд.
 Result<void> fixRemoveBrokenSteps(ConfigDocument::Impl& impl, const Problem& problem) {
     const model::RemoteConfig& config = impl.model;
-    return detail::mutate(impl, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node enter = ownerNode(root, problem).child("EnterActions");
+    return detail::mutateModel(impl, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Activity* activity = ownerActivity(updated, problem);
+        if (activity == nullptr) {
+            return alreadyGone();
+        }
         int removed = 0;
-        for (pugi::xml_node action = enter.child("Action"); action;) {
-            const pugi::xml_node next = action.next_sibling("Action");
-            const pugi::xml_node operation = action.child("Operation");
-            const std::string device = parameter(operation, "DeviceId");
+        for (auto step = activity->steps.begin(); step != activity->steps.end();) {
+            const std::string device = detail::modelParameter(*step, "DeviceId");
             const model::Device* target = config.findDevice(device);
             const bool broken = !device.empty() &&
                                 (target == nullptr ||
-                                 (detail::textOf(operation.child("Name")) == "SendCommand" &&
-                                  target->findCommand(parameter(operation, "Command")) == nullptr));
+                                 (step->operation == "SendCommand" &&
+                                  target->findCommand(detail::modelParameter(*step, "Command")) == nullptr));
             if (broken) {
-                enter.remove_child(action);
+                step = activity->steps.erase(step);
                 ++removed;
+            } else {
+                ++step;
             }
-            action = next;
         }
-        return removed == 0 ? alreadyGone() : Result<void>{};
+        if (removed == 0) {
+            return alreadyGone();
+        }
+        // Входы активности — производные от шагов: их нужно пересобрать.
+        detail::syncActivityInputs(*activity);
+        return Result<void>{};
     });
 }
 
 /// Fix::RemoveDeleted: убрать из питания и ролей активности устройства, которых нет.
 Result<void> fixRemoveDeleted(ConfigDocument::Impl& impl, const Problem& problem) {
     const model::RemoteConfig& config = impl.model;
-    return detail::mutate(impl, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = ownerNode(root, problem);
+    return detail::mutateModel(impl, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Activity* activity = ownerActivity(updated, problem);
+        if (activity == nullptr) {
+            return alreadyGone();
+        }
         int removed = 0;
-        auto removeWhere = [&](pugi::xml_node parent, const char* tag, auto deviceOf) {
-            for (pugi::xml_node node = parent.child(tag); node;) {
-                const pugi::xml_node next = node.next_sibling(tag);
-                if (config.findDevice(deviceOf(node)) == nullptr) {
-                    parent.remove_child(node);
+        auto drop = [&](std::vector<std::string>& list) {
+            for (auto it = list.begin(); it != list.end();) {
+                if (config.findDevice(*it) == nullptr) {
+                    it = list.erase(it);
                     ++removed;
+                } else {
+                    ++it;
                 }
-                node = next;
             }
         };
-        auto text = [](pugi::xml_node node) { return std::string(detail::textOf(node)); };
-        removeWhere(activity.child("Power"), "On", text);
-        removeWhere(activity.child("Power"), "Off", text);
-        removeWhere(activity, "Role", [](pugi::xml_node role) {
-            return std::string(detail::textOf(role.child("DeviceId")));
-        });
+        drop(activity->powerOn);
+        drop(activity->powerOff);
+        for (auto role = activity->roles.begin(); role != activity->roles.end();) {
+            if (config.findDevice(role->deviceId) == nullptr) {
+                role = activity->roles.erase(role);
+                ++removed;
+            } else {
+                ++role;
+            }
+        }
         return removed == 0 ? alreadyGone() : Result<void>{};
     });
 }
@@ -914,17 +941,15 @@ Result<void> fixRemoveDeleted(ConfigDocument::Impl& impl, const Problem& problem
 /// Fix::CompletePowerMap: устройства, про которые активность молчит, — выключить.
 Result<void> fixCompletePowerMap(ConfigDocument::Impl& impl, const Problem& problem) {
     const model::RemoteConfig& config = impl.model;
-    return detail::mutate(impl, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = ownerNode(root, problem);
-        const model::Activity* current = config.findActivity(problem.id);
-        if (!activity || current == nullptr) {
+    return detail::mutateModel(impl, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Activity* activity = ownerActivity(updated, problem);
+        if (activity == nullptr) {
             return makeError(ErrorCode::NotFound, "no activity %1", {problem.id});
         }
-        pugi::xml_node power = activity.child("Power") ? activity.child("Power") : activity.append_child("Power");
         for (const auto& device : config.devices) {
-            if (std::ranges::find(current->powerOn, device.id) == current->powerOn.end() &&
-                std::ranges::find(current->powerOff, device.id) == current->powerOff.end()) {
-                detail::appendText(power, "Off", device.id);
+            if (std::ranges::find(activity->powerOn, device.id) == activity->powerOn.end() &&
+                std::ranges::find(activity->powerOff, device.id) == activity->powerOff.end()) {
+                activity->powerOff.push_back(device.id);
             }
         }
         return {};
@@ -954,11 +979,7 @@ std::size_t countProblems(const std::vector<Problem>& problems, Problem::Severit
 }
 
 std::vector<Problem> ConfigDocument::check() const {
-    pugi::xml_document dom;
-    if (!detail::loadDom(dom, impl_->xml)) {
-        return {}; // документ открылся, значит XML разбирается; сюда не попадаем
-    }
-    return Checker(*this, dom.child("Root")).run();
+    return Checker(*this).run();
 }
 
 Result<void> ConfigDocument::fixProblem(const Problem& problem) {

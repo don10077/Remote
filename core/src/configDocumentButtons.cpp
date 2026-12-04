@@ -2,17 +2,9 @@
  * @file configDocumentButtons.cpp
  * @brief Правка кнопок активности или устройства: аппаратные кнопки пульта и кнопки на экране.
  *
- * В XML активности (у устройства — так же):
- * @code
- * <Presentation><Label>…</Label>
- *   <ControlGroup name="Misc">          ← экранные кнопки
- *     <Button><Label>Субтитры</Label><Position>1</Position><ActionId>…</ActionId></Button>
- *   </ControlGroup>
- *   <ControlGroup name="HardButtons">   ← аппаратные кнопки
- *     <Button name="Menu"><Label></Label><ActionId>92555930_Menu_Hold</ActionId></Button>
- *   </ControlGroup>
- * </Presentation>
- * @endcode
+ * В модели владелец кнопок — устройство или активность, группы кнопок —
+ * `ControlGroup` (экранные и аппаратные), кнопка — `Button`: имя клавиши или место на экране,
+ * подпись, значок и действие «<устройство>_<команда>_<модификатор>».
  */
 
 #include "configDocumentImpl.h"
@@ -26,76 +18,74 @@ namespace harmony {
 
 namespace {
 
-using detail::appendText;
-
 constexpr const char* kSoftGroup = "Misc";
 constexpr const char* kHardGroup = "HardButtons";
 
-/// Элемент владельца кнопок (<Activity> или <Device>); ошибка, если его нет.
-Result<pugi::xml_node> findOwner(pugi::xml_node root, const ButtonOwner& owner) {
-    pugi::xml_node node = detail::findById(root, owner.isDevice() ? "Device" : "Activity", owner.id);
-    if (!node) {
-        return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
-                                : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
+/// Группы кнопок владельца в модели; пусто — владельца нет.
+std::vector<model::ControlGroup>* ownerGroups(model::RemoteConfig& config, const ButtonOwner& owner) {
+    if (owner.isDevice()) {
+        model::Device* device = config.findDevice(owner.id);
+        return device != nullptr ? &device->controlGroups : nullptr;
     }
-    return node;
+    for (auto& activity : config.activities) {
+        if (activity.id == owner.id) {
+            return &activity.controlGroups;
+        }
+    }
+    return nullptr;
 }
 
 /// Группа кнопок; @p create — создать, если нет (экранные — перед аппаратными).
-pugi::xml_node group(pugi::xml_node owner, const char* name, bool create) {
-    pugi::xml_node presentation = owner.child("Presentation");
-    if (!presentation) {
-        if (!create) {
-            return {};
-        }
-        // У активности Presentation идёт после Properties, у устройства — после Model.
-        pugi::xml_node after = owner.child("Properties") ? owner.child("Properties") : owner.child("Model");
-        presentation = after ? owner.insert_child_after("Presentation", after) : owner.append_child("Presentation");
-    }
-    if (pugi::xml_node found = presentation.find_child_by_attribute("ControlGroup", "name", name)) {
-        return found;
+model::ControlGroup* group(std::vector<model::ControlGroup>& groups, const std::string& name, bool create) {
+    auto found = std::ranges::find(groups, name, &model::ControlGroup::name);
+    if (found != groups.end()) {
+        return &*found;
     }
     if (!create) {
-        return {};
+        return nullptr;
     }
-    pugi::xml_node hard = presentation.find_child_by_attribute("ControlGroup", "name", kHardGroup);
-    pugi::xml_node created = std::string_view(name) == kSoftGroup && hard
-                                 ? presentation.insert_child_before("ControlGroup", hard)
-                                 : presentation.append_child("ControlGroup");
-    created.append_attribute("name") = name;
-    return created;
+    auto hard = std::ranges::find(groups, kHardGroup, &model::ControlGroup::name);
+    if (name == kSoftGroup && hard != groups.end()) {
+        return &*groups.insert(hard, model::ControlGroup{name, {}});
+    }
+    return &*groups.insert(groups.end(), model::ControlGroup{name, {}});
+}
+
+/// Аппаратная кнопка в группе по имени; пусто — такой кнопки нет.
+model::Button* hardButton(model::ControlGroup& controlGroup, const std::string& key) {
+    auto found = std::ranges::find_if(controlGroup.buttons, [&key](const model::Button& button) {
+        return button.name == key;
+    });
+    return found == controlGroup.buttons.end() ? nullptr : &*found;
+}
+
+/// Экранная кнопка по месту на экране; пусто — такой кнопки нет.
+model::Button* softButton(model::ControlGroup& controlGroup, int position) {
+    auto found = std::ranges::find_if(controlGroup.buttons, [position](const model::Button& button) {
+        return button.position == position;
+    });
+    return found == controlGroup.buttons.end() ? nullptr : &*found;
 }
 
 /// Убирает группу, если в ней не осталось кнопок.
-void dropIfEmpty(pugi::xml_node controlGroup) {
-    if (controlGroup && !controlGroup.child("Button")) {
-        controlGroup.parent().remove_child(controlGroup);
+void dropIfEmpty(std::vector<model::ControlGroup>& groups, model::ControlGroup& controlGroup) {
+    if (!controlGroup.buttons.empty()) {
+        return;
+    }
+    auto found = std::ranges::find_if(groups, [&controlGroup](const model::ControlGroup& item) {
+        return &item == &controlGroup;
+    });
+    if (found != groups.end()) {
+        groups.erase(found);
     }
 }
 
-/// Аппаратная кнопка в группе по имени.
-pugi::xml_node hardButton(pugi::xml_node controlGroup, const std::string& key) {
-    return controlGroup ? controlGroup.find_child_by_attribute("Button", "name", key.c_str()) : pugi::xml_node();
-}
-
-/// Экранная кнопка по месту на экране.
-pugi::xml_node softButton(pugi::xml_node controlGroup, int position) {
-    for (pugi::xml_node button : controlGroup.children("Button")) {
-        if (button.child("Position").text().as_int(-1) == position) {
-            return button;
-        }
-    }
-    return {};
-}
-
-/// Задаёт текст элемента, создавая его при необходимости (перед @p before).
-void setText(pugi::xml_node parent, const char* name, const std::string& text, const char* before = nullptr) {
-    pugi::xml_node node = parent.child(name);
-    if (!node) {
-        pugi::xml_node next = before != nullptr ? parent.child(before) : pugi::xml_node();
-        node = next ? parent.insert_child_before(name, next) : parent.append_child(name);
-    }
-    node.text() = text.c_str();
+/// Команда из имени действия «<устройство>_<команда>_<модификатор>».
+std::string commandOf(const std::string& actionId) {
+    const auto first = actionId.find('_');
+    const auto last = actionId.rfind('_');
+    return first != std::string::npos && last > first ? actionId.substr(first + 1, last - first - 1)
+                                                      : actionId;
 }
 
 /**
@@ -133,29 +123,6 @@ Result<std::string> actionFor(const model::RemoteConfig& config, const ButtonOwn
 
 } // namespace
 
-namespace detail {
-
-void appendHardButton(pugi::xml_node owner, const std::string& key, const std::string& deviceId,
-                      const std::string& command) {
-    pugi::xml_node button = group(owner, kHardGroup, true).append_child("Button");
-    button.append_attribute("name") = key.c_str();
-    appendText(button, "Label", "");
-    appendText(button, "ActionId", deviceId + "_" + command + "_Hold");
-}
-
-void appendSoftButton(pugi::xml_node owner, int position, const std::string& label, const std::string& deviceId,
-                      const std::string& command, std::string_view modifier, const std::string& icon) {
-    pugi::xml_node button = group(owner, kSoftGroup, true).append_child("Button");
-    appendText(button, "Label", label);
-    if (!icon.empty()) {
-        appendText(button, "Icon", icon);
-    }
-    appendText(button, "Position", std::to_string(position));
-    appendText(button, "ActionId", deviceId + "_" + command + "_" + std::string(modifier));
-}
-
-} // namespace detail
-
 Result<void> ConfigDocument::setHardButton(const ButtonOwner& owner, const std::string& key,
                                            const std::string& deviceId, const std::string& command) {
     if (key.empty()) {
@@ -169,27 +136,32 @@ Result<void> ConfigDocument::setHardButton(const ButtonOwner& owner, const std::
         }
         action = std::move(*checked);
     }
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
+        model::ControlGroup* hard = group(*groups, kHardGroup, !action.empty());
+        if (hard == nullptr) {
+            return {}; // кнопок нет: убирать нечего
+        }
+        model::Button* button = hardButton(*hard, key);
         if (action.empty()) {
-            pugi::xml_node hard = group(*node, kHardGroup, false);
-            if (pugi::xml_node button = hardButton(hard, key)) {
-                hard.remove_child(button);
-                dropIfEmpty(hard);
+            if (button != nullptr) {
+                hard->buttons.erase(hard->buttons.begin() + (button - hard->buttons.data()));
+                dropIfEmpty(*groups, *hard);
             }
             return {};
         }
-        pugi::xml_node hard = group(*node, kHardGroup, true);
-        pugi::xml_node button = hardButton(hard, key);
-        if (!button) {
-            button = hard.append_child("Button");
-            button.append_attribute("name") = key.c_str();
-            appendText(button, "Label", "");
+        if (button == nullptr) {
+            model::Button created;
+            created.name = key;
+            created.actionId = action;
+            hard->buttons.push_back(created);
+            return {};
         }
-        setText(button, "ActionId", action);
+        button->actionId = action;
         return {};
     });
 }
@@ -199,33 +171,40 @@ Result<void> ConfigDocument::moveHardButton(const ButtonOwner& owner, const std:
     if (fromKey == toKey) {
         return {};
     }
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
-        pugi::xml_node hard = group(*node, kHardGroup, false);
-        pugi::xml_node from = hardButton(hard, fromKey);
-        if (!from) {
+        model::ControlGroup* hard = group(*groups, kHardGroup, false);
+        if (hard == nullptr) {
             return makeError(ErrorCode::NotFound, "button %1 has no assignment", {fromKey});
         }
-        const std::string action = from.child("ActionId").text().get();
-        pugi::xml_node to = hardButton(hard, toKey);
-        if (!to) {
-            to = hard.append_child("Button");
-            to.append_attribute("name") = toKey.c_str();
-            appendText(to, "Label", "");
-        } else if (!copy) {
-            // Перенос на занятую кнопку — обмен, как у экранных: прежнее назначение не теряется.
-            const std::string previous = to.child("ActionId").text().get();
-            setText(to, "ActionId", action);
-            setText(from, "ActionId", previous);
+        model::Button* from = hardButton(*hard, fromKey);
+        if (from == nullptr) {
+            return makeError(ErrorCode::NotFound, "button %1 has no assignment", {fromKey});
+        }
+        const std::string action = from->actionId;
+        model::Button* to = hardButton(*hard, toKey);
+        if (to == nullptr) {
+            model::Button created;
+            created.name = toKey;
+            created.actionId = action;
+            hard->buttons.push_back(created);
+            if (!copy) {
+                std::erase_if(hard->buttons, [&](const model::Button& item) { return item.name == fromKey; });
+            }
             return {};
         }
-        setText(to, "ActionId", action);
         if (!copy) {
-            hard.remove_child(from);
+            // Перенос на занятую кнопку — обмен, как у экранных: прежнее назначение не теряется.
+            const std::string previous = to->actionId;
+            to->actionId = action;
+            from->actionId = previous;
+            return {};
         }
+        to->actionId = action;
         return {};
     });
 }
@@ -240,88 +219,80 @@ Result<void> ConfigDocument::setSoftButton(const ButtonOwner& owner, int positio
     if (!action) {
         return std::unexpected(std::move(action.error()));
     }
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
-        pugi::xml_node soft = group(*node, kSoftGroup, true);
-        pugi::xml_node button = softButton(soft, position);
-        if (!button) {
-            button = soft.append_child("Button");
-            appendText(button, "Label", "");
-            appendText(button, "Position", std::to_string(position));
+        model::ControlGroup* soft = group(*groups, kSoftGroup, true);
+        model::Button* button = softButton(*soft, position);
+        if (button == nullptr) {
+            model::Button created;
+            created.position = position;
+            created.actionId = *action;
+            soft->buttons.push_back(created);
+            button = &soft->buttons.back();
         }
         // Подпись вместо значка; без подписи — значок, а если его нет — имя команды.
         if (!label.empty()) {
-            button.remove_child("Icon");
-            button.child("Label").text() = label.c_str();
-        } else if (!button.child("Icon") && detail::textOf(button.child("Label")).empty()) {
-            button.child("Label").text() = command.c_str();
+            button->icon.clear();
+            button->label = label;
+        } else if (button->icon.empty() && button->label.empty()) {
+            button->label = command;
         }
-        setText(button, "ActionId", *action);
+        button->actionId = *action;
         return {};
     });
 }
 
-Result<void> ConfigDocument::setSoftButtonIcon(const ButtonOwner& owner, int position, const std::string& icon) {
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+Result<void> ConfigDocument::setSoftButtonIcon(const ButtonOwner& owner, int position,
+                                               const std::string& icon) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
-        pugi::xml_node soft = group(*node, kSoftGroup, false);
-        pugi::xml_node button = soft ? softButton(soft, position) : pugi::xml_node();
-        if (!button) {
+        model::ControlGroup* soft = group(*groups, kSoftGroup, false);
+        model::Button* button = soft != nullptr ? softButton(*soft, position) : nullptr;
+        if (button == nullptr) {
             return makeError(ErrorCode::NotFound, "there is no button at this screen position");
         }
         // Незнакомый значок, который уже стоит в файле, не трогаем; новый — только из имён,
         // которые знает семейство модели (пустой список — мы не можем знать).
-        if (!icon.empty() && !isKnownButtonIcon(targetModel(), icon) && detail::textOf(button.child("Icon")) != icon) {
+        if (!icon.empty() && !isKnownButtonIcon(targetModel(), icon) && button->icon != icon) {
             return makeError(ErrorCode::Format, "the remote has no icon “%1”: the button would be blank", {icon});
         }
-        pugi::xml_node label = button.child("Label");
-        if (!label) {
-            label = button.prepend_child("Label");
-        }
         if (icon.empty()) {
-            button.remove_child("Icon");
-            if (detail::textOf(label).empty()) {
+            button->icon.clear();
+            if (button->label.empty()) {
                 // Без значка и подписи кнопка пустая: подписываем командой.
-                const std::string action(detail::textOf(button.child("ActionId")));
-                const auto first = action.find('_');
-                const auto last = action.rfind('_');
-                const std::string text = first != std::string::npos && last > first
-                                             ? action.substr(first + 1, last - first - 1)
-                                             : action;
-                label.text() = text.c_str();
+                button->label = commandOf(button->actionId);
             }
             return {};
         }
         // Как в файлах пульта: <Label></Label><Icon>…</Icon><Position>…
-        label.text() = std::string(detail::kEmptyText).c_str();
-        pugi::xml_node iconNode = button.child("Icon");
-        if (!iconNode) {
-            iconNode = button.insert_child_after("Icon", label);
-        }
-        iconNode.text() = icon.c_str();
+        button->label.clear();
+        button->icon = icon;
         return {};
     });
 }
 
 Result<void> ConfigDocument::removeSoftButton(const ButtonOwner& owner, int position) {
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
-        pugi::xml_node soft = group(*node, kSoftGroup, false);
-        pugi::xml_node button = soft ? softButton(soft, position) : pugi::xml_node();
-        if (!button) {
+        model::ControlGroup* soft = group(*groups, kSoftGroup, false);
+        model::Button* button = soft != nullptr ? softButton(*soft, position) : nullptr;
+        if (button == nullptr) {
             return makeError(ErrorCode::NotFound, "there is no button at this screen position");
         }
-        soft.remove_child(button);
-        dropIfEmpty(soft);
+        soft->buttons.erase(soft->buttons.begin() + (button - soft->buttons.data()));
+        dropIfEmpty(*groups, *soft);
         return {};
     });
 }
@@ -333,20 +304,21 @@ Result<void> ConfigDocument::moveSoftButton(const ButtonOwner& owner, int from, 
     if (from == to) {
         return {};
     }
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto node = findOwner(root, owner);
-        if (!node) {
-            return std::unexpected(std::move(node.error()));
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        std::vector<model::ControlGroup>* groups = ownerGroups(updated, owner);
+        if (groups == nullptr) {
+            return owner.isDevice() ? makeError(ErrorCode::NotFound, "no device %1", {owner.id})
+                                    : makeError(ErrorCode::NotFound, "no activity %1", {owner.id});
         }
-        pugi::xml_node soft = group(*node, kSoftGroup, false);
-        pugi::xml_node moving = soft ? softButton(soft, from) : pugi::xml_node();
-        if (!moving) {
+        model::ControlGroup* soft = group(*groups, kSoftGroup, false);
+        model::Button* moving = soft != nullptr ? softButton(*soft, from) : nullptr;
+        if (moving == nullptr) {
             return makeError(ErrorCode::NotFound, "there is no button at this screen position");
         }
-        if (pugi::xml_node other = softButton(soft, to)) {
-            other.child("Position").text() = from; // место занято — меняемся
+        if (model::Button* other = softButton(*soft, to)) {
+            other->position = from; // место занято — меняемся
         }
-        moving.child("Position").text() = to;
+        moving->position = to;
         return {};
     });
 }
@@ -375,75 +347,97 @@ Result<ButtonCopyReport> ConfigDocument::copyButtons(const ButtonCopy& copy) {
         return list.empty() || std::ranges::find(list, value) != list.end();
     };
     // Устройство, которому шлёт кнопка: «<устройство>_<команда>_<модификатор>».
-    auto deviceOf = [](pugi::xml_node button) {
-        const std::string action(detail::textOf(button.child("ActionId")));
-        return action.substr(0, action.find('_'));
+    auto deviceOf = [](const model::Button& button) {
+        return button.actionId.substr(0, button.actionId.find('_'));
     };
 
+    // Кнопки исходной активности — копию читаем, пока она не изменена.
+    const model::ControlGroup* sourceHard = nullptr;
+    const model::ControlGroup* sourceSoft = nullptr;
+    for (const auto& controlGroup : source->controlGroups) {
+        if (controlGroup.name == kHardGroup) {
+            sourceHard = &controlGroup;
+        } else if (controlGroup.name == kSoftGroup) {
+            sourceSoft = &controlGroup;
+        }
+    }
+
     ButtonCopyReport report;
-    auto changed = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        const pugi::xml_node from = detail::findById(root, "Activity", copy.fromActivity);
-        const pugi::xml_node fromHard = group(from, kHardGroup, false);
-        const pugi::xml_node fromSoft = group(from, kSoftGroup, false);
+    auto changed = detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
         for (const auto& [id, devices] : poweredOn) {
-            pugi::xml_node to = detail::findById(root, "Activity", id);
-            auto works = [&](pugi::xml_node button) {
+            model::Activity* target = nullptr;
+            for (auto& activity : updated.activities) {
+                if (activity.id == id) {
+                    target = &activity;
+                    break;
+                }
+            }
+            auto works = [&](const model::Button& button) {
                 return std::ranges::find(devices, deviceOf(button)) != devices.end();
             };
             bool touched = false;
-            if (copy.hard && fromHard) {
-                for (const pugi::xml_node button : fromHard.children("Button")) {
-                    const std::string key = button.attribute("name").value();
-                    if (!wanted(copy.hardKeys, key)) {
+            if (copy.hard && sourceHard != nullptr) {
+                for (const model::Button& button : sourceHard->buttons) {
+                    if (!wanted(copy.hardKeys, button.name) || !works(button)) {
+                        if (wanted(copy.hardKeys, button.name)) {
+                            ++report.skipped;
+                        }
                         continue;
                     }
-                    if (!works(button)) {
-                        ++report.skipped;
-                        continue;
-                    }
-                    pugi::xml_node hard = group(to, kHardGroup, true);
-                    pugi::xml_node existing = hardButton(hard, key);
-                    if (existing && !copy.replace) {
+                    model::ControlGroup* hard = group(target->controlGroups, kHardGroup, true);
+                    auto existing = std::ranges::find_if(hard->buttons, [&button](const model::Button& item) {
+                        return item.name == button.name;
+                    });
+                    if (existing != hard->buttons.end() && !copy.replace) {
                         ++report.kept;
                         continue;
                     }
-                    if (existing) {
-                        hard.insert_copy_before(button, existing);
-                        hard.remove_child(existing);
+                    if (existing != hard->buttons.end()) {
+                        const auto at = existing - hard->buttons.begin();
+                        hard->buttons.insert(hard->buttons.begin() + at, button);
+                        hard->buttons.erase(hard->buttons.begin() + at + 1);
                     } else {
-                        hard.append_copy(button);
+                        hard->buttons.push_back(button);
                     }
                     ++report.hard;
                     touched = true;
                 }
             }
-            if (copy.soft && fromSoft) {
-                for (const pugi::xml_node button : fromSoft.children("Button")) {
-                    const int position = button.child("Position").text().as_int(-1);
-                    if (!wanted(copy.softPositions, position)) {
+            if (copy.soft && sourceSoft != nullptr) {
+                for (const model::Button& button : sourceSoft->buttons) {
+                    if (!wanted(copy.softPositions, button.position)) {
                         continue;
                     }
                     if (!works(button)) {
                         ++report.skipped;
                         continue;
                     }
-                    pugi::xml_node soft = group(to, kSoftGroup, true);
-                    pugi::xml_node existing = softButton(soft, position);
-                    int place = position;
-                    if (existing && !copy.replace) {
+                    model::ControlGroup* soft = group(target->controlGroups, kSoftGroup, true);
+                    int place = button.position;
+                    auto existing = std::ranges::find_if(soft->buttons,
+                                                         [place](const model::Button& item) {
+                                                             return item.position == place;
+                                                         });
+                    if (existing != soft->buttons.end() && !copy.replace) {
                         // Место занято — первое свободное.
                         place = 0;
-                        while (softButton(soft, place)) {
+                        while (std::ranges::any_of(soft->buttons,
+                                                   [place](const model::Button& item) {
+                                                       return item.position == place;
+                                                   })) {
                             ++place;
                         }
-                        existing = {};
+                        existing = soft->buttons.end();
                     }
-                    pugi::xml_node placed =
-                        existing ? soft.insert_copy_before(button, existing) : soft.append_copy(button);
-                    if (existing) {
-                        soft.remove_child(existing);
+                    model::Button placed = button;
+                    placed.position = place;
+                    if (existing != soft->buttons.end()) {
+                        const auto at = existing - soft->buttons.begin();
+                        soft->buttons.insert(soft->buttons.begin() + at, placed);
+                        soft->buttons.erase(soft->buttons.begin() + at + 1);
+                    } else {
+                        soft->buttons.push_back(placed);
                     }
-                    placed.child("Position").text() = place;
                     ++report.soft;
                     touched = true;
                 }

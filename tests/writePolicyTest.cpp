@@ -69,13 +69,17 @@ TEST(WritePolicy, AllowedExactlyForWriteTestedModels) {
     EXPECT_EQ(allowed, (std::vector<std::string>{"900"}));
 }
 
-TEST(WritePolicy, XmlDocumentOfUntestedModelIsExperimental) {
-    // Формат XML и identity 14/72 (650): модель известна, формат пишется на пульт,
-    // skin совпадает — но запись на этой модели не подтверждена.
+TEST(WritePolicy, XmlDocumentOfFamilyWithoutWriterIsWrongFormat) {
+    // Формат XML и identity 14/72 (650): модель известна, skin совпадает, но 650 —
+    // семейство без UserXml-писателя. Правило 18: решение называет целевую модель и писателя.
     const auto bytes = harmony::test::zipEzHex(harmony::test::kConfigXml, {.architecture = 14, .skin = 72});
     auto document = ConfigDocument::fromEzHex(bytes, "650 xml");
     ASSERT_TRUE(document) << document.error().message;
-    EXPECT_EQ(harmony::canWriteTo(*document).verdict, harmony::WriteVerdict::Experimental);
+    const auto decision = harmony::canWriteTo(*document);
+    EXPECT_EQ(decision.verdict, harmony::WriteVerdict::WrongFormat);
+    EXPECT_NE(decision.reason.find("650"), std::string::npos) << "названа целевая модель";
+    EXPECT_NE(decision.reason.find("UserXml"), std::string::npos) << "назван писатель формата";
+    EXPECT_NE(decision.reason.find("no writer"), std::string::npos) << "сказано об отсутствии писателя";
 }
 
 TEST(WritePolicy, BinaryImportIsWrongFormat) {

@@ -15,6 +15,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace harmony {
 
@@ -25,6 +26,17 @@ enum class ConfigFormat {
     BinaryHid,  ///< Импортированный бинарный HID: редактируемый проект с сохранённым исходным образом
 };
 
+/// Имя формата для объяснения решения. UI не выбирает формат по строке (правило 6),
+/// но правило 18 должно называть обе величины — формат и целевую модель.
+inline std::string_view formatName(ConfigFormat format) {
+    switch (format) {
+    case ConfigFormat::UserXml:   return "UserXml";
+    case ConfigFormat::Hub:       return "Hub";
+    case ConfigFormat::BinaryHid: return "BinaryHid";
+    }
+    return "this document";
+}
+
 /// Что умеет формат документа. UI спрашивает эти свойства, а не строку формата (B2).
 struct BackendCapabilities {
     bool writeToRemote = false;         ///< Формат пишется на пульт; право конкретной модели решает canWriteTo().
@@ -33,6 +45,10 @@ struct BackendCapabilities {
     bool powerStateKnown = true;        ///< Известно, какие устройства включает и выключает активность.
     bool commandCodesEditable = true;   ///< ИК-код команды можно править.
     bool identityKnown = true;          ///< Формат хранит identity (архитектуру и skin); у хаба её нет.
+    bool nativeWriter = false;          ///< У формата есть писатель родного файла (P6). Без него родный
+                                        ///< файл не пишется, и причина называется (правило 18).
+    bool nativeIsSourceImage = false;   ///< Родный файл — копия исходного образа (B3): правки в него
+                                        ///< не собираются, отредактированное живёт в проекте JSON.
     bool deviceTypesFromUserXml = false; ///< Словарь имён типов (активностей и устройств) — знание
                                          ///< формата UserXml, собранное по настоящим конфигурациям этого
                                          ///< формата. Для других форматов словаря нет: программа не может

@@ -66,7 +66,7 @@ TEST(RemoteCapture, WritesSizeAndSha256OfData) {
     const RemoteCapture capture = sample();
     const auto root = nlohmann::json::parse(written(capture));
     EXPECT_EQ(root["format"], "harmony-remote-capture");
-    EXPECT_EQ(root["version"], 1);
+    EXPECT_EQ(root["version"], 2);
     EXPECT_EQ(root["data"]["container"], "ezhex");
     EXPECT_EQ(root["data"]["size"], capture.data.size());
     EXPECT_EQ(root["data"]["sha256"], sha256Hex(capture.data));
@@ -113,13 +113,83 @@ TEST(RemoteCapture, RejectsOtherFilesAndVersions) {
     EXPECT_EQ(parseRemoteCapture(R"({"format":"harmony-hub-config","version":1})").error().code, ErrorCode::Format);
     EXPECT_EQ(parseRemoteCapture("[]").error().code, ErrorCode::Format);
     auto root = nlohmann::json::parse(written(sample()));
-    root["version"] = 2;
+    root["version"] = 3;
     EXPECT_EQ(parseRemoteCapture(root.dump()).error().code, ErrorCode::Unsupported);
-    root["version"] = 1;
+    root["version"] = 2;
     root["data"]["container"] = "tar";
     EXPECT_EQ(parseRemoteCapture(root.dump()).error().code, ErrorCode::Unsupported);
     root["data"]["container"] = "raw"; // raw теперь известен: ошибки быть не должно
     EXPECT_TRUE(parseRemoteCapture(root.dump()));
+}
+
+// Версия 1 — прежний файл без проекта: читается как раньше.
+TEST(RemoteCapture, VersionOneIsStillRead) {
+    auto root = nlohmann::json::parse(written(sample()));
+    root["version"] = 1;
+    root.erase("config");
+    root.erase("target");
+    root.erase("savedUtc");
+    const auto parsed = parseRemoteCapture(root.dump());
+    ASSERT_TRUE(parsed) << parsed.error().message;
+    EXPECT_FALSE(parsed->config.has_value());
+    EXPECT_EQ(parsed->data, sample().data);
+    EXPECT_EQ(parsed->identity.skin, 99);
+}
+
+// Новый проект без пульта: нет `remote` и `data`, есть `config`.
+TEST(RemoteCapture, ProjectWithoutRemoteIsWrittenAndRead) {
+    RemoteCapture project;
+    project.createdUtc = "2026-12-03T10:00:00Z";
+    project.target = "900";
+    project.savedUtc = "2026-12-03T10:05:00Z";
+    harmony::model::RemoteConfig config;
+    config.properties = {{"version", "1.0"}};
+    harmony::model::Device device;
+    device.id = "100";
+    device.label = "Телевизор";
+    config.devices.push_back(device);
+    project.config = config;
+
+    const std::string json = written(project);
+    const auto root = nlohmann::json::parse(json);
+    EXPECT_EQ(root["version"], 2);
+    EXPECT_FALSE(root.contains("remote")) << json;
+    EXPECT_FALSE(root.contains("data")) << json;
+    EXPECT_EQ(root["target"], "900");
+    EXPECT_EQ(root["config"]["devices"][0]["label"], "Телевизор");
+
+    const auto parsed = parseRemoteCapture(json);
+    ASSERT_TRUE(parsed) << parsed.error().message;
+    EXPECT_TRUE(parsed->data.empty());
+    ASSERT_TRUE(parsed->config);
+    EXPECT_EQ(*parsed->config, config);
+}
+
+// Снятый файл с проектом: данные сохраняются побайтно, модель — целиком.
+TEST(RemoteCapture, KeepsBothDataAndProject) {
+    RemoteCapture capture = sample();
+    capture.target = "665";
+    harmony::model::RemoteConfig config;
+    config.protocolsHash = "0x8595F4FF";
+    harmony::model::Activity activity;
+    activity.id = "200";
+    config.activities.push_back(activity);
+    capture.config = config;
+
+    const auto parsed = parseRemoteCapture(written(capture));
+    ASSERT_TRUE(parsed) << parsed.error().message;
+    EXPECT_EQ(parsed->data, capture.data);
+    ASSERT_TRUE(parsed->config);
+    EXPECT_EQ(*parsed->config, config);
+    EXPECT_EQ(parsed->target, "665");
+}
+
+// Ни данных, ни проекта — файл нечего открывать.
+TEST(RemoteCapture, RejectsFileWithoutDataAndProject) {
+    EXPECT_EQ(parseRemoteCapture(R"({"format":"harmony-remote-capture","version":2})").error().code,
+              ErrorCode::Format);
+    RemoteCapture empty;
+    EXPECT_EQ(writeRemoteCapture(empty).error().code, ErrorCode::Format);
 }
 
 TEST(RemoteCapture, RawRoundTripKeepsBaseAndIdentity) {

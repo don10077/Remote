@@ -3,6 +3,7 @@
  * @brief Замена устройства в активностях и подбор команд нового устройства.
  */
 
+#include "actionLists.h"
 #include "configDocumentImpl.h"
 #include "harmony/core/deviceReplacement.h"
 #include "harmony/core/macro.h"
@@ -19,15 +20,19 @@ namespace harmony {
 
 namespace {
 
-using detail::textOf;
+using detail::modelParameter;
+using detail::syncActivityInputs;
 
-std::string parameter(pugi::xml_node operation, const char* name) {
-    return std::string(textOf(operation.find_child_by_attribute("Parameter", "name", name)));
+/// Параметр шага модели по имени; пусто — параметра нет.
+void setModelParameter(model::ActionStep& step, const std::string& name, const std::string& value) {
+    for (auto& [key, current] : step.parameters) {
+        if (key == name) {
+            current = value;
+            return;
+        }
+    }
 }
 
-void setParameter(pugi::xml_node operation, const char* name, const std::string& value) {
-    operation.find_child_by_attribute("Parameter", "name", name).text() = value.c_str();
-}
 
 /// Имя без регистра, пробелов, «_» и «-»: «Volume_Up» = «volume up» = «VolumeUp».
 std::string normalized(const std::string& name) {
@@ -85,10 +90,6 @@ ActionParts split(const std::string& actionId) {
 std::vector<std::pair<std::string, int>> ConfigDocument::usedDeviceCommands(
     const std::string& deviceId, const std::vector<std::string>& activities) const {
     std::map<std::string, int> used;
-    pugi::xml_document dom;
-    if (!detail::loadDom(dom, impl_->xml)) {
-        return {};
-    }
     for (const auto& activity : impl_->model.activities) {
         if (activity.isPowerOff() ||
             (!activities.empty() && std::ranges::find(activities, activity.id) == activities.end())) {
@@ -113,11 +114,9 @@ std::vector<std::pair<std::string, int>> ConfigDocument::usedDeviceCommands(
                 }
             }
         }
-        const pugi::xml_node node = detail::findById(dom.child("Root"), "Activity", activity.id);
-        for (const pugi::xml_node action : node.child("EnterActions").children("Action")) {
-            const pugi::xml_node operation = action.child("Operation");
-            if (textOf(operation.child("Name")) == "SendCommand" && parameter(operation, "DeviceId") == deviceId) {
-                ++used[parameter(operation, "Command")];
+        for (const auto& step : activity.steps) {
+            if (step.operation == "SendCommand" && modelParameter(step, "DeviceId") == deviceId) {
+                ++used[modelParameter(step, "Command")];
             }
         }
     }
@@ -157,37 +156,29 @@ struct ReplaceContext {
     DeviceReplacementReport* report = nullptr;
 };
 
-/**
- * @brief Перевести шаг (макроса или запуска активности) прежнего устройства на новое.
- *
- * Команда — сопоставленная, вход — если есть у нового, питание — если его включает пульт;
- * паузы (SendDelay) и прочее переходят как есть.
- * @param operation <Operation> шага с DeviceId прежнего устройства.
- * @param moved Счётчик отчёта для перешедших команд (macroSteps или steps).
- * @return false — шаг надо убрать (DeviceId не меняется).
- */
-bool retargetStep(pugi::xml_node operation, const ReplaceContext& context, int& moved) {
-    const std::string_view kind = textOf(operation.child("Name"));
+/// Шаг активности в модели: команда — сопоставленная, вход/питание — по новому устройству.
+bool retargetStep(model::ActionStep& step, const ReplaceContext& context, int& moved) {
+    const std::string_view kind = step.operation;
     bool keep = true;
     if (kind == "SendCommand") {
-        const std::string command = context.mapped(parameter(operation, "Command"));
+        const std::string command = context.mapped(modelParameter(step, "Command"));
         keep = !command.empty();
         if (keep) {
-            setParameter(operation, "Command", command);
+            setModelParameter(step, "Command", command);
             ++moved;
         } else {
             ++context.report->removed;
         }
-    } else if (kind == "SetValue" && parameter(operation, "State") == "Input") {
-        keep = std::ranges::find(context.newInputs, parameter(operation, "Value")) != context.newInputs.end();
+    } else if (kind == "SetValue" && modelParameter(step, "State") == "Input") {
+        keep = std::ranges::find(context.newInputs, modelParameter(step, "Value")) != context.newInputs.end();
         if (!keep) {
             ++context.report->inputsLost;
         }
-    } else if (kind == "SetValue" && parameter(operation, "State") == "Power") {
+    } else if (kind == "SetValue" && modelParameter(step, "State") == "Power") {
         keep = context.newPowerControlled; // вручную — пульт его не включает
     }
     if (keep) {
-        setParameter(operation, "DeviceId", context.newId);
+        setModelParameter(step, "DeviceId", context.newId);
     }
     return keep;
 }
@@ -211,55 +202,33 @@ std::set<std::string> activityMacros(const model::RemoteConfig& config,
     return macros;
 }
 
-/// Итог правки макросов.
-struct MacroChanges {
-    std::string actionLists;       ///< Новый ActionLists.xml; пусто — макросы не менялись
-    std::set<std::string> changed; ///< Макросы, шаги которых поменялись
-    std::set<std::string> emptied; ///< Макросы, у которых не осталось шагов: их кнопки убираются
-};
-
 /**
  * @brief Перевести шаги макросов на новое устройство.
  *
  * Шаги живут в ActionLists.xml, поэтому правятся до UserConfiguration.xml, а применяются
  * только вместе с ним (как в setMacro): документ здесь не меняется.
  */
-Result<MacroChanges> replaceInMacros(const ConfigDocument::Impl& impl, const std::set<std::string>& macros,
-                                     const ReplaceContext& context) {
-    MacroChanges result;
-    if (macros.empty()) {
-        return result;
-    }
+Result<detail::MacroChanges> replaceInMacros(const ConfigDocument::Impl& impl,
+                                             const std::set<std::string>& macros,
+                                             const ReplaceContext& context) {
+    detail::MacroRetarget retarget;
+    retarget.oldId = context.oldId;
+    retarget.newId = context.newId;
+    retarget.newInputs = context.newInputs;
+    retarget.newPowerControlled = context.newPowerControlled;
+    retarget.mapped = context.mapped;
     auto files = detail::currentFiles(impl);
     if (!files) {
         return std::unexpected(std::move(files.error()));
     }
-    pugi::xml_document lists;
-    if (auto loaded = detail::loadDom(lists, files->actionLists); !loaded) {
-        return std::unexpected(std::move(loaded.error()));
+    auto result = detail::retargetMacros(files->actionLists, macros, retarget);
+    if (!result) {
+        return result;
     }
-    for (const std::string& name : macros) {
-        pugi::xml_node list = lists.child("Root").find_child_by_attribute("ActionList", "name", name.c_str());
-        if (!list) {
-            continue;
-        }
-        for (pugi::xml_node action = list.child("Action"); action;) {
-            const pugi::xml_node next = action.next_sibling("Action");
-            if (parameter(action.child("Operation"), "DeviceId") == context.oldId) {
-                result.changed.insert(name);
-                if (!retargetStep(action.child("Operation"), context, context.report->macroSteps)) {
-                    list.remove_child(action);
-                }
-            }
-            action = next;
-        }
-        if (!list.child("Action")) {
-            result.emptied.insert(name);
-        }
-    }
-    if (!result.changed.empty()) {
-        result.actionLists = detail::saveDom(lists);
-    }
+    // Счётчики переноса шагов — часть отчёта о замене устройства.
+    context.report->macroSteps += result->counts.steps;
+    context.report->removed += result->counts.removed;
+    context.report->inputsLost += result->counts.inputsLost;
     return result;
 }
 
@@ -267,49 +236,36 @@ Result<MacroChanges> replaceInMacros(const ConfigDocument::Impl& impl, const std
  * @brief Питание: новое включается, если включалось прежнее (или уже само); прежнее — выключено.
  * @return true — активность изменилась.
  */
-bool replacePower(pugi::xml_node activity, const std::string& oldId, const std::string& newId) {
-    pugi::xml_node power = activity.child("Power");
-    bool oldOn = false;
-    bool newOn = false;
-    bool listed = false;
-    for (pugi::xml_node node = power.first_child(); node;) {
-        const pugi::xml_node next = node.next_sibling();
-        const std::string device(textOf(node));
-        const bool on = std::string_view(node.name()) == "On";
-        if (device == oldId) {
-            oldOn = oldOn || on;
-            listed = true;
-            power.remove_child(node);
-        } else if (device == newId) {
-            newOn = newOn || on;
-            power.remove_child(node);
-        }
-        node = next;
-    }
+bool replacePower(model::Activity& activity, const std::string& oldId, const std::string& newId) {
+    const bool oldOn = std::ranges::find(activity.powerOn, oldId) != activity.powerOn.end();
+    const bool newOn = std::ranges::find(activity.powerOn, newId) != activity.powerOn.end() ||
+                       std::ranges::find(activity.powerOff, newId) != activity.powerOff.end();
+    const bool listed = oldOn || std::ranges::find(activity.powerOff, oldId) != activity.powerOff.end();
+    std::erase(activity.powerOn, oldId);
+    std::erase(activity.powerOff, oldId);
+    std::erase(activity.powerOn, newId);
+    std::erase(activity.powerOff, newId);
     if (listed) {
-        // «Вкл» — перед всеми «Выкл», как пишет пульт.
+        // «Вкл» — перед всеми «Выкл», как пишет пульт (писатель держит такое деление).
         if (oldOn || newOn) {
-            pugi::xml_node firstOff = power.child("Off");
-            pugi::xml_node node = firstOff ? power.insert_child_before("On", firstOff) : power.append_child("On");
-            node.text() = newId.c_str();
+            activity.powerOn.push_back(newId);
         } else {
-            detail::appendText(power, "Off", newId);
+            activity.powerOff.push_back(newId);
         }
         // Прежнее — выключено (оно остаётся в конфигурации).
-        detail::appendText(power, "Off", oldId);
+        activity.powerOff.push_back(oldId);
     } else if (newOn) {
-        pugi::xml_node firstOff = power.child("Off");
-        (firstOff ? power.insert_child_before("On", firstOff) : power.append_child("On")).text() = newId.c_str();
+        activity.powerOn.push_back(newId);
     }
     return listed;
 }
 
 /// Роли активности — новому устройству; true — активность изменилась.
-bool replaceRoles(pugi::xml_node activity, const std::string& oldId, const std::string& newId) {
+bool replaceRoles(model::Activity& activity, const std::string& oldId, const std::string& newId) {
     bool touched = false;
-    for (pugi::xml_node role : activity.children("Role")) {
-        if (textOf(role.child("DeviceId")) == oldId) {
-            role.child("DeviceId").text() = newId.c_str();
+    for (auto& role : activity.roles) {
+        if (role.deviceId == oldId) {
+            role.deviceId = newId;
             touched = true;
         }
     }
@@ -317,52 +273,56 @@ bool replaceRoles(pugi::xml_node activity, const std::string& oldId, const std::
 }
 
 /// Шаги запуска: команды — сопоставленные, входы — если есть у нового; true — активность изменилась.
-bool replaceEnterActions(pugi::xml_node activity, const ReplaceContext& context) {
+bool replaceEnterActions(model::Activity& activity, const ReplaceContext& context) {
     bool touched = false;
-    pugi::xml_node enter = activity.child("EnterActions");
-    for (pugi::xml_node action = enter.child("Action"); action;) {
-        const pugi::xml_node next = action.next_sibling("Action");
-        if (parameter(action.child("Operation"), "DeviceId") == context.oldId) {
+    for (auto step = activity.steps.begin(); step != activity.steps.end();) {
+        if (modelParameter(*step, "DeviceId") == context.oldId) {
             touched = true;
-            if (!retargetStep(action.child("Operation"), context, context.report->steps)) {
-                enter.remove_child(action);
+            if (!retargetStep(*step, context, context.report->steps)) {
+                step = activity.steps.erase(step);
+                continue;
             }
         }
-        action = next;
+        ++step;
+    }
+    // Входы — производные от шагов: после правки пересобираются, как при разборе файла.
+    if (touched) {
+        syncActivityInputs(activity);
     }
     return touched;
 }
 
 /// Кнопки активности, аппаратные и экранные; true — активность изменилась.
-bool replaceButtons(pugi::xml_node activity, const ReplaceContext& context, const MacroChanges& macros) {
+bool replaceButtons(model::Activity& activity, const ReplaceContext& context,
+                    const detail::MacroChanges& macros) {
     bool touched = false;
     DeviceReplacementReport& report = *context.report;
-    for (pugi::xml_node group : activity.child("Presentation").children("ControlGroup")) {
-        for (pugi::xml_node button = group.child("Button"); button;) {
-            const pugi::xml_node next = button.next_sibling("Button");
-            const std::string actionId(textOf(button.child("ActionId")));
-            const ActionParts parts = split(actionId);
-            if (macros.emptied.contains(actionId)) {
+    for (auto& group : activity.controlGroups) {
+        for (auto button = group.buttons.begin(); button != group.buttons.end();) {
+            const ActionParts parts = split(button->actionId);
+            if (macros.emptied.contains(button->actionId)) {
                 // Макрос слал только команды, которых у нового нет.
                 touched = true;
-                group.remove_child(button);
+                button = group.buttons.erase(button);
                 ++report.removed;
-            } else if (macros.changed.contains(actionId)) {
+            } else if (macros.changed.contains(button->actionId)) {
                 touched = true; // шаги поменялись в ActionLists.xml
+                ++button;
             } else if (parts.device == context.oldId) {
                 touched = true;
                 const std::string command = context.mapped(parts.command);
                 if (command.empty()) {
-                    group.remove_child(button);
+                    button = group.buttons.erase(button);
                     ++report.removed;
                 } else {
-                    button.child("ActionId").text() =
-                        (context.newId + "_" + command + "_" + (parts.modifier.empty() ? "Hold" : parts.modifier))
-                            .c_str();
+                    button->actionId =
+                        context.newId + "_" + command + "_" + (parts.modifier.empty() ? "Hold" : parts.modifier);
                     ++report.buttons;
+                    ++button;
                 }
+            } else {
+                ++button;
             }
-            button = next;
         }
     }
     return touched;
@@ -408,10 +368,9 @@ Result<DeviceReplacementReport> ConfigDocument::replaceDevice(const DeviceReplac
         return std::unexpected(std::move(macros.error()));
     }
 
-    auto changed = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        for (pugi::xml_node activity : root.children("Activity")) {
-            const std::string id(textOf(activity.child("Id")));
-            if (textOf(activity.child("Type")) == "PowerOff" || !included(id)) {
+    auto changed = detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        for (auto& activity : updated.activities) {
+            if (activity.isPowerOff() || !included(activity.id)) {
                 continue;
             }
             // Все этапы — без короткого замыкания: каждый правит своё.

@@ -386,6 +386,8 @@ std::vector<model::ControlGroup> buttonGroups(const HubConfiguration& hub, const
 
 model::RemoteConfig toRemoteConfig(const HubConfiguration& hub) {
     model::RemoteConfig config;
+    // Формат источника — решение читателя, поле модели; писатель файла восстанавливает из него свойство.
+    config.sourceFormat = std::string(model::kHubSourceFormat);
     if (!hub.createdUtc.empty()) config.properties.emplace_back("LastUpdated", hub.createdUtc);
     if (!hub.hubName.empty()) config.properties.emplace_back("HubName", hub.hubName);
     if (!hub.firmware.empty()) config.properties.emplace_back("HubFirmware", hub.firmware);

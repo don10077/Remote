@@ -11,9 +11,11 @@
 #include "dumpFiles.h"
 
 #include "harmony/core/configDocument.h"
+#include "harmony/core/formats/userConfiguration.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -33,6 +35,14 @@ ConfigDocument openFolder(const std::filesystem::path& folder) {
     return std::move(*document);
 }
 
+/// Семантическое равенство конфигураций: порядок свойств верхнего уровня не важен — писатель
+/// ставит ProtocolCacheHash первым, как он это делает для настоящих файлов.
+void expectSameConfiguration(harmony::model::RemoteConfig actual, harmony::model::RemoteConfig expected) {
+    std::ranges::sort(actual.properties);
+    std::ranges::sort(expected.properties);
+    EXPECT_EQ(actual, expected);
+}
+
 } // namespace
 
 TEST(ConfigDocument, NewConfigHasOnlyPowerOff) {
@@ -46,6 +56,33 @@ TEST(ConfigDocument, NewConfigHasOnlyPowerOff) {
     EXPECT_EQ(document.model().activities.front().label, "Power off");
     EXPECT_EQ(document.model().property("version"), "1.0");
     EXPECT_EQ(document.model().property("LastUpdated").size(), 15U); // «20261025 094400»
+}
+
+// Новая конфигурация собирается в модели, а не из готовой строки XML: пользователь,
+// контроллер и хеш протоколов — её поля, текст получается писателем.
+TEST(ConfigDocument, NewConfigIsBuiltInTheModel) {
+    const ConfigDocument document = ConfigDocument::createNew("Гостиная", "Выключить всё");
+    const harmony::model::RemoteConfig& model = document.model();
+
+    EXPECT_EQ(model.user.id, "0");
+    EXPECT_FALSE(model.user.properties.empty());
+    EXPECT_TRUE(model.user.presentation); // <FirstName></FirstName> и <LastName></LastName>
+    ASSERT_EQ(model.controllers.size(), 1U);
+    EXPECT_EQ(model.controllers.front().type, "Protocol Code");
+    EXPECT_EQ(model.controllers.front().manufacturer, "Logitech");
+    EXPECT_EQ(model.controllers.front().label, "Harmony 1000-ish");
+    ASSERT_TRUE(model.protocolsHash.has_value());
+    EXPECT_FALSE(model.protocolsHash->empty());
+    ASSERT_EQ(model.activities.size(), 1U);
+    EXPECT_EQ(model.activities.front().label, "Выключить всё");
+
+    // Текст новой конфигурации — вывод писателя из модели, а не отдельный шаблон.
+    EXPECT_EQ(document.toXml(), harmony::formats::writeUserConfiguration(model));
+
+    // Текст строится из модели и читается обратно в ту же модель.
+    const auto reopened = ConfigDocument::fromXml(document.toXml(), "x");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->model(), model);
 }
 
 TEST(ConfigDocument, NewConfigNeedsSaveAs) {
@@ -93,15 +130,19 @@ TEST(ConfigDocument, SaveAsCreatesFolderAndReopens) {
     EXPECT_TRUE(reopened->model().activities.front().isPowerOff());
 }
 
-TEST(ConfigDocument, SavingKeepsTheReadTextByteForByte) {
+TEST(ConfigDocument, SavingKeepsTheModelAndCompanionFiles) {
     harmony::test::ConfigFixtureFolder fixture;
     ConfigDocument document = openFolder(fixture.path());
     harmony::test::TempFolder temp("lossless");
 
     ASSERT_TRUE(document.saveAs(temp.path())) << "фикстура читается без ошибок";
 
-    // Ничего не переформатировано: сохранённый текст совпадает с прочитанным.
-    EXPECT_EQ(readText(temp.path() / "UserConfiguration.xml"), kConfigXml);
+    // P9: XML собирается из модели при сохранении; проверяем, что он читается обратно
+    // в ту же конфигурацию, а таблицы копируются байт в байт.
+    const auto saved = harmony::formats::parseUserConfiguration(
+        readText(temp.path() / "UserConfiguration.xml"));
+    ASSERT_TRUE(saved) << saved.error().message;
+    expectSameConfiguration(*saved, document.model());
     EXPECT_EQ(readText(temp.path() / "IrProto.bin"), readText(fixture.path() / "IrProto.bin"));
     EXPECT_EQ(readText(temp.path() / "SsIr.bin"), readText(fixture.path() / "SsIr.bin"));
 }
@@ -195,22 +236,27 @@ TEST(ConfigDocument, NewConfigKeepsItsOwnActionListsOnSecondSave) {
     ASSERT_TRUE(document.saveAs(temp.path()));
     const std::string first = readText(temp.path() / "ActionLists.xml");
 
-    ASSERT_TRUE(document.save());
+    ASSERT_TRUE(document.saveAs(temp.path()));
 
     // Файл нужен семейству 900, поэтому он остаётся и при повторном сохранении.
     EXPECT_EQ(readText(temp.path() / "ActionLists.xml"), first);
 }
 
-TEST(ConfigDocument, SaveWritesIntoOwnFolder) {
+TEST(ConfigDocument, NativeFolderWriterWritesIntoChosenFolder) {
     harmony::test::ConfigFixtureFolder fixture;
     ConfigDocument document = openFolder(fixture.path());
-    ASSERT_TRUE(document.save());
-    std::filesystem::remove(fixture.path() / "UserConfiguration.xml");
+    harmony::test::TempFolder temp("native-folder");
 
-    ASSERT_TRUE(document.save());
+    ASSERT_TRUE(document.saveAs(temp.path()));
+    std::filesystem::remove(temp.path() / "UserConfiguration.xml");
 
-    EXPECT_EQ(readText(fixture.path() / "UserConfiguration.xml"), kConfigXml);
-    EXPECT_FALSE(std::filesystem::exists(fixture.path() / "UserConfiguration.xml.tmp"));
+    ASSERT_TRUE(document.saveAs(temp.path()));
+
+    const auto saved = harmony::formats::parseUserConfiguration(
+        readText(temp.path() / "UserConfiguration.xml"));
+    ASSERT_TRUE(saved) << saved.error().message;
+    expectSameConfiguration(*saved, document.model());
+    EXPECT_FALSE(std::filesystem::exists(temp.path() / "UserConfiguration.xml.tmp"));
 }
 
 TEST(ConfigDocument, OpenMissingFolderIsNotFound) {
@@ -254,7 +300,7 @@ TEST(ConfigDocument, LeftoverStagingFolderBlocksOpeningButFinishedOneDoesNot) {
     const auto done = temp.path() / ".harmony-save.done-20260101-000000";
     std::filesystem::create_directories(done / "sub");
     ConfigDocument reopened = openFolder(temp.path());
-    ASSERT_TRUE(reopened.save());
+    ASSERT_TRUE(reopened.saveAs(temp.path()));
     EXPECT_FALSE(std::filesystem::exists(done));
     EXPECT_FALSE(std::filesystem::exists(temp.path() / ".harmony-save"));
 }
@@ -269,16 +315,19 @@ TEST(ConfigDocument, SavingWithoutTablesRemovesStaleTableFiles) {
     const auto bare = ConfigDocument::fromXml(kConfigXml, "bare");
     ASSERT_TRUE(bare);
     ASSERT_TRUE(document.replaceContent(*bare));
-    ASSERT_TRUE(document.save());
+    ASSERT_TRUE(document.saveAs(temp.path()));
 
     EXPECT_FALSE(std::filesystem::exists(temp.path() / "IrProto.bin"));
     EXPECT_FALSE(std::filesystem::exists(temp.path() / "SsIr.bin"));
-    EXPECT_EQ(readText(temp.path() / "UserConfiguration.xml"), kConfigXml);
+    const auto saved = harmony::formats::parseUserConfiguration(
+        readText(temp.path() / "UserConfiguration.xml"));
+    ASSERT_TRUE(saved) << saved.error().message;
+    expectSameConfiguration(*saved, bare->model());
     EXPECT_FALSE(std::filesystem::exists(temp.path() / ".harmony-save"));
     EXPECT_FALSE(openFolder(temp.path()).checkIrData());
 }
 
-TEST(ConfigDocument, RealDumpFolderIsSavedBackByteForByte) {
+TEST(ConfigDocument, RealDumpFolderIsSavedBackWithoutModelLoss) {
     const auto dump = harmony::test::dumpFile("EZHex/harmony900", "*.EZHex");
     if (dump.empty()) GTEST_SKIP() << "dumps/EZHex/harmony900 нет — только на машине владельца";
 
@@ -300,8 +349,13 @@ TEST(ConfigDocument, RealDumpFolderIsSavedBackByteForByte) {
     }
 
     ConfigDocument document = openFolder(temp.path());
-    ASSERT_TRUE(document.save()) << "использован файл: " << dump.string();
-    EXPECT_EQ(readText(temp.path() / "UserConfiguration.xml"), xml);
+    const harmony::model::RemoteConfig original = document.model();
+    ASSERT_TRUE(document.saveAs(temp.path())) << "использован файл: " << dump.string();
+
+    // P9: XML больше не хранится текстом, поэтому сохранение собирает его из модели.
+    // Проверяем не байты, а то, что повторное чтение даёт ту же модель.
+    const ConfigDocument reopened = openFolder(temp.path());
+    EXPECT_EQ(reopened.model(), original);
     for (const auto& [name, content] : tables) {
         EXPECT_EQ(readText(temp.path() / name), content) << name;
     }

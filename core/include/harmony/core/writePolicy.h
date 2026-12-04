@@ -1,7 +1,9 @@
 #pragma once
 
+#include "harmony/core/configBackend.h"
 #include "harmony/core/configDocument.h"
 #include "harmony/core/modelInfo.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <string>
 #include <string_view>
@@ -58,9 +60,14 @@ WriteDecision canWriteTo(const ConfigDocument& document, std::string_view grante
  * @param formatWrites Формат документа пишет конфигурацию на пульт; по умолчанию — да.
  * @param skin identity документа; < 0 — неизвестен, правило про skin пропускается.
  * @param grantedModel Модель, названная в разрешении на один экспериментальный прогон.
+ * @param format Имя формата для обоснования (правило 18). Пусто — «this document».
+ * @param nativeIsSourceImage true — родный файл остаётся исходным образом, правки живут в JSON.
+ * @param familyWriter true — у семейства целевой модели есть писатель формата (P7). false —
+ *        решение называет модель и писателя (правило 18).
  * @return Решение и обоснование.
  */
 WriteDecision canWriteTo(const ModelInfo& model, bool formatWrites = true, int skin = -1,
-                         std::string_view grantedModel = "");
+                         std::string_view grantedModel = "", std::string_view format = "",
+                         bool nativeIsSourceImage = false, bool familyWriter = true);
 
 } // namespace harmony

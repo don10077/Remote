@@ -165,6 +165,7 @@ TEST(ActivityUpdate, ChangingTypeReplacesPropertiesAndChannelList) {
 
 TEST(ActivityUpdate, RejectsPowerOffAndBadDrafts) {
     ConfigDocument document = harmony::test::configFixture();
+    const std::string before = document.toXml();
     const ActivityDraft draft = harmony::draftOf(activity(document));
 
     EXPECT_EQ(document.updateActivity(kPowerOffId, draft, false).error().code, ErrorCode::Unsupported);
@@ -173,5 +174,5 @@ TEST(ActivityUpdate, RejectsPowerOffAndBadDrafts) {
     ActivityDraft empty = draft;
     empty.devices.clear();
     EXPECT_EQ(document.updateActivity(kActivityId, empty, false).error().code, ErrorCode::Format);
-    EXPECT_EQ(document.toXml(), harmony::test::kConfigXml) << "отказ ничего не изменил";
+    EXPECT_EQ(document.toXml(), before) << "отказ ничего не изменил";
 }

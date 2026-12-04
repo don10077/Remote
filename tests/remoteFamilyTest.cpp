@@ -43,9 +43,24 @@ TEST(RemoteFamilyTest, UnknownArchitectureHasNoFamily) {
 // Как семейство включает страницы активности — по реальным файлам: config 1100 (skin 63,
 // замер 30.11) имеет свойство на каждую страницу, config 900 — два общих флага.
 // Архитектуры без файла ничего не утверждают.
+
 TEST(RemoteFamilyTest, PagePropertiesArePerGroupOnlyWhereAFileWasMeasured) {
     EXPECT_EQ(harmony::pagePropertyStyleOf(11), harmony::PagePropertyStyle::PerGroupFlags);
     EXPECT_EQ(harmony::pagePropertyStyleOf(15), harmony::PagePropertyStyle::GenericFlags);
     EXPECT_EQ(harmony::pagePropertyStyleOf(14), harmony::PagePropertyStyle::Unknown);
     EXPECT_EQ(harmony::pagePropertyStyleOf(99), harmony::PagePropertyStyle::Unknown);
+}
+
+// Писатель формата UserXml — свойство семейства (правило 6): он есть только у семейств,
+// где формат подтверждён настоящими файлами. В коде нет сравнения архитектуры с числом.
+TEST(RemoteFamilyTest, UserXmlWriterIsAFamilyField) {
+    EXPECT_TRUE(harmony::hasUserXmlWriter(11));   // 1100: ZIP с UserConfiguration.xml
+    EXPECT_TRUE(harmony::hasUserXmlWriter(15));   // 900: .EZHex с UserConfiguration.xml
+    EXPECT_FALSE(harmony::hasUserXmlWriter(14));  // образ GSPM: писателя нет
+    EXPECT_FALSE(harmony::hasUserXmlWriter(16));
+    EXPECT_FALSE(harmony::hasUserXmlWriter(99));
+
+    const auto* family = harmony::remoteFamily(11);
+    ASSERT_TRUE(family) << "arch 11";
+    EXPECT_TRUE(family->userXmlWriter);
 }

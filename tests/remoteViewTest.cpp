@@ -67,6 +67,8 @@ QPointF widgetPoint(const harmony::app::RemoteView& view, const QPointF& photoPo
 void ensureResourcesLoaded() {
     static QTemporaryDir folder;
     static const bool loaded = [] {
+        // Запуск программы: встроенные оформления выгружаются один раз, reload читает папку (S1).
+        EXPECT_TRUE(harmony::app::remoteResources::prepareFolder(folder.path()).isEmpty());
         const QString error = harmony::app::remoteResources::reload(folder.path());
         EXPECT_TRUE(error.isEmpty()) << error.toStdString();
         return error.isEmpty();
@@ -148,9 +150,13 @@ TEST(RemoteView, BundledProfilesMatchPhotosAndHaveExplicitZones) {
         }
         for (const auto& cells : std::as_const(cellsByRole)) {
             for (const auto& entry : cells) {
-                const QString key = entry.toObject().value("key").toString();
-                if (!key.isEmpty() && !commandKeys.contains(key)) {
-                    commandKeys.append(key);
+                const auto cell = entry.toObject();
+                // Решение 30.11: имена клетки — `key` и физическая клавиша `button`, порядок по файлу.
+                for (const QString& name : {cell.value("key").toString(),
+                                            cell.value("button").toString()}) {
+                    if (!name.isEmpty() && !commandKeys.contains(name)) {
+                        commandKeys.append(name);
+                    }
                 }
             }
         }

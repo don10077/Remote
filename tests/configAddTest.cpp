@@ -3,6 +3,7 @@
  * @brief Тесты добавления: перенос устройства с ИК-данными, новая активность, ActionLists.xml.
  */
 
+#include "configFixtures.h"
 #include "formatFixtures.h"
 
 #include "harmony/core/configDocument.h"
@@ -108,7 +109,7 @@ TEST(ImportDevice, CarriesIrProtocolsIntoNewConfig) {
 
     // Хеш протоколов — один и тот же в обоих XML и в обёртке IrProto.bin.
     const std::string hash = formats::protocolHash(readBytes(temp.path() / "IrProto.bin"));
-    EXPECT_EQ(target.model().property("ProtocolCacheHash"), hash);
+    EXPECT_EQ(target.model().protocolsHash.value_or(""), hash);
     EXPECT_NE(readText(temp.path() / "UserConfiguration.xml").find("<Hash>" + hash + "</Hash>"),
               std::string::npos);
     const std::string actions = readText(temp.path() / "ActionLists.xml");
@@ -155,7 +156,7 @@ TEST(ImportDevice, DuplicateGetsNewIdAndNameAndSharesProtocols) {
     // Протокол уже был — таблица не растёт, хеш прежний.
     ASSERT_TRUE(target.saveAs(temp.path()));
     EXPECT_EQ(readBytes(temp.path() / "IrProto.bin"), readBytes(kSampleDir / "IrProto.bin"));
-    EXPECT_EQ(target.model().property("ProtocolCacheHash"), "0x8595F4FF");
+    EXPECT_EQ(target.model().protocolsHash.value_or(""), "0x8595F4FF");
 }
 
 namespace {
@@ -227,6 +228,34 @@ TEST(ImportDevice, FailsCleanlyWithoutSourceTables) {
     EXPECT_EQ(target.importDevice(*source, "нет").error().code, ErrorCode::NotFound);
 }
 
+TEST(ImportDevice, RenamesReferencesInsideTheCopy) {
+    const ConfigDocument source = openSample();
+    ConfigDocument target = openSample();
+
+    auto id = target.importDevice(source, kTv);
+    ASSERT_TRUE(id) << id.error().message;
+    const auto* copy = target.model().findDevice(*id);
+    ASSERT_NE(copy, nullptr);
+
+    // Решение: ссылки внутри копии — DeviceId шагов состояний — указывают на новый id.
+    bool hasStep = false;
+    for (const auto& state : copy->states) {
+        for (const auto& group : state.groups) {
+            for (const auto& action : group.actions) {
+                for (const auto& step : action.steps) {
+                    hasStep = true;
+                    for (const auto& [name, value] : step.parameters) {
+                        if (name == "DeviceId") {
+                            EXPECT_EQ(value, *id) << step.operation;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(hasStep) << "в образце у телевизора есть шаги состояний";
+}
+
 TEST(ImportDevice, UndoRemovesDeviceAndProtocols) {
     TempDir temp;
     const ConfigDocument source = openSample();
@@ -281,6 +310,33 @@ TEST(AddActivity, AssignsButtonsByRoles) {
     EXPECT_NE(document.toXml().find("<Parameter name=\"State\">Input</Parameter><Parameter "
                                     "name=\"Value\">HDMI2</Parameter>"),
               std::string::npos);
+}
+
+TEST(AddActivity, VolumeRoleFallsBackToControlDevice) {
+    ConfigDocument document = openSample();
+    ActivityDraft draft;
+    draft.label = "Музыка";
+    draft.type = "VirtualCdMulti";
+    draft.devices = {kTv, kReceiver};
+    draft.controlDevice = kReceiver;
+    draft.displayDevice = kTv;
+
+    auto id = document.addActivity(draft);
+    ASSERT_TRUE(id) << id.error().message;
+    const auto* activity = document.model().findActivity(*id);
+    ASSERT_NE(activity, nullptr);
+
+    // Решения: порядок ролей — DEFAULT, DISPLAY, VOLUME; громкость — устройство управления,
+    // если своё не указано; роль всегда с <Presentation/> (факт элемента).
+    ASSERT_EQ(activity->roles.size(), 3U);
+    EXPECT_EQ(activity->roles[0].name, "DEFAULT");
+    EXPECT_EQ(activity->roles[1].name, "DISPLAY");
+    EXPECT_EQ(activity->roles[1].deviceId, kTv);
+    EXPECT_EQ(activity->roles[2].name, "VOLUME");
+    EXPECT_EQ(activity->roles[2].deviceId, kReceiver);
+    for (const auto& role : activity->roles) {
+        EXPECT_TRUE(role.presentation) << role.name;
+    }
 }
 
 TEST(AddActivity, SavedActivityGetsActionLists) {
@@ -567,6 +623,52 @@ TEST(LearnedCommands, RemovesOnlyUnusedCommands) {
     EXPECT_FALSE(menu->learned);
     EXPECT_FALSE(menu->signal.durations.empty());
 }
+
+TEST(LearnedCommands, ExistingPowerDescriptionIsNotTouched) {
+    ConfigDocument document = ConfigDocument::createNew("С нуля");
+    auto id = document.createDevice({.label = "ТВ", .type = "Television", .manufacturer = "", .model = ""});
+    ASSERT_TRUE(id);
+    ASSERT_TRUE(document.learnCommand(*id, "PowerOn", necSignal(0x11)));
+    ASSERT_TRUE(document.learnCommand(*id, "PowerOff", necSignal(0x12)));
+
+    // Решение: описание питания настраивается один раз — выучивание PowerToggle его не заменяет.
+    const auto* device = document.model().findDevice(*id);
+    ASSERT_NE(device, nullptr);
+    ASSERT_EQ(device->states.size(), 1U);
+    EXPECT_EQ(device->states.front().id, "Power");
+    ASSERT_EQ(device->states.front().groups.size(), 1U);
+    EXPECT_EQ(device->states.front().groups.front().name, "DiscreteActions");
+    ASSERT_TRUE(document.learnCommand(*id, "PowerToggle", necSignal(0x10)));
+    // Модель после правки — новая: устройство нужно смотреть заново.
+    device = document.model().findDevice(*id);
+    ASSERT_NE(device, nullptr);
+    EXPECT_EQ(device->states.size(), 1U);
+    // Группы не меняются: была одна DiscreteActions — осталась одна.
+    ASSERT_EQ(device->states.front().groups.size(), 1U);
+    EXPECT_EQ(device->states.front().groups.front().name, "DiscreteActions") << "описание не перестроено";
+}
+
+TEST(LearnedCommands, PowerDelayDependsOnDeviceType) {
+    ConfigDocument document = ConfigDocument::createNew("С нуля");
+    auto projector = document.createDevice({.label = "Проектор", .type = "Projector", .manufacturer = "", .model = ""});
+    auto player = document.createDevice({.label = "Плеер", .type = "DvdCd", .manufacturer = "", .model = ""});
+    ASSERT_TRUE(projector && player);
+    ASSERT_TRUE(document.learnCommand(*projector, "PowerToggle", necSignal(0x10)));
+    ASSERT_TRUE(document.learnCommand(*player, "PowerToggle", necSignal(0x11)));
+
+    // Решение: телевизорам и проекторам нужна пауза подольше, прежде чем слать остальное.
+    const auto* tv = document.model().findDevice(*projector);
+    const auto* dvd = document.model().findDevice(*player);
+    ASSERT_NE(tv, nullptr);
+    ASSERT_NE(dvd, nullptr);
+    ASSERT_TRUE(tv->states.front().delayMs);
+    EXPECT_EQ(*tv->states.front().delayMs, 8000);
+    ASSERT_TRUE(dvd->states.front().delayMs);
+    EXPECT_EQ(*dvd->states.front().delayMs, 3000);
+}
+
+// Решения о канале и пометке «из базы» проверяет ConfigHubDocument.LearningCodeTurnsCommandIntoPlainIr
+// (там команда из базы с Bluetooth-каналом) — не повторяем их здесь.
 
 // --- Предел SsIr.bin: номер сырого кода — один байт (до 255) -----------------------
 

@@ -20,6 +20,7 @@
 
 #include "harmony/core/keyVocabulary.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/remoteFamily.h"
 
 #include <QFontMetricsF>
 
@@ -455,57 +456,6 @@ TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const Q
 // ── миграция v1 → v2 (`zoneEditor:C5`) ───────────────────────────────────────
 namespace {
 
-inline const QString kScreenNone = QStringLiteral("none");
-inline const QString kScreenLcd = QStringLiteral("lcd");
-inline const QString kScreenTouch = QStringLiteral("touch");
-inline const QString kNavPages = QStringLiteral("pages");
-inline const QString kNavUnknown = QStringLiteral("unknown");
-
-/// Правило C5: чем экран может показать список — по данным, а не по модели.
-bool deriveScreenCapability(QJsonObject& remote) {
-    QJsonObject capabilities = remote.value("capabilities").toObject();
-    if (capabilities.contains("screen")) return false;
-
-    const bool hasScreens = !remote.value("screens").toArray().isEmpty();
-    const bool hasDisplay = remote.value("display").toObject().contains("rect");
-    const QString value = capabilities.value("touch").toBool() ? kScreenTouch
-                          : (hasScreens || hasDisplay ? kScreenLcd : kScreenNone);
-
-    capabilities.insert("screen", value);
-    remote.insert("capabilities", capabilities);
-    return true;
-}
-
-/// Правило C5: pages — если листание есть в данных, иначе unknown (значений по модели нет).
-bool deriveNavigation(QJsonObject& remote) {
-    QJsonObject capabilities = remote.value("capabilities").toObject();
-    if (capabilities.contains("navigation")) return false;
-
-    bool paging = false;
-    for (const auto& zone : remote.value("hardware").toObject().value("zones").toArray()) {
-        const QString kind = zone.toObject().value("kind").toString();
-        if (kind == QStringLiteral("PagePrev") || kind == QStringLiteral("PageNext")) {
-            paging = true;
-            break;
-        }
-    }
-    if (!paging) {
-        for (const auto& screen : remote.value("screens").toArray()) {
-            for (const auto& cell : screen.toObject().value("cells").toArray()) {
-                if (cell.toObject().contains("page")) {
-                    paging = true;
-                    break;
-                }
-            }
-            if (paging) break;
-        }
-    }
-
-    capabilities.insert("navigation", paging ? kNavPages : kNavUnknown);
-    remote.insert("capabilities", capabilities);
-    return true;
-}
-
 /// Правило C5: полосы `background.header|footer` становятся регионами; шапка закрепляется.
 bool moveBackgroundBands(QJsonObject& remote) {
     QJsonArray screens = remote.value("screens").toArray();
@@ -891,17 +841,13 @@ ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote
 bool migrateV1toV2(QJsonObject& remote) {
     if (remote.value("schemaVersion").toInt() == 2) return false;
 
-    bool changed = false;
     // Каждое правило — своя функция (по тексту шага C5).
-    changed |= deriveScreenCapability(remote);
-    changed |= deriveNavigation(remote);
-    changed |= moveBackgroundBands(remote);
-    changed |= bodyFromAreas(remote);
-    changed |= textToTextColour(remote);
-    changed |= canonicalZoneNames(remote);
-    changed |= hoistCommonRegions(remote);
-
-    if (!changed) return false;
+    moveBackgroundBands(remote);
+    bodyFromAreas(remote);
+    textToTextColour(remote);
+    canonicalZoneNames(remote);
+    hoistCommonRegions(remote);
+    // Переход на v2 — сама миграция: файл v1 становится v2, даже если правил больше нет.
     remote.insert("schemaVersion", 2);
     return true;
 }

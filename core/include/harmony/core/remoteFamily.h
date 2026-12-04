@@ -146,6 +146,10 @@ struct RemoteFamily {
     /// и проверка об этом не сообщает.
     CellLabelStyle cellLabel = CellLabelStyle::Unknown;
 
+    /// Есть ли у семейства писатель формата UserXml (X5, P7). По умолчанию — нет: семейства,
+    /// где формат не подтверждён настоящими файлами, не участвуют в сборке пакета.
+    bool userXmlWriter = false;
+
     /// @return фактический слот секции по логическому номеру; nullopt — секции нет.
     [[nodiscard]] std::optional<unsigned> sectionSlot(unsigned base) const {
         if (!sectionSlots.empty()) {
@@ -177,6 +181,8 @@ struct RemoteFamily {
 [[nodiscard]] PagePropertyStyle pagePropertyStyleOf(int architecture);
 /// @return что семейство показывает в клетке экрана; неизвестная архитектура — Unknown.
 [[nodiscard]] CellLabelStyle cellLabelStyleOf(int architecture);
+/// @return есть ли у семейства писатель формата UserXml; неизвестная архитектура — false.
+[[nodiscard]] bool hasUserXmlWriter(int architecture);
 /// @return строка файла по пути для архитектуры; nullptr — такой строки в семействе нет.
 [[nodiscard]] const AnswerableFile* answerableFile(int architecture, std::string_view path);
 /// @return true, если ответ на этот путь подтверждён именно на этой модели семейства.

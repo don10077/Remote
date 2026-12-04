@@ -572,9 +572,9 @@ TEST(ModelMigrationRun, ProjectRejectsUnknownVersionAndCorruptData) {
     ASSERT_TRUE(source);
     auto json = source->toProjectJson();
     ASSERT_TRUE(json);
-    const auto pos = json->find("\"version\": 1");
+    const auto pos = json->find("\"version\": 2");
     ASSERT_NE(pos, std::string::npos);
-    json->replace(pos, 12, "\"version\": 2");
+    json->replace(pos, 12, "\"version\": 3");
     EXPECT_FALSE(ConfigDocument::fromProjectJson(*json));
     EXPECT_FALSE(ConfigDocument::fromProjectJson("{\"format\":\"harmony-project\",\"version\":1}"));
 }
@@ -660,7 +660,7 @@ TEST(ModelMigrationRun, ReverseBuildsProtocolTablesAndKeepsEmbeddedActionDefinit
         const auto protocols = harmony::formats::parseIrProto(exported->irProto);
         const auto code = harmony::ir::codeBytes(command.code);
         ASSERT_TRUE(protocols);
-        EXPECT_EQ(output->model().property("ProtocolCacheHash"),
+        EXPECT_EQ(output->model().protocolsHash.value_or(""),
                   harmony::formats::protocolHash(exported->irProto));
         ASSERT_TRUE(code);
         const auto actual = harmony::ir::runCarrier(protocols->entries.at(command.protocol), *code);

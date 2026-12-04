@@ -58,6 +58,8 @@ protected:
     QTemporaryDir root;
     void SetUp() override {
         ASSERT_TRUE(root.isValid());
+        // Запуск программы: встроенные оформления выгружаются один раз, существующие файлы пропускаются.
+        ASSERT_TRUE(resources::prepareFolder(root.path()).isEmpty());
         ASSERT_TRUE(resources::reload(root.path()).isEmpty());
     }
     void TearDown() override { resources::reload(root.path()); }
@@ -117,7 +119,11 @@ std::vector<std::string> namesFromFixedTable(const std::string& text) {
     }
     for (const auto& cells : std::as_const(cellsByRole)) {
         for (const auto& entry : cells) {
-            add(entry.toObject().value("key").toString().toStdString());
+            const auto cell = entry.toObject();
+            // Решение 30.11: клетка с `button` называет физическую клавишу корпуса, поэтому
+            // в списке два имени клетки — `key` и `button`, порядок по файлу (ProfileKeys).
+            add(cell.value("key").toString().toStdString());
+            add(cell.value("button").toString().toStdString());
         }
     }
 

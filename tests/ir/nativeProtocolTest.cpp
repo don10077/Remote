@@ -232,7 +232,7 @@ TEST(NativeProtocol, DocumentStoresProtocolCommandsInIrProto) {
     auto zip = formats::readZip(container->payload);
     const auto irProto = formats::entryContent(*zip->find("userconfig/IrProto.bin"));
     ASSERT_TRUE(irProto);
-    EXPECT_EQ(reopened->model().property("ProtocolCacheHash"), formats::protocolHash(*irProto));
+    EXPECT_EQ(reopened->model().protocolsHash.value_or(""), formats::protocolHash(*irProto));
     // Для пульта собирается: каждая команда даёт непустой сигнал.
     EXPECT_TRUE(reopened->toEzHex(true)) << reopened->toEzHex(true).error().message;
 }

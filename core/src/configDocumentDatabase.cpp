@@ -9,6 +9,7 @@
  */
 
 #include "configDocumentImpl.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/ir/nativeProtocol.h"
 #include "harmony/core/irdb/irDatabase.h"
 #include "harmony/core/remoteFamily.h"
@@ -22,8 +23,6 @@
 namespace harmony {
 
 namespace {
-
-using detail::appendText;
 
 /// Аппаратная кнопка пульта → типы команд базы по убыванию предпочтения.
 const std::vector<std::pair<const char*, std::vector<const char*>>>& hardKeyTypes() {
@@ -98,45 +97,56 @@ bool usable(const std::vector<irdb::DbAction>& steps, const std::set<std::string
     });
 }
 
+/// Шаг «отправить команду устройству».
+model::ActionStep sendCommandStep(const std::string& deviceId, const std::string& command) {
+    return {.target = "Device",
+            .operation = "SendCommand",
+            .parameters = {{"DeviceId", deviceId}, {"Command", command}, {"Modifier", "Press"}}};
+}
+
 /// Шаги базы → действия пульта (SendCommand, SendDelay, SetValue).
-void appendActions(pugi::xml_node parent, const std::string& deviceId,
-                   const std::vector<irdb::DbAction>& steps) {
+std::vector<model::ActionStep> actionSteps(const std::string& deviceId,
+                                          const std::vector<irdb::DbAction>& steps) {
+    std::vector<model::ActionStep> result;
     for (const irdb::DbAction& step : steps) {
         switch (step.kind) {
         case irdb::DbAction::Kind::Press:
-            detail::appendSendCommand(parent, deviceId, step.command);
+            result.push_back(sendCommandStep(deviceId, step.command));
             break;
-        case irdb::DbAction::Kind::Delay: {
-            pugi::xml_node action = parent.append_child("Action");
-            appendText(action, "Target", "Device");
-            pugi::xml_node operation = action.append_child("Operation");
-            appendText(operation, "Name", "SendDelay");
-            appendText(operation, "Parameter", deviceId).append_attribute("name") = "DeviceId";
-            appendText(operation, "Parameter", std::to_string(std::max(0, step.delayMs)))
-                .append_attribute("name") = "Delay";
+        case irdb::DbAction::Kind::Delay:
+            result.push_back({.target = "Device",
+                              .operation = "SendDelay",
+                              .parameters = {{"DeviceId", deviceId},
+                                             {"Delay", std::to_string(std::max(0, step.delayMs))}}});
             break;
-        }
         case irdb::DbAction::Kind::State:
-            detail::appendSetValue(parent, deviceId, step.stateName, step.stateValue);
+            result.push_back({.target = "Device",
+                              .operation = "SetValue",
+                              .parameters = {{"DeviceId", deviceId},
+                                             {"State", step.stateName},
+                                             {"Value", step.stateValue}}});
             break;
         }
     }
+    return result;
 }
 
-/// Состояние с перечислением значений; States создаётся перед Commands.
-pugi::xml_node appendState(pugi::xml_node device, const std::string& id,
-                           const std::vector<std::string>& values, int delayMs) {
-    pugi::xml_node states = device.child("States");
-    if (!states) {
-        states = device.insert_child_before("States", device.child("Commands"));
+/// Состояние с перечислением значений и действиями переходов.
+model::DeviceState deviceState(const std::string& id, const std::vector<std::string>& values,
+                               int delayMs, std::vector<model::StateActionGroup> groups) {
+    return {.id = id, .values = values, .delayMs = std::max(0, delayMs), .groups = std::move(groups)};
+}
+
+/// Хеш таблицы протоколов; nullopt — таблицы нет.
+Result<std::optional<std::string>> protocolHashOf(const detail::TableFile& irProto) {
+    if (!irProto.present || !irProto.table) {
+        return std::nullopt;
     }
-    pugi::xml_node state = states.append_child("State");
-    appendText(state, "Id", id);
-    for (const std::string& value : values) {
-        appendText(state, "Value", value);
+    auto file = formats::buildIrProto(*irProto.table);
+    if (!file) {
+        return std::unexpected(std::move(file.error()));
     }
-    appendText(state, "Delay", std::to_string(std::max(0, delayMs)));
-    return state;
+    return formats::protocolHash(*file);
 }
 
 } // namespace
@@ -180,12 +190,11 @@ Result<DbImportReport> ConfigDocument::importDbDevice(const irdb::DbDevice& sour
     }
 
     const std::string type = irdb::deviceTypeName(source.deviceType);
+    const std::string rawType = type == "Unknown" ? "SetTopBox" : type;
+    const std::string deviceType(formats::firmwareDeviceType(rawType));
     const std::string id = detail::uniqueId(impl_->model);
-    const DeviceDraft draft{
-        .label = detail::uniqueLabel(impl_->model, source.manufacturer + " " + source.model),
-        .type = type == "Unknown" ? "SetTopBox" : type,
-        .manufacturer = source.manufacturer,
-        .model = source.model};
+    const std::string label =
+        detail::uniqueLabel(impl_->model, source.manufacturer + " " + source.model);
 
     // Питание: отдельные команды → Off/On; переключатель (или одинаковые) → «следующее».
     const bool samePowerCommand = source.powerOn == source.powerOff;
@@ -242,27 +251,35 @@ Result<DbImportReport> ConfigDocument::importDbDevice(const irdb::DbDevice& sour
     }
     std::ranges::stable_sort(softButtons, {}, rank);
 
-    // Всё — одной правкой: дерево разбирается один раз.
-    auto added =
-        detail::mutate(*impl_, [&](pugi::xml_node root, detail::IrData& ir) -> Result<void> {
-            pugi::xml_node device = detail::appendDevice(root, id, draft);
-            if (isDisplay(draft.type)) {
-                detail::appendProperty(device.child("Properties"), "IsDisplayDevice", "true");
-            }
+    // Всё — одной правкой: модель и таблицы меняются вместе или не меняются вовсе.
+    auto added = detail::mutateModelWithIr(
+        *impl_, [&](model::RemoteConfig& config, detail::IrData& ir) -> Result<void> {
+            model::Device device;
+            device.id = id;
+            device.type = deviceType;
+            device.manufacturer = source.manufacturer;
+            device.model = source.model;
+            device.label = label;
+            device.properties = {{"AlwaysOn", "false"}, {"ManualPower", "true"}};
+            // Паузы между нажатиями — как у устройств из базы Logitech.
+            device.timing = {{"PressPreSilence", "500"},
+                             {"PressInterKey", "100"},
+                             {"HoldPreSilence", "50"},
+                             {"HoldInterKey", "100"}};
 
             // Команды: протоколом в IrProto.bin; не вышло или таблица полна — сигналом в SsIr.bin.
-            pugi::xml_node commands = device.child("Commands");
             bool protocolsChanged = false;
             for (const Converted& item : converted) {
-                pugi::xml_node command = commands.append_child("Command");
-                appendText(command, "Name", item.command->name);
-                pugi::xml_node data = command.append_child("Data");
+                model::Command command;
+                command.name = item.command->name;
                 if (item.native) {
                     if (const auto stored = detail::tryInternProtocol(ir, item.native->protocol)) {
-                        appendText(data, "Protocol", std::to_string(stored->index));
-                        appendText(data, "Code", ir::codeText(item.native->code, static_cast<unsigned>(stored->index)));
+                        command.protocol = static_cast<int>(stored->index);
+                        command.code =
+                            ir::codeText(item.native->code, static_cast<unsigned>(stored->index));
                         protocolsChanged = protocolsChanged || stored->added;
                         ++report.protocolCommands;
+                        device.commands.push_back(std::move(command));
                         continue;
                     }
                 }
@@ -270,60 +287,116 @@ Result<DbImportReport> ConfigDocument::importDbDevice(const irdb::DbDevice& sour
                 if (!index) {
                     return std::unexpected(std::move(index.error()));
                 }
-                appendText(data, "Protocol", "-1");
-                appendText(data, "Code", detail::rawCode(*index));
+                command.protocol = -1;
+                command.code = detail::rawCode(*index);
+                device.commands.push_back(std::move(command));
             }
             if (protocolsChanged) {
-                if (auto hashed = detail::updateProtocolHash(root, ir.irProto); !hashed) {
-                    return hashed;
+                auto hash = protocolHashOf(ir.irProto);
+                if (!hash) {
+                    return std::unexpected(std::move(hash.error()));
+                }
+                if (*hash) {
+                    config.protocolsHash = std::move(**hash);
                 }
             }
 
             if (discretePower || togglePower) {
-                pugi::xml_node state =
-                    appendState(device, "Power", {"Off", "On"}, source.powerOnDelayMs);
+                std::vector<model::StateActionGroup> groups;
                 if (discretePower) {
-                    pugi::xml_node actions = state.append_child("DiscreteActions");
-                    pugi::xml_node off = actions.append_child("SetAction");
-                    appendActions(off, id, source.powerOff);
-                    appendText(off, "Name", "Off");
-                    pugi::xml_node on = actions.append_child("SetAction");
-                    appendActions(on, id, source.powerOn);
-                    appendText(on, "Name", "On");
+                    groups.push_back(model::StateActionGroup{
+                        .name = "DiscreteActions",
+                        .actions = {model::StateAction{.kind = "SetAction",
+                                                       .value = "Off",
+                                                       .steps = actionSteps(id, source.powerOff)},
+                                    model::StateAction{.kind = "SetAction",
+                                                       .value = "On",
+                                                       .steps = actionSteps(id, source.powerOn)}}});
                 } else {
-                    appendActions(state.append_child("RelativeActions").append_child("NextAction"),
-                                  id, toggleSteps);
+                    groups.push_back(model::StateActionGroup{
+                        .name = "RelativeActions",
+                        .actions = {model::StateAction{.kind = "NextAction",
+                                                       .value = "",
+                                                       .steps = actionSteps(id, toggleSteps)}}});
                 }
-                detail::enablePowerOff(root, device, id);
+                device.states.push_back(
+                    deviceState("Power", {"Off", "On"}, source.powerOnDelayMs, std::move(groups)));
+                device.powerControlled = true;
+
+                // «Выключить всё» выключает и это устройство.
+                for (auto& property : device.properties) {
+                    if (property.first == "ManualPower") {
+                        property.second = "false";
+                    }
+                }
+                for (auto& activity : config.activities) {
+                    if (activity.type != "PowerOff") {
+                        continue;
+                    }
+                    activity.steps.push_back({.target = "Device",
+                                              .operation = "SetValue",
+                                              .parameters = {{"DeviceId", id},
+                                                             {"State", "Power"},
+                                                             {"Value", "Off"}}});
+                }
             }
-            for (const auto& [key, command] : hardButtons) {
-                detail::appendHardButton(device, key, id, command->name);
+
+            // Экранные кнопки — перед аппаратными, как в файле.
+            if (!softButtons.empty()) {
+                model::ControlGroup group;
+                group.name = "Misc";
+                for (std::size_t i = 0; i < softButtons.size(); ++i) {
+                    group.buttons.push_back({.name = "",
+                                             .label = softButtons[i]->name,
+                                             .icon = "",
+                                             .position = static_cast<int>(i),
+                                             .actionId = id + "_" + softButtons[i]->name + "_Hold"});
+                }
+                device.controlGroups.push_back(std::move(group));
             }
-            for (std::size_t i = 0; i < softButtons.size(); ++i) {
-                detail::appendSoftButton(device, static_cast<int>(i), softButtons[i]->name, id,
-                                         softButtons[i]->name);
+            if (!hardButtons.empty()) {
+                model::ControlGroup group;
+                group.name = "HardButtons";
+                for (const auto& [key, command] : hardButtons) {
+                    group.buttons.push_back(
+                        {.name = key, .label = "", .icon = "", .actionId = id + "_" + command->name + "_Hold"});
+                }
+                device.controlGroups.push_back(std::move(group));
             }
+
             if (discreteInputs || relativeInputs) {
                 std::vector<std::string> values;
                 for (const auto& input : source.inputs) {
                     values.push_back(input.name);
                 }
-                pugi::xml_node state = appendState(device, "Input", values, source.inputDelayMs);
+                std::vector<model::StateActionGroup> groups;
                 if (discreteInputs) {
-                    pugi::xml_node actions = state.append_child("DiscreteActions");
+                    std::vector<model::StateAction> actions;
                     for (const auto& input : source.inputs) {
-                        pugi::xml_node set = actions.append_child("SetAction");
-                        appendActions(set, id, input.actions);
-                        appendText(set, "Name", input.name);
+                        actions.push_back({.kind = "SetAction",
+                                           .value = input.name,
+                                           .steps = actionSteps(id, input.actions)});
                     }
+                    groups.push_back({"DiscreteActions", std::move(actions)});
                 } else {
-                    pugi::xml_node actions = state.append_child("RelativeActions");
-                    appendActions(actions.append_child("NextAction"), id, source.inputNext);
+                    std::vector<model::StateAction> actions;
+                    actions.push_back(
+                        {.kind = "NextAction", .value = "", .steps = actionSteps(id, source.inputNext)});
                     if (usable(source.inputPrev, available, powerState)) {
-                        appendActions(actions.append_child("PrevAction"), id, source.inputPrev);
+                        actions.push_back(
+                            {.kind = "PrevAction", .value = "", .steps = actionSteps(id, source.inputPrev)});
                     }
+                    groups.push_back({"RelativeActions", std::move(actions)});
                 }
+                device.states.push_back(
+                    deviceState("Input", values, source.inputDelayMs, std::move(groups)));
+                device.inputs = values;
             }
+
+            if (isDisplay(device.type)) {
+                device.properties.emplace_back("IsDisplayDevice", "true");
+            }
+            config.devices.push_back(std::move(device));
             return {};
         });
     if (!added) {
@@ -361,37 +434,61 @@ struct ResolvedCommand {
  */
 Result<void> writeResolved(ConfigDocument::Impl& impl, const std::vector<ResolvedCommand>& resolved,
                            HubCodesReport& report) {
-    return detail::mutate(impl, [&](pugi::xml_node root, detail::IrData& ir) -> Result<void> {
-        bool protocolsChanged = false;
-        for (const ResolvedCommand& item : resolved) {
-            pugi::xml_node device = detail::findById(root, "Device", item.deviceId);
-            pugi::xml_node commandNode = detail::commandWithoutData(device, item.command);
-            if (item.fromDatabase && !commandNode.child("CodeSource")) {
-                appendText(commandNode, "CodeSource", "Database");
+    return detail::mutateModelWithIr(
+        impl, [&](model::RemoteConfig& config, detail::IrData& ir) -> Result<void> {
+            bool protocolsChanged = false;
+            for (const ResolvedCommand& item : resolved) {
+                model::Device* device = config.findDevice(item.deviceId);
+                if (device == nullptr) {
+                    continue; // устройства уже нет — прежний пустой узел тоже ничего не менял
+                }
+                model::Command* found = nullptr;
+                for (auto& command : device->commands) {
+                    if (command.name == item.command) {
+                        found = &command;
+                        break;
+                    }
+                }
+                if (found == nullptr) {
+                    device->commands.push_back(model::Command{});
+                    device->commands.back().name = item.command;
+                    found = &device->commands.back();
+                }
+                // Новый код делает команду обычной ИК-командой: прежний сигнал, канал хаба и
+                // пометка «код из базы» убираются; Native остаётся исходной записью хаба.
+                found->protocol = 0;
+                found->code.clear();
+                found->transport = model::Transport::Ir;
+                found->fromDatabase = item.fromDatabase;
+                if (item.native) {
+                    if (const auto stored = detail::tryInternProtocol(ir, item.native->protocol)) {
+                        found->protocol = static_cast<int>(stored->index);
+                        found->code =
+                            ir::codeText(item.native->code, static_cast<unsigned>(stored->index));
+                        protocolsChanged = protocolsChanged || stored->added;
+                        ++report.asProtocol;
+                        continue;
+                    }
+                }
+                const auto index = detail::internRawCode(ir, item.entry);
+                if (!index) {
+                    return std::unexpected(std::move(index.error()));
+                }
+                found->protocol = -1;
+                found->code = detail::rawCode(*index);
+                ++report.asSignal;
             }
-            pugi::xml_node data = commandNode.append_child("Data");
-            if (item.native) {
-                if (const auto stored = detail::tryInternProtocol(ir, item.native->protocol)) {
-                    appendText(data, "Protocol", std::to_string(stored->index));
-                    appendText(data, "Code", ir::codeText(item.native->code, static_cast<unsigned>(stored->index)));
-                    protocolsChanged = protocolsChanged || stored->added;
-                    ++report.asProtocol;
-                    continue;
+            if (protocolsChanged) {
+                auto hash = protocolHashOf(ir.irProto);
+                if (!hash) {
+                    return std::unexpected(std::move(hash.error()));
+                }
+                if (*hash) {
+                    config.protocolsHash = std::move(**hash);
                 }
             }
-            const auto index = detail::internRawCode(ir, item.entry);
-            if (!index) {
-                return std::unexpected(std::move(index.error()));
-            }
-            appendText(data, "Protocol", "-1");
-            appendText(data, "Code", detail::rawCode(*index));
-            ++report.asSignal;
-        }
-        if (protocolsChanged) {
-            return detail::updateProtocolHash(root, ir.irProto);
-        }
-        return {};
-    });
+            return {};
+        });
 }
 
 /**

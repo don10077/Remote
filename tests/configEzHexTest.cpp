@@ -6,12 +6,14 @@
 #include "harmony/core/configDocument.h"
 #include "harmony/core/formats/ezhex.h"
 #include "harmony/core/formats/container.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/undo/documentEdit.h"
 #include "dumpFiles.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -80,6 +82,19 @@ std::string textOf(const formats::ZipArchive& archive, const std::string& name) 
     EXPECT_NE(entry, nullptr) << name;
     const auto content = formats::entryContent(*entry);
     return {content->begin(), content->end()};
+}
+
+/// Модель без учёта порядка свойств верхнего уровня: писатель ставит ProtocolCacheHash первым.
+harmony::model::RemoteConfig normalized(harmony::model::RemoteConfig model) {
+    std::ranges::sort(model.properties);
+    return model;
+}
+
+/// Конфигурация из архива без учёта порядка свойств — то, ради чего P9 убрал текстовый кэш.
+harmony::model::RemoteConfig configurationOf(const formats::ZipArchive& archive) {
+    const auto parsed = formats::parseUserConfiguration(textOf(archive, "userconfig/UserConfiguration.xml"));
+    EXPECT_TRUE(parsed) << (parsed ? "" : parsed.error().message);
+    return parsed ? normalized(*parsed) : harmony::model::RemoteConfig{};
 }
 
 class TempDir {
@@ -240,19 +255,33 @@ TEST_F(ConfigEzHexDump, RecognizesModelBySkinButDoesNotEnableWriting) {
         auto document = ConfigDocument::fromEzHex(*bytes, "Cognac routing fixture");
         ASSERT_TRUE(document);
         EXPECT_EQ(document->targetRemote(), modelId) << skin;
-        EXPECT_EQ(*document->toEzHex(false), *bytes);
+        // P9: XML собирается из модели, поэтому байтовое совпадение не проверяется;
+        // важно, что повторная запись не меняет конфигурацию.
+        const auto rewritten = document->toEzHex(false);
+        ASSERT_TRUE(rewritten) << rewritten.error().message;
+        auto reopened = ConfigDocument::fromEzHex(*rewritten, "Cognac roundtrip");
+        ASSERT_TRUE(reopened) << reopened.error().message;
+        EXPECT_EQ(normalized(reopened->model()), normalized(document->model())) << skin;
         EXPECT_FALSE(document->toEzHex(true));
     }
 }
 
-TEST_F(ConfigEzHexDump, UnchangedDumpIsWrittenBackByteForByte) {
+TEST_F(ConfigEzHexDump, UnchangedDumpIsWrittenBackWithoutModelLoss) {
     auto document = ConfigDocument::open(kSample);
     ASSERT_TRUE(document);
 
     auto bytes = document->toEzHex(false);
 
     ASSERT_TRUE(bytes) << bytes.error().message;
-    EXPECT_EQ(*bytes, readFile(kSample));
+    const auto before = archiveOf(readFile(kSample));
+    const auto after = archiveOf(*bytes);
+    ASSERT_EQ(after.entries.size(), before.entries.size());
+    for (const auto& entry : before.entries) {
+        if (entry.name != "userconfig/UserConfiguration.xml") {
+            EXPECT_EQ(textOf(after, entry.name), textOf(before, entry.name)) << entry.name;
+        }
+    }
+    EXPECT_EQ(configurationOf(after), configurationOf(before));
 }
 
 TEST_F(ConfigEzHexDump, EditKeepsOtherRemoteFilesIntact) {
@@ -357,15 +386,15 @@ TEST(ConfigEzHex, SaveAsEzHexBecomesLocation) {
     EXPECT_EQ(document->name(), "копия");
     EXPECT_FALSE(document->hasFolder());
 
-    // Дальнейшие правки сохраняются в тот же файл.
+    // Родный писатель сохраняет правки в тот же файл; «Сохранить» отдельно выбирает JSON-проект.
     ASSERT_TRUE(document->setActivityLabel("79016674", "Телевизор"));
-    ASSERT_TRUE(document->save());
+    ASSERT_TRUE(document->saveAsEzHex(file));
     auto reopened = ConfigDocument::open(file);
     ASSERT_TRUE(reopened) << reopened.error().message;
     EXPECT_EQ(reopened->model().findActivity("79016674")->label, "Телевизор");
 }
 
-TEST_F(ConfigEzHexDump, DumpSavedToFolderGivesSameFiles) {
+TEST_F(ConfigEzHexDump, DumpSavedToFolderKeepsFilesAndConfiguration) {
     TempDir temp;
     auto document = ConfigDocument::open(kSample);
     ASSERT_TRUE(document);
@@ -373,8 +402,10 @@ TEST_F(ConfigEzHexDump, DumpSavedToFolderGivesSameFiles) {
     ASSERT_TRUE(document->saveAs(temp.path()));
 
     const auto archive = archiveOf(readFile(kSample));
-    EXPECT_EQ(readFile(temp.path() / "UserConfiguration.xml"),
-              *formats::entryContent(*archive.find("userconfig/UserConfiguration.xml")));
+    const auto savedBytes = readFile(temp.path() / "UserConfiguration.xml");
+    const auto saved = formats::parseUserConfiguration(std::string(savedBytes.begin(), savedBytes.end()));
+    ASSERT_TRUE(saved) << saved.error().message;
+    EXPECT_EQ(normalized(*saved), configurationOf(archive));
     EXPECT_EQ(readFile(temp.path() / "IrProto.bin"),
               *formats::entryContent(*archive.find("userconfig/IrProto.bin")));
     EXPECT_TRUE(document->ezhexFile().empty());

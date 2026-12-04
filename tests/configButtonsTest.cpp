@@ -218,3 +218,51 @@ TEST(DeviceButtons, EditsOwnButtonsOnly) {
     ASSERT_TRUE(document.moveSoftButton(owner, position, 1)); // обмен с «Питанием»
     ASSERT_TRUE(document.removeSoftButton(owner, 1));
 }
+
+TEST(ActivityButtons, RemovingLastButtonLeavesNoScreenGroup) {
+    ConfigDocument document = openSample();
+    const auto* activity = document.model().findActivity(kWatchTv);
+    ASSERT_NE(activity, nullptr);
+
+    std::vector<int> positions;
+    for (const auto& group : activity->controlGroups) {
+        for (const auto& button : group.buttons) {
+            if (button.name.empty()) {
+                positions.push_back(button.position);
+            }
+        }
+    }
+    ASSERT_FALSE(positions.empty());
+    for (int position : positions) {
+        ASSERT_TRUE(document.removeSoftButton(kOwner, position)) << position;
+    }
+
+    // Решение: пустая группа кнопок не остаётся — пустой <ControlGroup> в файл не пишется.
+    const auto* after = document.model().findActivity(kWatchTv);
+    ASSERT_NE(after, nullptr);
+    const bool hasMisc = std::ranges::any_of(after->controlGroups,
+                                             [](const harmony::model::ControlGroup& group) {
+                                                 return group.name == "Misc";
+                                             });
+    EXPECT_FALSE(hasMisc);
+}
+
+TEST(ActivityButtons, ScreenGroupIsCreatedBeforeHardwareGroup) {
+    ConfigDocument document = openSample();
+    harmony::ActivityDraft draft;
+    draft.label = "Новая";
+    draft.devices = {kTv};
+    auto id = document.addActivity(draft);
+    ASSERT_TRUE(id);
+    const harmony::ButtonOwner owner = harmony::ButtonOwner::activity(*id);
+
+    ASSERT_TRUE(document.setHardButton(owner, "Menu", kTv, "Home"));
+    ASSERT_TRUE(document.setSoftButton(owner, 0, "Вход", kTv, "Home"));
+
+    // Решение: экранная группа вставляется перед аппаратной, как пишет пульт.
+    const auto* activity = document.model().findActivity(*id);
+    ASSERT_NE(activity, nullptr);
+    ASSERT_EQ(activity->controlGroups.size(), 2U);
+    EXPECT_EQ(activity->controlGroups.front().name, "Misc");
+    EXPECT_EQ(activity->controlGroups.back().name, "HardButtons");
+}

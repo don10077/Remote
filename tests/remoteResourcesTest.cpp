@@ -36,9 +36,12 @@ protected:
     void SetUp() override {
         ASSERT_TRUE(dir.isValid());
         ASSERT_TRUE(builtin.isValid());
+        // Запуск программы: встроенные оформления выгружаются один раз, существующие файлы
+        // пропускаются. Reload читает папку, и удалённая после запуска папка — модель без оформления (S1).
+        ASSERT_TRUE(resources::prepareFolder(builtin.path()).isEmpty());
+        ASSERT_TRUE(resources::prepareFolder(dir.path()).isEmpty());
         root = builtin.path();
         ASSERT_TRUE(resources::reload(root).isEmpty());
-        ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/900"));
     }
     void TearDown() override {
         resources::reload(builtin.path());
@@ -110,6 +113,8 @@ TEST_F(RemoteResourcesTest, OverrideReloadRemovalAndInvalidRollback) {
     hardware["zones"] = zones;
     remote["hardware"] = hardware;
     write(paths::profileKey("900"), toBytes(remote));
+    // Файлы читаются из папки модели: reload не подставляет встроенное оформление (S1).
+    write(paths::photoKey("900"), originalPhoto);
     const auto modified = zones;
     root = dir.path();
     ASSERT_TRUE(resources::reload(root).isEmpty());
@@ -139,8 +144,9 @@ TEST_F(RemoteResourcesTest, OverrideReloadRemovalAndInvalidRollback) {
     EXPECT_EQ(zonesOf("900"), modified);
     ASSERT_TRUE(QFile::remove(dir.path() + "/" + paths::profileKey("900")));
     ASSERT_TRUE(resources::reload(root).isEmpty());
+    // Файл удалён после запуска: он не возвращается — у пульта оформления нет (S1).
     view.setRemoteProfile("900");
-    EXPECT_EQ(zonesOf("900"), original);
+    EXPECT_TRUE(zonesOf("900").isEmpty()) << "файла нет — оформления нет";
     EXPECT_FALSE(harmony::app::RemoteView::hardKeyIds("900").contains("CustomKey"));
     clicked.clear();
     QApplication::sendEvent(&view, &event);
@@ -258,7 +264,14 @@ TEST_F(RemoteResourcesTest, ScreenTouchMovesToRemoteCapabilities) {
 }
 
 TEST_F(RemoteResourcesTest, ReadRemoteForEditingUsesDiskTextAndCurrentSchema) {
-    // Нет файла в папке — встроенное описание.
+    // Файла в папке нет — оформления нет: встроенное описание не подставляется (S1).
+    const QString outsider = QStringLiteral("outsider-filetest");
+    ASSERT_TRUE(QDir().mkpath(QDir(dir.path()).filePath(paths::kRemotesDir + QLatin1Char('/') + outsider)));
+    const auto missing = resources::readRemote(outsider, dir.path());
+    EXPECT_TRUE(missing.remote.isEmpty());
+    EXPECT_TRUE(missing.error.contains(paths::profileKey(outsider)));
+
+    // Файл в рабочей папке — тот, что выгружен при запуске.
     const auto builtinFile = resources::readRemote("900", dir.path());
     EXPECT_TRUE(builtinFile.error.isEmpty());
     EXPECT_EQ(builtinFile.text, resources::data(paths::builtinProfile("900")));
@@ -469,6 +482,127 @@ TEST_F(RemoteResourcesTest, FolderWithOnlyPhotoIsListedAndGetsStub) {
     EXPECT_EQ(resources::readRemote("fresh", root).text, before);
     ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/empty"));
     EXPECT_FALSE(resources::createStub("empty", root).isEmpty());
+}
+
+// ── V1 (OD10): профиль модели — только папка с её id ──────────────────────────
+
+// Копия папки, где внутри остался id прежней модели: загрузчик её отклоняет, и текст
+// называет оба значения — id папки и id внутри файла (правило 18).
+TEST_F(RemoteResourcesTest, CopyWithForeignIdNamesTheFolderAndTheIdInIt) {
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/600i"));
+    const auto remote = remoteOf("600");   // id не исправлен после копирования
+    write(paths::profileKey("600i"), toBytes(remote));
+    write(paths::photoKey("600i"), resources::data(paths::builtinPhoto("600")));
+    root = dir.path();
+    EXPECT_TRUE(resources::reload(root).isEmpty()) << "чужая модель пропущена, остальные работают";
+    const QString error = resources::modelError("600i");
+    ASSERT_FALSE(error.isEmpty()) << "копия с чужим id отклоняется";
+    EXPECT_TRUE(error.contains(QStringLiteral("\"600i\""))) << error.toStdString();
+    EXPECT_TRUE(error.contains(QStringLiteral("\"600\""))) << error.toStdString();
+    EXPECT_EQ(harmony::remoteProfile("600i"), nullptr);
+    EXPECT_TRUE(resources::modelIds(root).contains("600i"))
+        << "модель в списке, чтобы ошибку можно было исправить";
+}
+
+// ── V2 (OD6): в capabilities остаётся только touch ────────────────────────────
+
+// Решение владельца (02.12): заготовка пишет только `touch` — `screen` и `navigation` из
+// схемы убраны, их нечем подтвердить и ничем они не управляют.
+TEST_F(RemoteResourcesTest, StubProfileWritesOnlyTouch) {
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/650i"));
+    write(paths::photoKey("650i"), resources::data(paths::builtinPhoto("650")));
+    root = dir.path();
+    ASSERT_TRUE(resources::createStub("650i", root).isEmpty());
+    const auto capabilities = resources::readRemote("650i", root).remote.value("capabilities").toObject();
+    EXPECT_EQ(capabilities.keys(), QStringList{QStringLiteral("touch")});
+    EXPECT_FALSE(capabilities.value("touch").toBool());
+}
+
+// Встроенные профили выгружаются в рабочую папку один раз — при запуске (S1, решение
+// владельца 02.12). Существующие файлы пропускаются; reload() папку не восстанавливает,
+// поэтому модель без папки — модель без оформления.
+TEST_F(RemoteResourcesTest, DeletedModelFolderHasNoProfile) {
+    ASSERT_TRUE(resources::prepareFolder(root).isEmpty());   // запуск программы
+    ASSERT_TRUE(harmony::modelInfo("650").hasProfile);
+
+    QFile::remove(QDir(root).filePath(paths::profileKey("650")));
+    QDir().rmdir(QDir(root).filePath(paths::kRemotesDir + "/650"));   // папку удалили после запуска
+    ASSERT_TRUE(resources::reload(root).isEmpty());
+
+    EXPECT_FALSE(harmony::modelInfo("650").hasProfile) << "папки нет — оформления нет";
+    const auto file = resources::readRemote("650", root);
+    EXPECT_TRUE(file.text.isEmpty());
+    EXPECT_FALSE(file.error.isEmpty()) << "встроенный ресурс не подставляется";
+}
+
+// ── V4.1: список моделей редактора — весь каталог ─────────────────────────────
+
+// В списке есть модели каталога без папки оформления: для них редактор создаёт профиль.
+// Внешние папки и отклонённые модели в списке остаются.
+TEST_F(RemoteResourcesTest, EditorModelListIsTheWholeCatalog) {
+    const auto catalog = resources::modelIds(root);
+    EXPECT_TRUE(catalog.contains("650i")) << "модель каталога без профиля в списке редактора";
+    EXPECT_TRUE(catalog.contains("525"));
+    EXPECT_TRUE(catalog.contains("900")) << "модель с оформлением в списке";
+    EXPECT_TRUE(std::ranges::is_sorted(catalog)) << "порядок списка моделей";
+
+    // Отклонённая модель (чужой id внутри) тоже остаётся в списке.
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/880"));
+    auto remote = remoteOf("700");
+    remote["id"] = "700";
+    write(paths::profileKey("880"), toBytes(remote));
+    write(paths::photoKey("880"), resources::data(paths::builtinPhoto("700")));
+    root = dir.path();
+    ASSERT_TRUE(resources::reload(root).isEmpty());
+    const auto list = resources::modelIds(root);
+    EXPECT_TRUE(list.contains("880")) << "папка с ошибкой остаётся в списке";
+    EXPECT_TRUE(list.contains("650i")) << "каталог и папки в одном списке";
+}
+
+// «Создать по образцу…»: папка другой модели копируется в `remotes/<id>/`, и внутри
+// меняется только `id`. Исходная папка не трогается; существующий профиль не перезаписывается.
+TEST_F(RemoteResourcesTest, CreateProfileFromSampleCopiesTheFolderAndReplacesId) {
+    write(paths::profileKey("600"), toBytes(remoteOf("600")));
+    write(paths::photoKey("600"), resources::data(paths::builtinPhoto("600")));
+    root = dir.path();
+    ASSERT_TRUE(resources::reload(root).isEmpty());
+
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/600i"));
+    const QString error = resources::createProfileFromSample("600i", "600", root);
+    EXPECT_TRUE(error.isEmpty()) << error.toStdString();
+    EXPECT_TRUE(QFileInfo::exists(dir.path() + "/" + paths::photoKey("600i")));
+
+    ASSERT_TRUE(resources::reload(root).isEmpty());
+    const auto copied = resources::readRemote("600i", root).remote;
+    EXPECT_EQ(copied.value("id").toString(), "600i");
+    EXPECT_TRUE(harmony::modelInfo("600i").hasProfile);
+    EXPECT_EQ(resources::readRemote("600", root).remote.value("id").toString(), "600")
+        << "образец не меняется";
+
+    // Существующий профиль копированием не перезаписывается.
+    const auto before = resources::readRemote("600i", root).text;
+    EXPECT_TRUE(resources::createProfileFromSample("600i", "650", root).isEmpty());
+    EXPECT_EQ(resources::readRemote("600i", root).text, before);
+
+    // Образец — папка на диске: каталожная модель без своей папки копируемой не является.
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/525"));
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/no-sample"));
+    EXPECT_FALSE(resources::createProfileFromSample("no-sample", "525", root).isEmpty())
+        << "папка без файла профиля образцом быть не может";
+
+    // Старый файл профиля — тоже оформление: копируется его текст, запись идёт под новым именем.
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/old-sample"));
+    auto legacy = remoteOf("600");
+    legacy["id"] = "old-sample";
+    write(paths::modelKey("old-sample", paths::kLegacyProfileFile), toBytes(legacy));
+    write(paths::photoKey("old-sample"), resources::data(paths::builtinPhoto("600")));
+    ASSERT_TRUE(QDir().mkpath(dir.path() + "/remotes/new-from-old"));
+    const QString copiedError = resources::createProfileFromSample("new-from-old", "old-sample", root);
+    EXPECT_TRUE(copiedError.isEmpty()) << copiedError.toStdString();
+    EXPECT_TRUE(QFileInfo::exists(dir.path() + "/" + paths::modelKey("new-from-old", paths::kProfileFile)));
+    EXPECT_EQ(resources::readRemote("new-from-old", root).remote.value("id").toString(), "new-from-old");
+    EXPECT_TRUE(QFileInfo::exists(dir.path() + "/" + paths::modelKey("old-sample", paths::kLegacyProfileFile)))
+        << "образец не меняется";
 }
 
 /// Экран 100×200 с сеткой 1×2 и зонами фона из background.
@@ -795,14 +929,13 @@ TEST_F(RemoteResourcesTest, ExportModelAndAllRoundTrip) {
         EXPECT_EQ(written.readAll(), resources::data(":/res/" + file)) << file.toStdString();
     }
     EXPECT_FALSE(resources::exportTo(target, {"remotes/900/missing.json"}).isEmpty());
-    // Выгруженная папка без правок читается как папка ресурсов и ничего не меняет.
+    // Выгруженная папка читается как папка ресурсов и не дополняется встроенными файлами (S1):
+    // reload читает то, что в папке есть.
     const auto zones = zonesOf("900");
     root = target;
     ASSERT_TRUE(resources::reload(root).isEmpty());
     EXPECT_EQ(zonesOf("900"), zones);
-    ASSERT_TRUE(resources::exportTo(target, all).isEmpty());
-    ASSERT_TRUE(resources::reload(root).isEmpty());
-    EXPECT_EQ(resources::exportFiles({}), all);
+    EXPECT_EQ(resources::exportFiles({}), model) << "в снимке только файлы выгруженной папки";
 }
 
 TEST_F(RemoteResourcesTest, WatchPathsOnlyResourceFiles) {
@@ -843,6 +976,7 @@ TEST_F(RemoteResourcesTest, PrepareFolderAddsMissingFilesAndKeepsExisting) {
 TEST_F(RemoteResourcesTest, CreateRestoreAndNeverRewriteExistingFiles) {
     root = dir.path() + "/resources";
     ASSERT_FALSE(QDir(root).exists());
+    ASSERT_TRUE(resources::prepareFolder(root).isEmpty());   // запуск программы
     ASSERT_TRUE(resources::reload(root).isEmpty());
     const QString zonesPath = root + "/" + paths::profileKey("900");
     const QString photoPath = root + "/" + paths::photoKey("900");

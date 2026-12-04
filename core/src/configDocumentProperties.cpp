@@ -2,8 +2,8 @@
  * @file configDocumentProperties.cpp
  * @brief Свойства <Property> устройств и активностей: чтение и правка (см. propertyCatalog.h).
  *
- * Меняется только значение нужного свойства: остальные, в том числе неизвестные
- * программе, остаются в файле как были.
+ * Меняется только значение нужного свойства в модели: остальные, в том числе неизвестные
+ * программе, остаются как были. XML — производный вид и правится писателем.
  */
 
 #include "configDocumentImpl.h"
@@ -15,31 +15,62 @@ namespace harmony {
 
 namespace {
 
-/// Узел <Properties> свойства: у устройства, его команд (паузы) или активности.
-pugi::xml_node propertiesNode(pugi::xml_node root, PropertyScope scope, const std::string& id, bool create) {
-    pugi::xml_node owner = detail::findById(root, scope == PropertyScope::Activity ? "Activity" : "Device", id);
-    if (!owner) {
-        return {};
-    }
-    if (scope == PropertyScope::DeviceTiming) {
-        pugi::xml_node commands = owner.child("Commands");
-        if (!commands) {
-            if (!create) return {};
-            commands = owner.append_child("Commands");
+/// Список свойств владельца: у устройства, его команд (паузы) или активности.
+/// nullptr — такого устройства или активности нет.
+std::vector<model::Property>* propertyList(model::RemoteConfig& config, PropertyScope scope,
+                                           const std::string& id) {
+    if (scope == PropertyScope::Activity) {
+        for (auto& activity : config.activities) {
+            if (activity.id == id) return &activity.properties;
         }
-        pugi::xml_node properties = commands.child("Properties");
-        if (!properties && create) {
-            properties = commands.prepend_child("Properties");
+        return nullptr;
+    }
+    model::Device* device = config.findDevice(id);
+    if (device == nullptr) {
+        return nullptr;
+    }
+    return scope == PropertyScope::DeviceTiming ? &device->timing : &device->properties;
+}
+
+/// То же для чтения: nullptr — владельца нет.
+const std::vector<model::Property>* propertyList(const model::RemoteConfig& config, PropertyScope scope,
+                                                const std::string& id) {
+    if (scope == PropertyScope::Activity) {
+        for (const auto& activity : config.activities) {
+            if (activity.id == id) return &activity.properties;
         }
-        return properties;
+        return nullptr;
     }
-    pugi::xml_node properties = owner.child("Properties");
-    if (!properties && create) {
-        // Как в файлах пульта: после <Model> у устройства, после <Type> у активности.
-        pugi::xml_node after = owner.child(scope == PropertyScope::Activity ? "Type" : "Model");
-        properties = after ? owner.insert_child_after("Properties", after) : owner.append_child("Properties");
+    const model::Device* device = config.findDevice(id);
+    if (device == nullptr) {
+        return nullptr;
     }
-    return properties;
+    return scope == PropertyScope::DeviceTiming ? &device->timing : &device->properties;
+}
+
+/// Значение свойства по имени; nullptr — свойства нет.
+const std::string* findProperty(const std::vector<model::Property>& properties, const std::string& name) {
+    for (const auto& [key, value] : properties) {
+        if (key == name) return &value;
+    }
+    return nullptr;
+}
+
+/// Задаёт значение свойства; нет свойства — добавляется в конец, как в файле.
+void setPropertyValue(std::vector<model::Property>& properties, const std::string& name,
+                      const std::string& value) {
+    for (auto& [key, current] : properties) {
+        if (key == name) {
+            current = value;
+            return;
+        }
+    }
+    properties.emplace_back(name, value);
+}
+
+/// Убирает свойство по имени; нет свойства — ничего не делает.
+void removeProperty(std::vector<model::Property>& properties, const std::string& name) {
+    std::erase_if(properties, [&](const model::Property& property) { return property.first == name; });
 }
 
 /// Значение подходит описанию свойства.
@@ -63,16 +94,9 @@ Result<void> checkValue(const PropertyInfo& info, std::string_view value) {
 
 std::vector<std::pair<std::string, std::string>> ConfigDocument::properties(PropertyScope scope,
                                                                              const std::string& id) const {
-    std::vector<std::pair<std::string, std::string>> out;
-    pugi::xml_document dom;
-    if (!detail::loadDom(dom, impl_->xml)) {
-        return out;
-    }
-    const pugi::xml_node node = propertiesNode(dom.child("Root"), scope, id, false);
-    for (const pugi::xml_node property : node.children("Property")) {
-        out.emplace_back(property.attribute("name").value(), std::string(detail::textOf(property)));
-    }
-    return out;
+    const model::RemoteConfig& config = impl_->model;
+    const std::vector<model::Property>* list = propertyList(config, scope, id);
+    return list == nullptr ? std::vector<model::Property>{} : *list;
 }
 
 Result<void> ConfigDocument::setProperty(PropertyScope scope, const std::string& id, const std::string& name,
@@ -87,22 +111,19 @@ Result<void> ConfigDocument::setProperty(PropertyScope scope, const std::string&
         }
     }
     const std::string stored = formatPropertyValue(scope, name, value);
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        if (!detail::findById(root, scope == PropertyScope::Activity ? "Activity" : "Device", id)) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        std::vector<model::Property>* list = propertyList(config, scope, id);
+        if (list == nullptr) {
             return makeError(ErrorCode::NotFound, "no device or activity %1", {id});
         }
-        pugi::xml_node list = propertiesNode(root, scope, id, !value.empty());
-        pugi::xml_node property = list.find_child_by_attribute("Property", "name", name.c_str());
         if (value.empty()) {
-            if (property) {
-                list.remove_child(property);
-            }
+            removeProperty(*list, name);
             return {};
         }
-        if (property && detail::textOf(property) == stored) {
-            return {}; // не меняется — файл байт в байт прежний
+        if (const std::string* current = findProperty(*list, name); current != nullptr && *current == stored) {
+            return {}; // не меняется — модель и текст остаются прежними
         }
-        detail::setProperty(list, name.c_str(), stored);
+        setPropertyValue(*list, name, stored);
         return {};
     });
 }

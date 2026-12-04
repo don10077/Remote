@@ -1,6 +1,7 @@
 #include "remoteResources.h"
 #include "remoteSchema.h"
 #include "harmony/core/remoteCatalog.h"
+#include "harmony/core/remoteFamily.h"
 #include "harmony/core/remoteProfile.h"
 
 #include <QCoreApplication>
@@ -203,21 +204,17 @@ RemoteFile readRemote(const QString& modelId, const QString& root) {
     RemoteFile file;
     file.path = profileKey(modelId);
     const QDir dir(root);
-    // На диске: profile.json, пока его нет — старый remote.json; иначе встроенный ресурс.
+    // Профиль — файл в рабочей папке. Встроенные оформления выгружаются при запуске,
+    // поэтому ресурс не подставляется: файла нет — оформления нет (S1, решение владельца 02.12).
     QString source = file.path;
     if (!QFileInfo::exists(dir.filePath(source)) && QFileInfo::exists(dir.filePath(legacyKey(modelId))))
         source = legacyKey(modelId);
     QFile input(dir.filePath(source));
-    if (input.open(QIODevice::ReadOnly)) {
-        file.sourcePath = source;
-    } else {
-        input.setFileName(kPrefix + file.path);
-        if (!input.open(QIODevice::ReadOnly)) input.setFileName(kPrefix + legacyKey(modelId));
-        if (!input.isOpen() && !input.open(QIODevice::ReadOnly)) {
-            file.error = file.path + ": " + input.errorString();
-            return file;
-        }
+    if (!input.open(QIODevice::ReadOnly)) {
+        file.error = file.path + ": " + input.errorString();
+        return file;
     }
+    file.sourcePath = source;
     const QString named = file.sourcePath.isEmpty() ? file.path : file.sourcePath;
     file.text = input.readAll();
     QJsonParseError parseError;
@@ -341,7 +338,8 @@ QByteArray data(const QString& path) {
 
 QString reload(const QString& root) {
     warnings.clear();
-    if (const QString error = prepareFolder(root); !error.isEmpty()) return error;
+    // Встроенные оформления выгружаются в рабочую папку один раз — при запуске (main()).
+    // Reload читает папку: то, что пользователь удалил после запуска, не возвращается.
     QHash<QString, QByteArray> candidate;
     QHash<QString, QString> sources;
     // У пульта один профиль. Старый remote.json читается, пока profile.json нет, но ключ снимка
@@ -457,9 +455,13 @@ QString reload(const QString& root) {
 
         const auto size = hardware.value("size").toArray();
         const auto image = QImage::fromData(candidate.value(dir + "/" + kPhotoFile));
-        if (size.size() != 2 || QSize(size[0].toInt(), size[1].toInt()) != image.size() || image.isNull() ||
-            remote.value("id").toString() != modelId || hardware.value("image") != kPhotoFile)
-            return source + ": id, hardware.image or hardware.size mismatch";
+        if (size.size() != 2 || QSize(size[0].toInt(), size[1].toInt()) != image.size() || image.isNull())
+            return source + ": hardware.size mismatch";
+        if (hardware.value("image") != kPhotoFile)
+            return source + ": hardware.image must be " + QString(kPhotoFile);
+        // Правило 18: текст называет обе величины — id папки и id внутри файла.
+        if (remote.value("id").toString() != modelId)
+            return source + ": id mismatch, folder \"" + modelId + "\" contains \"" + remote.value("id").toString() + "\"";
         const QRectF bounds(image.rect());
         const auto screen = remote.value("display").toObject().value("rect");
         if (!screen.isNull() && !screen.isUndefined() && (!rect(screen).isValid() || !bounds.contains(rect(screen))))
@@ -553,8 +555,10 @@ QString reload(const QString& root) {
 }
 
 QStringList modelIds(const QString& root) {
+    // Весь каталог (V4.1): модели без папки оформления тоже в списке — редактор создаст
+    // для них заготовку или копирует оформление другой модели.
     QStringList result;
-    for (const auto& profile : harmony::remoteProfiles) result.append(QString::fromStdString(profile.id));
+    for (const auto& model : harmony::remoteCatalog()) result.append(QString::fromStdString(std::string(model.id)));
     const QDir remotesDir(QDir(root).filePath(QStringLiteral("remotes")));
     for (const QString& id : remotesDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
         // Папка с одним photo.png тоже модель: для неё редактор создаст заготовку (createStub).
@@ -564,6 +568,7 @@ QStringList modelIds(const QString& root) {
         if (!result.contains(id) && (hasProfile || QFileInfo::exists(dir.filePath(kPhotoFile))))
             result.append(id);
     }
+    result.sort();
     return result;
 }
 
@@ -580,6 +585,8 @@ QString createStub(const QString& modelId, const QString& root) {
         {"ref", QJsonArray{232, 290}},
         {"background", QJsonObject{{"color", "#000000"}, {"glass", false}}},
         {"cells", QJsonArray{}}};
+    // В capabilities только `touch` (V2, решение владельца 02.12): ключи `screen` и
+    // `navigation` из схемы убраны — их нечем подтвердить и ничем они не управляют.
     const QJsonObject remote{
         {"schemaVersion", 1}, {"id", modelId}, {"name", modelId},
         {"capabilities", QJsonObject{{"touch", false}}},
@@ -591,6 +598,46 @@ QString createStub(const QString& modelId, const QString& root) {
     const QByteArray bytes = QJsonDocument(remote).toJson(QJsonDocument::Indented);
     if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit())
         return target + ": " + out.errorString();
+    return {};
+}
+
+QString createProfileFromSample(const QString& modelId, const QString& sampleId, const QString& root) {
+    const QDir targetDir(QDir(root).filePath(QStringLiteral("remotes/") + modelId));
+    const QDir sourceDir(QDir(root).filePath(QStringLiteral("remotes/") + sampleId));
+    const QString target = targetDir.filePath(kProfileFile);
+    // Существующий профиль копированием не меняется.
+    if (QFileInfo::exists(target)) return {};
+    const QString source = profileFilePath(sourceDir);
+    if (!QFileInfo::exists(source)) return QStringLiteral("remotes/") + sampleId + QLatin1Char('/') + kProfileFile + ": nothing to copy";
+
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly)) return input.fileName() + ": " + input.errorString();
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(input.readAll(), &parseError);
+    input.close();
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+        return source + ": " + (parseError.error != QJsonParseError::NoError ? parseError.errorString() : QStringLiteral("invalid JSON structure"));
+
+    auto copied = document.object();
+    copied.insert(QStringLiteral("id"), modelId);
+    if (!targetDir.exists() && !targetDir.mkpath(QStringLiteral("."))) return targetDir.path() + ": cannot create the folder";
+    QSaveFile out(target);
+    const QByteArray profileBytes = QJsonDocument(copied).toJson(QJsonDocument::Indented);
+    if (!out.open(QIODevice::WriteOnly) || out.write(profileBytes) != profileBytes.size() || !out.commit())
+        return target + ": " + out.errorString();
+
+    // Остальные файлы папки — как у образца: только `id` в профиле отличается.
+    for (const QString& name : sourceDir.entryList(QDir::Files)) {
+        if (name == kProfileFile || name == kLegacyProfileFile) continue;
+        QFile file(sourceDir.filePath(name));
+        if (!file.open(QIODevice::ReadOnly)) return file.fileName() + ": " + file.errorString();
+        const QByteArray fileBytes = file.readAll();
+        file.close();
+        QFile copy(targetDir.filePath(name));
+        if (!copy.open(QIODevice::WriteOnly) || copy.write(fileBytes) != fileBytes.size())
+            return copy.fileName() + ": " + copy.errorString();
+        copy.close();
+    }
     return {};
 }
 

@@ -14,11 +14,10 @@ add_library(harmony_core
     src/modelInfo.cpp
     src/writePolicy.cpp
     src/profileKeys.cpp
-    src/actionLists.cpp
     src/activityDraft.cpp
     src/buttonIcons.cpp
     src/configDocument.cpp
-    src/xmlConfigBackend.cpp
+    src/modelBackend.cpp
     src/configDocumentAdd.cpp
     src/configDocumentButtons.cpp
     src/configDocumentCheck.cpp
@@ -33,6 +32,7 @@ add_library(harmony_core
     src/configDocumentReplace.cpp
     src/configDocumentStates.cpp
     src/configDiff.cpp
+    src/formats/actionLists.cpp
     src/formats/digest.cpp
     src/formats/container.cpp
     src/formats/arch14Build.cpp
@@ -43,9 +43,13 @@ add_library(harmony_core
     src/formats/gspmScreens.cpp
     src/formats/hubConfig.cpp
     src/formats/irTables.cpp
+    src/formats/projectJson.cpp
+    src/formats/projectJsonV1.cpp
     src/formats/remoteCapture.cpp
+    src/formats/rfSettings.cpp
     src/formats/ssirSequences.cpp
     src/formats/userConfiguration.cpp
+    src/formats/userConfigurationWriter.cpp
     src/formats/zipArchive.cpp
     src/ir/irDecode.cpp
     src/ir/irEncode.cpp

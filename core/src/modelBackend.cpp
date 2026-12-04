@@ -1,7 +1,10 @@
 /**
- * @file xmlConfigBackend.cpp
- * @brief Вид ConfigBackend на документ, хранящий UserConfiguration.xml (формат UserXml:
- *        пульты этого формата и хаб).
+ * @file modelBackend.cpp
+ * @brief Вид ConfigBackend на документ, который хранит модель конфигурации.
+ *
+ * Документ правит модель; файл формата — способ её прочитать и сохранить. Поэтому вид отвечает на
+ * вопросы о формате по полю модели (`sourceFormat`), а не по содержимому файла: один и тот же вид
+ * работает для UserXml, хаба и импортированного образа.
  */
 
 #include "configDocumentImpl.h"
@@ -12,9 +15,10 @@ namespace harmony {
 
 namespace detail {
 
+/// Формат по имени в данных (значение поля `sourceFormat`); пусто или неизвестное имя — UserXml.
 ConfigFormat sourceFormat(const model::RemoteConfig& model) {
-    if (model.property(kSourceFormatProperty) == kBinaryHidSourceFormat) return ConfigFormat::BinaryHid;
-    return model.property(kSourceFormatProperty) == kHubSourceFormat ? ConfigFormat::Hub : ConfigFormat::UserXml;
+    if (model.sourceFormat == model::kBinaryHidSourceFormat) return ConfigFormat::BinaryHid;
+    return model.sourceFormat == model::kHubSourceFormat ? ConfigFormat::Hub : ConfigFormat::UserXml;
 }
 
 } // namespace detail
@@ -24,12 +28,12 @@ namespace {
 /**
  * @brief Вид на содержимое ConfigDocument::Impl.
  *
- * Принадлежит самому Impl и живёт ровно столько же. Формат не хранится отдельно,
- * а читается из XML (свойство SourceFormat), поэтому всегда совпадает с содержимым.
+ * Принадлежит самому Impl и живёт ровно столько же. Формат — решение читателя, поэтому он
+ * хранится в модели и всегда совпадает с содержимым документа.
  */
-class XmlConfigBackend final : public ConfigBackend {
+class ModelBackend final : public ConfigBackend {
 public:
-    explicit XmlConfigBackend(const ConfigDocument::Impl& impl) : impl_(impl) {}
+    explicit ModelBackend(const ConfigDocument::Impl& impl) : impl_(impl) {}
 
     [[nodiscard]] ConfigFormat format() const override { return detail::sourceFormat(impl_.model); }
     [[nodiscard]] const model::RemoteConfig& model() const override { return impl_.model; }
@@ -53,16 +57,19 @@ public:
             caps.writeToRemote = !detail::isMigrationDraft(impl_.model);
             caps.identityKnown = caps.writeToRemote;
             caps.saveToSource = true;
+            caps.nativeWriter = true;
             caps.deviceTypesFromUserXml = true;   // словарь имён типов собран по этому формату
             break;
         case ConfigFormat::Hub:
             // Хаб правится и сохраняется в папку или .EZHex, но на пульт не пишется.
             caps.saveToSource = true;
+            caps.nativeWriter = true;
             caps.identityKnown = false;
             break;
         case ConfigFormat::BinaryHid:
             // Исходный образ сохраняется рядом с проектом; правки в него не собираются.
             caps.importedApproximation = true;
+            caps.nativeIsSourceImage = true;
             caps.powerStateKnown = false;
             break;
         }
@@ -76,7 +83,7 @@ private:
 } // namespace
 
 std::unique_ptr<const ConfigBackend> detail::makeBackend(const ConfigDocument::Impl& impl) {
-    return std::make_unique<XmlConfigBackend>(impl);
+    return std::make_unique<ModelBackend>(impl);
 }
 
 const ConfigBackend* ConfigDocument::backend() const {

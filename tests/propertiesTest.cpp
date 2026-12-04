@@ -41,7 +41,7 @@ TEST(Properties, ReadsDevicePauses) {
 
 TEST(Properties, ChangesOnlyTheProperty) {
     auto document = harmony::test::configFixture();
-    const std::string before = document.toXml();
+    const model::RemoteConfig before = document.model();
     const std::string original = valueOf(document, PropertyScope::DeviceTiming, kTvId, "PressPreSilence");
     ASSERT_NE(original, "<absent>");
     ASSERT_NE(original, "333");
@@ -49,16 +49,19 @@ TEST(Properties, ChangesOnlyTheProperty) {
     ASSERT_TRUE(document.setProperty(PropertyScope::DeviceTiming, kTvId, "PressPreSilence", "333"));
     EXPECT_EQ(valueOf(document, PropertyScope::DeviceTiming, kTvId, "PressPreSilence"), "333");
 
-    const std::string from = "<Property name=\"PressPreSilence\">" + original + "</Property>";
-    std::string expected = before;
-    const auto at = expected.find(from, expected.find("<Id>" + std::string(kTvId) + "</Id>"));
-    ASSERT_NE(at, std::string::npos);
-    expected.replace(at, from.size(), "<Property name=\"PressPreSilence\">333</Property>");
-    EXPECT_EQ(document.toXml(), expected) << "изменилась только одна строка";
+    // Изменилось только это свойство модели; остальные данные — как были.
+    model::RemoteConfig expected = before;
+    for (auto& [key, value] : expected.findDevice(kTvId)->timing) {
+        if (key == "PressPreSilence") value = "333";
+    }
+    EXPECT_EQ(document.model(), expected) << "изменилось только одно свойство";
+    EXPECT_NE(document.toXml().find("<Property name=\"PressPreSilence\">333</Property>"), std::string::npos)
+        << "правка видна в XML, собранном из модели";
 
     // То же значение ещё раз — файл не меняется.
+    const std::string text = document.toXml();
     ASSERT_TRUE(document.setProperty(PropertyScope::DeviceTiming, kTvId, "PressPreSilence", "333"));
-    EXPECT_EQ(document.toXml(), expected);
+    EXPECT_EQ(document.toXml(), text);
 }
 
 TEST(Properties, BooleansUseTheRemoteCasing) {

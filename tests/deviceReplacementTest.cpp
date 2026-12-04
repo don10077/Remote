@@ -145,6 +145,27 @@ std::string keyAction(const ConfigDocument& document, const std::string& activit
 
 } // namespace
 
+TEST(DeviceReplacement, InputsFollowTheSurvivingInputSteps) {
+    ConfigDocument document = openSample();
+    const std::string activity = tvActivity(document);
+    ASSERT_FALSE(activity.empty());
+    const std::size_t inputCount = document.model().findActivity(activity)->inputs.size();
+    ASSERT_EQ(inputCount, 1U); // фикстура выбирает HDMI3 на телевизоре
+
+    const std::string id = newTv(document, {"PowerToggle"});
+    DeviceReplacement replacement;
+    replacement.oldId = kTv;
+    replacement.newId = id;
+    replacement.activities = {activity};
+    auto report = document.replaceDevice(replacement);
+    ASSERT_TRUE(report) << report.error().message;
+
+    // У нового устройства входов нет: шаг входа убран, производный список входов пуст.
+    EXPECT_EQ(report->inputsLost, 1);
+    EXPECT_TRUE(document.model().findActivity(activity)->inputs.empty());
+}
+
+
 TEST(DeviceReplacement, MacroStepsMoveToTheNewDevice) {
     ConfigDocument document = openSample();
     const std::string activity = tvActivity(document);

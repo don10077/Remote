@@ -227,6 +227,67 @@ TEST(UserConfiguration, ReadsActivityProperties) {
               (std::vector<harmony::model::Property>{{"PowerOffUnusedDevices", "True"}}));
 }
 
+// P1: блоки файла, которые не принадлежат устройству или активности. Модель хранит их как
+// данные: пользователь, контроллеры, хеш протоколов и факты «пустой элемент был».
+TEST(UserConfiguration, ReadsDocumentBlocks) {
+    const auto config = parseUserConfiguration(R"(<Root>
+      <Properties><Property name="ProtocolCacheHash">0x8595F4FF</Property></Properties>
+      <User><Id>9534329</Id><Properties><Property name="LocaleId">rus</Property></Properties>
+        <Presentation><FirstName>Иван</FirstName><LastName>Петров</LastName></Presentation></User>
+      <Controller><Id>0</Id><Type>Protocol Code</Type><Manufacturer>Logitech</Manufacturer>
+        <Model>Harmony 1000-ish</Model><Properties/>
+        <Presentation><Label>Harmony 1000-ish</Label></Presentation></Controller>
+      <Device><Id>100</Id><Presentation><Label>ТВ</Label><ChannelList/></Presentation></Device>
+      <Activity><Id>200</Id><Presentation><Label>ТВ</Label><ChannelList/></Presentation>
+        <Role><Name>DEFAULT</Name><DeviceId>100</DeviceId><Presentation/></Role></Activity>
+      <Protocols><Hash>0x8595F4FF</Hash></Protocols>
+    </Root>)");
+    ASSERT_TRUE(config) << config.error().message;
+
+    EXPECT_EQ(config->user.id, "9534329");
+    EXPECT_EQ(config->user.properties,
+              (std::vector<harmony::model::Property>{{"LocaleId", "rus"}}));
+    EXPECT_EQ(config->user.firstName, "Иван");
+    EXPECT_EQ(config->user.lastName, "Петров");
+    EXPECT_TRUE(config->user.presentation);
+
+    ASSERT_EQ(config->controllers.size(), 1U);
+    EXPECT_EQ(config->controllers[0].id, "0");
+    EXPECT_EQ(config->controllers[0].type, "Protocol Code");
+    EXPECT_EQ(config->controllers[0].manufacturer, "Logitech");
+    EXPECT_EQ(config->controllers[0].model, "Harmony 1000-ish");
+    EXPECT_EQ(config->controllers[0].label, "Harmony 1000-ish");
+
+    ASSERT_TRUE(config->protocolsHash.has_value());
+    EXPECT_EQ(*config->protocolsHash, "0x8595F4FF");
+    EXPECT_TRUE(config->properties.empty())
+        << "хеш хранится один раз — в поле protocolsHash, а не ещё и свойством";
+
+    ASSERT_EQ(config->devices.size(), 1U);
+    EXPECT_TRUE(config->devices[0].hasChannelList);
+    ASSERT_EQ(config->activities.size(), 1U);
+    EXPECT_TRUE(config->activities[0].hasChannelList);
+    ASSERT_EQ(config->activities[0].roles.size(), 1U);
+    EXPECT_TRUE(config->activities[0].roles[0].presentation);
+}
+
+// Чего в файле нет — того нет и в модели: флаги не выставляются, поля остаются пустыми.
+TEST(UserConfiguration, MissingDocumentBlocksStayEmpty) {
+    const auto config = parseUserConfiguration(
+        R"(<Root><Device><Id>100</Id></Device><Activity><Id>200</Id></Activity></Root>)");
+    ASSERT_TRUE(config) << config.error().message;
+
+    EXPECT_TRUE(config->user.id.empty());
+    EXPECT_TRUE(config->user.properties.empty());
+    EXPECT_TRUE(config->user.firstName.empty());
+    EXPECT_TRUE(config->user.lastName.empty());
+    EXPECT_FALSE(config->user.presentation);
+    EXPECT_TRUE(config->controllers.empty());
+    EXPECT_FALSE(config->protocolsHash.has_value());
+    EXPECT_FALSE(config->devices[0].hasChannelList);
+    EXPECT_FALSE(config->activities[0].hasChannelList);
+}
+
 TEST(UserConfiguration, RejectsBadStateDelay) {
     const auto config = parseUserConfiguration(
         R"(<Root><Device><Id>1</Id><States><State><Id>Power</Id>

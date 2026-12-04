@@ -224,7 +224,7 @@ void MainWindow::startup() {
     QTimer::singleShot(3000, this, [this] {
         if (settings::checkUpdates()) updater_->check();
     });
-    // reload() создаёт resources и восстанавливает недостающие файлы перед чтением.
+    // Папку готовит запуск программы (main()); reload читает то, что осталось на диске.
     applyRemoteResources(false);
     openStartupConfig();
 }

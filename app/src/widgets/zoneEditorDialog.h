@@ -149,6 +149,18 @@ private:
     /// Перевести старый `remote.json` модели на `profile.json` перед первой записью (V0).
     bool adoptProfileFile();
 
+    /**
+     * @brief V4.1: скопировать папку образца и заменить в ней id (действием вкладки «Пульт»).
+     *
+     * Файл модели создаёт первое сохранение (решение владельца 02.12): редактор при выборе
+     * модели ничего не пишет. Существующий файл не перезаписывается.
+     */
+    void createProfileFromSample();
+    /// Файла нет — создать его по структуре заготовки перед записью; false — ошибка показана.
+    bool ensureProfileFile();
+    /// Действие доступно, только когда файла профиля у модели нет.
+    void refreshProfileActions();
+
     [[nodiscard]] bool hasLayer() const { return current_ >= 0 && current_ < layers_.size(); }
     Layer& layer() { return layers_[current_]; }
     const Layer& layer() const { return layers_[current_]; }
@@ -364,6 +376,8 @@ private:
     std::optional<QJsonObject> liveTiles_;      ///< блок tiles с вводимым, ещё не записанным цветом
     QLineEdit* nameEdit_ = nullptr;             ///< name
     QComboBox* driverBox_ = nullptr;            ///< connection.driver
+    QComboBox* sampleBox_ = nullptr;            ///< модель-образец для «Создать по образцу…» (V4.1)
+    QPushButton* createFromSampleButton_ = nullptr;
     QCheckBox* touchCheck_ = nullptr;           ///< capabilities.touch
     QLineEdit* tileColorEdit_ = nullptr;        ///< tiles.color
     QLineEdit* tileBorderEdit_ = nullptr;       ///< tiles.border

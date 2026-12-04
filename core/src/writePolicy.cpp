@@ -16,12 +16,27 @@ bool skinBelongs(const ModelInfo& model, int skin) {
 // Правила применяются по порядку шага W1; решение одно для документа и для модели без
 // документа, поэтому UI нигде не повторяет их сам.
 WriteDecision canWriteTo(const ModelInfo& model, bool formatWrites, int skin,
-                         std::string_view grantedModel) {
+                         std::string_view grantedModel, std::string_view format,
+                         bool nativeIsSourceImage, bool familyWriter) {
     if (!model.known) {
         return {WriteVerdict::UnknownModel, "no target model, or it is not in the catalog"};
     }
     if (!formatWrites) {
-        return {WriteVerdict::WrongFormat, "this document format is not written to the remote"};
+        // Правило 18: причина называет обе величины — формат документа и его целевую модель.
+        std::string reason = "format " + std::string(format.empty() ? "this document" : format) +
+                             " is not written to the remote (model " + model.id + ")";
+        if (nativeIsSourceImage) {
+            reason += ": its native file stays the original image, the edited project is saved as JSON";
+        }
+        return {WriteVerdict::WrongFormat, reason};
+    }
+    if (!familyWriter) {
+        std::string reason = "format " + std::string(format.empty() ? "this document" : format) +
+                             " has no writer for model " + model.id;
+        if (nativeIsSourceImage) {
+            reason += ": its native file stays the original image, the edited project is saved as JSON";
+        }
+        return {WriteVerdict::WrongFormat, reason};
     }
     if (skin >= 0 && !skinBelongs(model, skin)) {
         return {WriteVerdict::ModelMismatch, "the file identity does not belong to the target model"};
@@ -41,8 +56,11 @@ WriteDecision canWriteTo(const ModelInfo& model, bool formatWrites, int skin,
 }
 
 WriteDecision canWriteTo(const ConfigDocument& document, std::string_view grantedModel) {
+    const auto capabilities = document.backend()->capabilities();
     return canWriteTo(document.targetModel(), document.backend()->canWriteToRemote(),
-                      document.identity().skin, grantedModel);
+                      document.identity().skin, grantedModel,
+                      formatName(document.backend()->format()), capabilities.nativeIsSourceImage,
+                      capabilities.nativeWriter && hasUserXmlWriter(document.targetModel().architecture));
 }
 
 } // namespace harmony

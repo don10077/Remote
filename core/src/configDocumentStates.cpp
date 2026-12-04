@@ -10,21 +10,18 @@
 #include <cctype>
 #include <map>
 #include <set>
-#include <sstream>
 
 namespace harmony {
 
 namespace {
 
-using detail::appendText;
-using detail::textOf;
+using detail::enablePowerOff;
+using detail::modelParameter;
+using detail::setModelProperty;
+using detail::syncDeviceFields;
 
 constexpr const char* kPower = "Power";
 constexpr const char* kInput = "Input";
-
-std::string parameter(pugi::xml_node operation, const char* name) {
-    return std::string(textOf(operation.find_child_by_attribute("Parameter", "name", name)));
-}
 
 int number(const std::string& text) {
     try {
@@ -34,89 +31,178 @@ int number(const std::string& text) {
     }
 }
 
-/// Действия (<Action>…) внутри узла → шаги.
-StateSequence readSequence(pugi::xml_node parent) {
-    StateSequence steps;
-    for (pugi::xml_node action : parent.children("Action")) {
-        const pugi::xml_node operation = action.child("Operation");
-        const std::string_view name = textOf(operation.child("Name"));
-        StateStep step;
-        if (name == "SendCommand") {
-            step.kind = StateStep::Kind::Command;
-            step.command = parameter(operation, "Command");
-            step.durationMs = number(parameter(operation, "Duration"));
-        } else if (name == "SendDelay") {
-            step.kind = StateStep::Kind::Delay;
-            step.delayMs = number(detail::delayText(operation));
-        } else if (name == "SetValue") {
-            step.kind = StateStep::Kind::SetValue;
-            step.state = parameter(operation, "State");
-            step.value = parameter(operation, "Value");
-        } else {
-            step.kind = StateStep::Kind::Other;
-            std::ostringstream out;
-            action.print(out, "", pugi::format_raw);
-            step.raw = out.str();
-        }
-        steps.push_back(std::move(step));
+/// Шаг модели → шаг состояния: знакомые операции — по полям, прочее — как шаг модели.
+StateStep stateStepOf(const model::ActionStep& step) {
+    StateStep out;
+    const std::string_view name = step.operation;
+    if (name == "SendCommand") {
+        out.kind = StateStep::Kind::Command;
+        out.command = modelParameter(step, "Command");
+        out.durationMs = number(modelParameter(step, "Duration"));
+    } else if (name == "SendDelay") {
+        out.kind = StateStep::Kind::Delay;
+        out.delayMs = number(modelParameter(step, "Delay"));
+    } else if (name == "SetValue") {
+        out.kind = StateStep::Kind::SetValue;
+        out.state = modelParameter(step, "State");
+        out.value = modelParameter(step, "Value");
+    } else {
+        out.kind = StateStep::Kind::Other;
+        out.modelStep = step;
     }
-    return steps;
+    return out;
 }
 
-/// Шаги → действия в узле @p parent (перед @p before, если задан).
-void writeSequence(pugi::xml_node parent, const std::string& deviceId, const StateSequence& steps) {
-    for (const StateStep& step : steps) {
-        switch (step.kind) {
-        case StateStep::Kind::Command: {
-            detail::appendSendCommand(parent, deviceId, step.command);
-            if (step.durationMs > 0) {
-                appendText(parent.last_child().child("Operation"), "Parameter",
-                           std::to_string(step.durationMs))
-                    .append_attribute("name") = "Duration";
-            }
-            break;
-        }
-        case StateStep::Kind::Delay: {
-            pugi::xml_node action = parent.append_child("Action");
-            appendText(action, "Target", "Device");
-            pugi::xml_node operation = action.append_child("Operation");
-            appendText(operation, "Name", "SendDelay");
-            appendText(operation, "Parameter", deviceId).append_attribute("name") = "DeviceId";
-            appendText(operation, "Parameter", std::to_string(std::max(0, step.delayMs)))
-                .append_attribute("name") = "Delay";
-            break;
-        }
-        case StateStep::Kind::SetValue:
-            detail::appendSetValue(parent, deviceId, step.state, step.value);
-            break;
-        case StateStep::Kind::Other: {
-            pugi::xml_document fragment;
-            if (fragment.load_string(step.raw.c_str()) && fragment.first_child()) {
-                parent.append_copy(fragment.first_child());
-            }
-            break;
-        }
-        }
+/// Шаги модели → последовательность шагов состояния.
+StateSequence sequenceOf(const std::vector<model::ActionStep>& steps) {
+    StateSequence out;
+    for (const auto& step : steps) {
+        out.push_back(stateStepOf(step));
     }
+    return out;
 }
 
-pugi::xml_node findState(pugi::xml_node device, const char* id) {
-    for (pugi::xml_node state : device.child("States").children("State")) {
-        if (textOf(state.child("Id")) == id) {
+/// Шаг состояния → шаг модели: Target Device, параметры в том же порядке, что пишет писатель.
+model::ActionStep stepToModel(const StateStep& step, const std::string& deviceId) {
+    model::ActionStep out;
+    out.target = "Device";
+    switch (step.kind) {
+    case StateStep::Kind::Command:
+        out.operation = "SendCommand";
+        out.parameters = {{"DeviceId", deviceId}, {"Command", step.command}, {"Modifier", "Press"}};
+        if (step.durationMs > 0) {
+            out.parameters.emplace_back("Duration", std::to_string(step.durationMs));
+        }
+        break;
+    case StateStep::Kind::Delay:
+        out.operation = "SendDelay";
+        out.parameters = {{"DeviceId", deviceId}, {"Delay", std::to_string(std::max(0, step.delayMs))}};
+        break;
+    case StateStep::Kind::SetValue:
+        out.operation = "SetValue";
+        out.parameters = {{"DeviceId", deviceId}, {"State", step.state}, {"Value", step.value}};
+        break;
+    case StateStep::Kind::Other:
+        out = step.modelStep; // незнакомая операция остаётся такой, какой была
+        break;
+    }
+    return out;
+}
+
+/// Состояние устройства по имени; пусто — состояния нет.
+const model::DeviceState* stateOf(const model::Device& device, const std::string& id) {
+    for (const auto& state : device.states) {
+        if (state.id == id) {
+            return &state;
+        }
+    }
+    return nullptr;
+}
+
+/// Группа действий состояния по имени; пусто — группы нет.
+const model::StateActionGroup* groupOf(const model::DeviceState& state, const std::string& name) {
+    for (const auto& group : state.groups) {
+        if (group.name == name) {
+            return &group;
+        }
+    }
+    return nullptr;
+}
+
+/// Элемент группы: SetAction с именем или NextAction/PrevAction; пусто — элемента нет.
+const model::StateAction* elementOf(const model::StateActionGroup& group, const std::string& kind,
+                                    const std::string& value) {
+    for (const auto& action : group.actions) {
+        if (action.kind == kind && action.value == value) {
+            return &action;
+        }
+    }
+    return nullptr;
+}
+
+/// Состояние на месте прежнего (или в нужном месте списка состояний).
+model::DeviceState& upsertState(model::Device& device, const std::string& id) {
+    for (auto& state : device.states) {
+        if (state.id == id) {
             return state;
         }
     }
-    return {};
+    model::DeviceState created;
+    created.id = id;
+    auto power = std::ranges::find_if(device.states,
+                                      [](const model::DeviceState& item) { return item.id == kPower; });
+    if (id == kPower) {
+        return *device.states.insert(device.states.begin(), std::move(created)); // питание — первым, как у Logitech
+    }
+    if (power != device.states.end()) {
+        return *device.states.insert(power + 1, std::move(created));
+    }
+    return *device.states.insert(device.states.end(), std::move(created));
 }
 
-/// SetAction с именем @p name в DiscreteActions.
-pugi::xml_node setAction(pugi::xml_node state, std::string_view name) {
-    for (pugi::xml_node set : state.child("DiscreteActions").children("SetAction")) {
-        if (textOf(set.child("Name")) == name) {
-            return set;
+void removeState(model::Device& device, const std::string& id) {
+    std::erase_if(device.states, [&id](const model::DeviceState& state) { return state.id == id; });
+}
+
+/// Группа действий; создаётся, если её нет.
+model::StateActionGroup& upsertGroup(model::DeviceState& state, const std::string& name) {
+    for (auto& group : state.groups) {
+        if (group.name == name) {
+            return group;
         }
     }
-    return {};
+    state.groups.push_back(model::StateActionGroup{name, {}});
+    return state.groups.back();
+}
+
+/// Элемент группы; создаётся, если его нет.
+model::StateAction& upsertElement(model::StateActionGroup& group, const std::string& kind,
+                                  const std::string& value) {
+    for (auto& action : group.actions) {
+        if (action.kind == kind && action.value == value) {
+            return action;
+        }
+    }
+    group.actions.push_back(model::StateAction{kind, value, {}});
+    return group.actions.back();
+}
+
+/// Шаги состояния: записываются как новый элемент (прежние содержимое заменяется).
+void writeElement(model::StateAction& element, const std::string& deviceId, const StateSequence& steps) {
+    element.steps.clear();
+    for (const StateStep& step : steps) {
+        element.steps.push_back(stepToModel(step, deviceId));
+    }
+}
+
+/// «Выключить всё» больше не выключает устройство (питание — вручную).
+void disablePowerOff(model::RemoteConfig& config, model::Device& device, const std::string& deviceId) {
+    setModelProperty(device, "ManualPower", "true");
+    for (auto& activity : config.activities) {
+        if (!activity.isPowerOff()) {
+            continue;
+        }
+        std::erase_if(activity.steps, [&](const model::ActionStep& step) {
+            return step.operation == "SetValue" && modelParameter(step, "DeviceId") == deviceId &&
+                   modelParameter(step, "State") == kPower;
+        });
+    }
+}
+
+/// «Выключить всё» уже выключает устройство.
+bool powerOffHas(const model::RemoteConfig& config, const std::string& deviceId) {
+    for (const auto& activity : config.activities) {
+        if (!activity.isPowerOff()) {
+            continue;
+        }
+        for (const auto& step : activity.steps) {
+            if (step.operation == "SetValue" && modelParameter(step, "DeviceId") == deviceId &&
+                modelParameter(step, "State") == kPower) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 /// Проверяет шаги: команды — у устройства, паузы — неотрицательные.
@@ -135,82 +221,6 @@ Result<void> checkSequence(const model::Device& device, const StateSequence& ste
     return {};
 }
 
-/// Новый узел <State> на месте прежнего (или в нужном месте <States>).
-pugi::xml_node replaceState(pugi::xml_node device, const char* id) {
-    pugi::xml_node states = device.child("States");
-    if (!states) {
-        pugi::xml_node before =
-            device.child("Numeric") ? device.child("Numeric") : device.child("Commands");
-        states =
-            before ? device.insert_child_before("States", before) : device.append_child("States");
-    }
-    pugi::xml_node old = findState(device, id);
-    pugi::xml_node state;
-    if (old) {
-        state = states.insert_child_before("State", old);
-        states.remove_child(old);
-    } else if (std::string_view(id) == kPower) {
-        state = states.prepend_child("State"); // питание — первым, как у Logitech
-    } else if (pugi::xml_node power = findState(device, kPower)) {
-        state = states.insert_child_after("State", power);
-    } else {
-        state = states.prepend_child("State");
-    }
-    appendText(state, "Id", id);
-    return state;
-}
-
-void removeState(pugi::xml_node device, const char* id) {
-    if (pugi::xml_node old = findState(device, id)) {
-        pugi::xml_node states = old.parent();
-        states.remove_child(old);
-        if (!states.first_child()) {
-            device.remove_child(states);
-        }
-    }
-}
-
-/// «Выключить всё» больше не выключает устройство (питание — вручную).
-void disablePowerOff(pugi::xml_node root, pugi::xml_node device, const std::string& deviceId) {
-    if (pugi::xml_node properties = device.child("Properties")) {
-        detail::setProperty(properties, "ManualPower", "true");
-    }
-    for (pugi::xml_node activity : root.children("Activity")) {
-        if (textOf(activity.child("Type")) != "PowerOff") {
-            continue;
-        }
-        pugi::xml_node enter = activity.child("EnterActions");
-        for (pugi::xml_node action = enter.child("Action"); action;) {
-            const pugi::xml_node next = action.next_sibling("Action");
-            const pugi::xml_node operation = action.child("Operation");
-            if (textOf(operation.child("Name")) == "SetValue" &&
-                parameter(operation, "DeviceId") == deviceId &&
-                parameter(operation, "State") == kPower) {
-                enter.remove_child(action);
-            }
-            action = next;
-        }
-    }
-}
-
-/// «Выключить всё» уже выключает устройство.
-bool powerOffHas(pugi::xml_node root, const std::string& deviceId) {
-    for (pugi::xml_node activity : root.children("Activity")) {
-        if (textOf(activity.child("Type")) != "PowerOff") {
-            continue;
-        }
-        for (pugi::xml_node action : activity.child("EnterActions").children("Action")) {
-            const pugi::xml_node operation = action.child("Operation");
-            if (textOf(operation.child("Name")) == "SetValue" &&
-                parameter(operation, "DeviceId") == deviceId &&
-                parameter(operation, "State") == kPower) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 std::string lower(std::string text) {
     std::ranges::transform(text, text.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -220,42 +230,51 @@ std::string lower(std::string text) {
 } // namespace
 
 Result<DeviceStates> ConfigDocument::deviceStates(const std::string& deviceId) const {
-    pugi::xml_document dom;
-    if (auto loaded = detail::loadDom(dom, impl_->xml); !loaded) {
-        return std::unexpected(std::move(loaded.error()));
-    }
-    const pugi::xml_node device = detail::findById(dom.child("Root"), "Device", deviceId);
-    if (!device) {
+    const model::Device* device = impl_->model.findDevice(deviceId);
+    if (device == nullptr) {
         return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
     }
     DeviceStates states;
-    if (const pugi::xml_node power = findState(device, kPower)) {
-        states.power.delayMs = number(std::string(textOf(power.child("Delay"))));
-        if (power.child("DiscreteActions")) {
+    if (const model::DeviceState* power = stateOf(*device, kPower)) {
+        states.power.delayMs = power->delayMs.value_or(0);
+        if (const auto* discrete = groupOf(*power, "DiscreteActions")) {
             states.power.mode = PowerSetup::Mode::Discrete;
-            states.power.on = readSequence(setAction(power, "On"));
-            states.power.off = readSequence(setAction(power, "Off"));
-        } else if (power.child("RelativeActions")) {
+            if (const auto* off = elementOf(*discrete, "SetAction", "Off")) {
+                states.power.off = sequenceOf(off->steps);
+            }
+            if (const auto* on = elementOf(*discrete, "SetAction", "On")) {
+                states.power.on = sequenceOf(on->steps);
+            }
+        } else if (const auto* relative = groupOf(*power, "RelativeActions")) {
             states.power.mode = PowerSetup::Mode::Toggle;
-            states.power.toggle = readSequence(power.child("RelativeActions").child("NextAction"));
+            if (const auto* next = elementOf(*relative, "NextAction", {})) {
+                states.power.toggle = sequenceOf(next->steps);
+            }
         }
     }
-    if (const pugi::xml_node input = findState(device, kInput)) {
-        states.input.delayMs = number(std::string(textOf(input.child("Delay"))));
-        const bool discrete = static_cast<bool>(input.child("DiscreteActions"));
-        states.input.mode = discrete ? InputSetup::Mode::Discrete : InputSetup::Mode::Cycle;
-        for (const pugi::xml_node value : input.children("Value")) {
+    if (const model::DeviceState* input = stateOf(*device, kInput)) {
+        states.input.delayMs = input->delayMs.value_or(0);
+        const auto* discrete = groupOf(*input, "DiscreteActions");
+        states.input.mode = discrete != nullptr ? InputSetup::Mode::Discrete : InputSetup::Mode::Cycle;
+        for (const auto& value : input->values) {
             InputSetup::Input item;
-            item.name = std::string(textOf(value));
-            if (discrete) {
-                item.select = readSequence(setAction(input, item.name));
+            item.name = value;
+            if (discrete != nullptr) {
+                if (const auto* set = elementOf(*discrete, "SetAction", value)) {
+                    item.select = sequenceOf(set->steps);
+                }
             }
             states.input.inputs.push_back(std::move(item));
         }
-        if (!discrete) {
-            const pugi::xml_node relative = input.child("RelativeActions");
-            states.input.next = readSequence(relative.child("NextAction"));
-            states.input.prev = readSequence(relative.child("PrevAction"));
+        if (discrete == nullptr) {
+            if (const auto* relative = groupOf(*input, "RelativeActions")) {
+                if (const auto* next = elementOf(*relative, "NextAction", {})) {
+                    states.input.next = sequenceOf(next->steps);
+                }
+                if (const auto* prev = elementOf(*relative, "PrevAction", {})) {
+                    states.input.prev = sequenceOf(prev->steps);
+                }
+            }
         }
     }
     return states;
@@ -312,61 +331,63 @@ Result<void> ConfigDocument::setDeviceStates(const std::string& deviceId,
         }
     }
 
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node node = detail::findById(root, "Device", deviceId);
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device* current = updated.findDevice(deviceId);
+        if (current == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+        }
+
         // --- Питание ---
         if (power.mode == PowerSetup::Mode::Manual) {
-            removeState(node, kPower);
-            disablePowerOff(root, node, deviceId);
+            removeState(*current, kPower);
+            disablePowerOff(updated, *current, deviceId);
         } else {
-            pugi::xml_node state = replaceState(node, kPower);
-            appendText(state, "Value", "Off");
-            appendText(state, "Value", "On");
-            appendText(state, "Delay", std::to_string(std::max(0, power.delayMs)));
+            model::DeviceState& state = upsertState(*current, kPower);
+            state.values = {"Off", "On"};
+            state.groups.clear();
+            state.delayMs = std::max(0, power.delayMs);
             if (power.mode == PowerSetup::Mode::Discrete) {
-                pugi::xml_node actions = state.append_child("DiscreteActions");
-                for (const auto& [name, steps] :
-                     {std::pair{"Off", &power.off}, std::pair{"On", &power.on}}) {
-                    pugi::xml_node set = actions.append_child("SetAction");
-                    writeSequence(set, deviceId, *steps);
-                    appendText(set, "Name", name);
-                }
+                auto& discrete = upsertGroup(state, "DiscreteActions");
+                writeElement(upsertElement(discrete, "SetAction", "Off"), deviceId, power.off);
+                writeElement(upsertElement(discrete, "SetAction", "On"), deviceId, power.on);
             } else {
-                writeSequence(state.append_child("RelativeActions").append_child("NextAction"),
-                              deviceId, power.toggle);
+                auto& relative = upsertGroup(state, "RelativeActions");
+                writeElement(upsertElement(relative, "NextAction", {}), deviceId, power.toggle);
             }
-            if (powerOffHas(root, deviceId)) {
-                if (pugi::xml_node properties = node.child("Properties")) {
-                    detail::setProperty(properties, "ManualPower", "false");
-                }
+            if (powerOffHas(updated, deviceId)) {
+                setModelProperty(*current, "ManualPower", "false");
             } else {
-                detail::enablePowerOff(root, node, deviceId);
+                enablePowerOff(updated, *current, deviceId);
             }
         }
+
         // --- Входы ---
         if (input.mode == InputSetup::Mode::None) {
-            removeState(node, kInput);
+            removeState(*current, kInput);
         } else {
-            pugi::xml_node state = replaceState(node, kInput);
+            model::DeviceState& state = upsertState(*current, kInput);
+            state.values.clear();
             for (const auto& item : input.inputs) {
-                appendText(state, "Value", item.name);
+                state.values.push_back(item.name);
             }
-            appendText(state, "Delay", std::to_string(std::max(0, input.delayMs)));
+            state.groups.clear();
+            state.delayMs = std::max(0, input.delayMs);
             if (input.mode == InputSetup::Mode::Discrete) {
-                pugi::xml_node actions = state.append_child("DiscreteActions");
+                auto& discrete = upsertGroup(state, "DiscreteActions");
                 for (const auto& item : input.inputs) {
-                    pugi::xml_node set = actions.append_child("SetAction");
-                    writeSequence(set, deviceId, item.select);
-                    appendText(set, "Name", item.name);
+                    writeElement(upsertElement(discrete, "SetAction", item.name), deviceId, item.select);
                 }
             } else {
-                pugi::xml_node actions = state.append_child("RelativeActions");
-                writeSequence(actions.append_child("NextAction"), deviceId, input.next);
+                auto& relative = upsertGroup(state, "RelativeActions");
+                writeElement(upsertElement(relative, "NextAction", {}), deviceId, input.next);
                 if (!input.prev.empty()) {
-                    writeSequence(actions.append_child("PrevAction"), deviceId, input.prev);
+                    writeElement(upsertElement(relative, "PrevAction", {}), deviceId, input.prev);
                 }
             }
         }
+
+        // powerControlled и inputs — производные от состояний, как их считает разбор файла.
+        syncDeviceFields(*current);
         return {};
     });
 }

@@ -1,45 +1,26 @@
 /**
  * @file configDocumentAdd.cpp
  * @brief Добавление в конфигурацию: перенос устройства из другой конфигурации и новая активность.
+ *
+ * Модель — главное содержимое (P3): перенос собирает копию устройства из модели источника,
+ * активность строится на модели; текст XML собирается писателем.
+ *
+ * Хеш протоколов хранится в модели один раз (`protocolsHash`); писатель восстанавливает
+ * из него и свойство ProtocolCacheHash, и <Protocols><Hash>.
  */
 
 #include "configDocumentImpl.h"
 
 #include "activityTemplate.h"
+#include "harmony/core/activityDraft.h"
 #include "harmony/core/remoteFamily.h"
 
 #include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstdio>
-#include <random>
-#include <set>
 
 namespace harmony {
-
-Result<void> detail::updateProtocolHash(pugi::xml_node root, const TableFile& irProto) {
-    if (!irProto.present || !irProto.table) {
-        return {};
-    }
-    auto file = formats::buildIrProto(*irProto.table);
-    if (!file) {
-        return std::unexpected(std::move(file.error()));
-    }
-    const std::string hash = formats::protocolHash(*file);
-    if (pugi::xml_node properties = root.child("Properties")) {
-        setProperty(properties, "ProtocolCacheHash", hash);
-    }
-    pugi::xml_node protocols = root.child("Protocols");
-    if (!protocols) {
-        protocols = root.append_child("Protocols");
-    }
-    pugi::xml_node node = protocols.child("Hash");
-    if (!node) {
-        node = protocols.append_child("Hash");
-    }
-    node.text() = hash.c_str();
-    return {};
-}
 
 namespace {
 
@@ -101,30 +82,49 @@ std::optional<detail::InternedProtocol> detail::tryInternProtocol(IrData& ir, co
 
 namespace {
 
-using detail::appendText;
+using detail::modelParameter;
+using detail::setValueStep;
+using detail::syncActivityInputs;
+using detail::updateModelProtocolHash;
 
+constexpr const char* kHardGroup = "HardButtons";
 
-/// Заменяет id устройства во всём его описании: <Id>, DeviceId действий, префиксы ActionId.
-void renameDeviceId(pugi::xml_node device, const std::string& from, const std::string& to) {
-    struct Walker final : pugi::xml_tree_walker {
-        const std::string* from = nullptr;
-        const std::string* to = nullptr;
-        bool for_each(pugi::xml_node& node) override {
-            if (node.type() != pugi::node_pcdata) {
-                return true;
+/**
+ * @brief Заменяет id устройства в его модели: сам id, DeviceId шагов, префиксы ActionId.
+ *
+ * Прежний код обходил всё дерево устройства; в модели ссылками на id будут поля:
+ * кнопки (ActionId), шаги состояний и цифровой клавиатуры (Parameter DeviceId).
+ */
+void renameDeviceId(model::Device& device, const std::string& from, const std::string& to) {
+    device.id = to;
+    auto renameStep = [&](model::ActionStep& step) {
+        for (auto& [name, value] : step.parameters) {
+            if (name == "DeviceId" && value == from) {
+                value = to;
             }
-            const std::string text = node.value();
-            if (text == *from) {
-                node.set_value(to->c_str());
-            } else if (text.starts_with(*from + "_")) {
-                node.set_value((*to + text.substr(from->size())).c_str());
-            }
-            return true;
         }
-    } walker;
-    walker.from = &from;
-    walker.to = &to;
-    device.traverse(walker);
+    };
+    for (auto& group : device.controlGroups) {
+        for (auto& button : group.buttons) {
+            if (button.actionId.starts_with(from + "_")) {
+                button.actionId = to + button.actionId.substr(from.size());
+            }
+        }
+    }
+    for (auto& state : device.states) {
+        for (auto& group : state.groups) {
+            for (auto& action : group.actions) {
+                for (auto& step : action.steps) {
+                    renameStep(step);
+                }
+            }
+        }
+    }
+    if (device.numeric) {
+        for (auto& [section, key] : device.numeric->keys) {
+            renameStep(key.step);
+        }
+    }
 }
 
 /// Число из 16 бит little endian, записанное в коде команды с позиции @p byte («0x» не считая).
@@ -172,28 +172,22 @@ Result<const formats::Bytes*> sourceEntry(const detail::TableFile& file, std::st
 /**
  * @brief Переносит ИК-данные команд устройства в таблицы документа и перенумеровывает ссылки.
  *
- * Номер протокола стоит и в <Protocol>, и в первых двух байтах <Code>;
- * у сырого кода (<Protocol>-1) номер записи SsIr.bin — во вторых двух байтах.
+ * Номер протокола стоит и в @c protocol, и в первых двух байтах кода; у сырого кода
+ * (protocol -1) номер записи SsIr.bin — во вторых двух байтах.
  */
-Result<void> remapCommands(pugi::xml_node device, const detail::IrData& source, detail::IrData& target) {
-    for (pugi::xml_node command : device.child("Commands").children("Command")) {
-        pugi::xml_node data = command.child("Data");
-        pugi::xml_node protocolNode = data.child("Protocol");
-        pugi::xml_node codeNode = data.child("Code");
-        const std::string name = command.child("Name").text().get();
-        const int protocol = protocolNode.text().as_int(-2);
-        std::string code = codeNode.text().get();
+Result<void> remapCommands(model::Device& device, const detail::IrData& source, detail::IrData& target) {
+    for (auto& command : device.commands) {
         // Причина — отдельный текст (переводится в интерфейсе), уточнение — имя команды.
         auto fail = [&](const char* why) {
-            return wrapError(ErrorCode::Format, Error(ErrorCode::Format, why), "command “%1”", {name});
+            return wrapError(ErrorCode::Format, Error(ErrorCode::Format, why), "command “%1”", {command.name});
         };
 
-        if (protocol >= 0) {
-            if (codeWord(code, 0) != static_cast<unsigned>(protocol)) {
+        if (command.protocol >= 0) {
+            if (codeWord(command.code, 0) != static_cast<unsigned>(command.protocol)) {
                 return fail("the code does not start with the protocol number");
             }
             auto entry = sourceEntry(source.irProto, formats::kIrProtoFileName,
-                                     static_cast<std::size_t>(protocol));
+                                     static_cast<std::size_t>(command.protocol));
             if (!entry) {
                 return std::unexpected(std::move(entry.error()));
             }
@@ -201,11 +195,11 @@ Result<void> remapCommands(pugi::xml_node device, const detail::IrData& source, 
             if (!index) {
                 return std::unexpected(std::move(index.error()));
             }
-            protocolNode.text() = static_cast<int>(*index);
-            setCodeWord(code, 0, static_cast<unsigned>(*index));
-        } else if (protocol == -1) {
-            const auto rawIndex = codeWord(code, 2);
-            if (codeWord(code, 0) != 0xFFFFU || !rawIndex) {
+            command.protocol = static_cast<int>(*index);
+            setCodeWord(command.code, 0, static_cast<unsigned>(*index));
+        } else if (command.protocol == -1) {
+            const auto rawIndex = codeWord(command.code, 2);
+            if (codeWord(command.code, 0) != 0xFFFFU || !rawIndex) {
                 return fail("unknown raw code reference format");
             }
             auto entry = sourceEntry(source.ssIr, formats::kSsIrFileName, *rawIndex);
@@ -216,42 +210,117 @@ Result<void> remapCommands(pugi::xml_node device, const detail::IrData& source, 
             if (!index) {
                 return std::unexpected(std::move(index.error()));
             }
-            setCodeWord(code, 2, static_cast<unsigned>(*index));
+            setCodeWord(command.code, 2, static_cast<unsigned>(*index));
         } else {
             return fail("invalid protocol number");
         }
-        codeNode.text() = code.c_str();
     }
     return {};
 }
 
-using detail::updateProtocolHash;
-
-/// Дочерний элемент; если его нет — создаётся перед @p before (или в конце).
-pugi::xml_node ensureChild(pugi::xml_node parent, const char* name, const char* before = nullptr) {
-    if (pugi::xml_node node = parent.child(name)) {
-        return node;
-    }
-    pugi::xml_node next = before != nullptr ? parent.child(before) : pugi::xml_node();
-    return next ? parent.insert_child_before(name, next) : parent.append_child(name);
+template <typename T>
+bool contains(const std::vector<T>& list, const T& value) {
+    return std::ranges::find(list, value) != list.end();
 }
 
-/// Место для нового <Device>: после последнего устройства, иначе перед активностями.
-pugi::xml_node insertDevice(pugi::xml_node root, pugi::xml_node device) {
-    pugi::xml_node lastDevice;
-    for (pugi::xml_node node : root.children("Device")) {
-        lastDevice = node;
+/// Свойства активности по её типу (заменяют прежние).
+void fillProperties(model::Activity& activity, const std::string& type) {
+    activity.properties.clear();
+    for (const auto& [name, value] : detail::activityProperties(type)) {
+        activity.properties.emplace_back(name, value);
     }
-    if (lastDevice) {
-        return root.insert_copy_after(device, lastDevice);
+}
+
+/// Группа аппаратных кнопок по плану назначения.
+void fillHardButtons(model::Activity& activity, const std::vector<HardButtonAssignment>& plan) {
+    if (plan.empty()) {
+        return;
     }
-    if (pugi::xml_node controller = root.child("Controller")) {
-        return root.insert_copy_after(device, controller);
+    model::ControlGroup group;
+    group.name = kHardGroup;
+    for (const auto& button : plan) {
+        model::Button created;
+        created.name = button.key;
+        created.actionId = button.deviceId + "_" + button.command + "_Hold";
+        group.buttons.push_back(std::move(created));
     }
-    if (pugi::xml_node activity = root.child("Activity")) {
-        return root.insert_copy_before(device, activity);
+    activity.controlGroups.push_back(std::move(group));
+}
+
+/**
+ * @brief Роли — заново, в порядке пульта: управление, изображение, громкость.
+ *
+ * Громкость — устройство управления, если своё не указано; пустая роль не пишется.
+ */
+void fillRoles(model::Activity& activity, const ActivityDraft& draft) {
+    activity.roles.clear();
+    auto addRole = [&](const std::string& name, const std::string& deviceId) {
+        if (deviceId.empty()) {
+            return;
+        }
+        activity.roles.push_back({name, deviceId, true});
+    };
+    addRole("DEFAULT", draft.controlDevice);
+    addRole("DISPLAY", draft.displayDevice);
+    addRole("VOLUME", draft.volumeDevice.empty() ? draft.controlDevice : draft.volumeDevice);
+}
+
+/// Питание: включаются устройства черновика, остальные выключаются.
+void fillPower(model::Activity& activity, const model::RemoteConfig& config, const ActivityDraft& draft) {
+    activity.powerOn = draft.devices;
+    activity.powerOff.clear();
+    for (const auto& device : config.devices) {
+        if (!contains(draft.devices, device.id)) {
+            activity.powerOff.push_back(device.id);
+        }
     }
-    return root.append_copy(device);
+}
+
+/**
+ * @brief Проверяет черновик активности и дополняет его: управление по умолчанию — первое устройство.
+ * @param config Конфигурация (устройства и их команды).
+ * @param draft Черновик.
+ * @param typesFromUserXml словарь имён типов — знание формата UserXml. false — словаря этого
+ *        документа нет, и программа не может утверждать, что имени типа нет (U7).
+ */
+Result<ActivityDraft> checkDraft(const model::RemoteConfig& config, ActivityDraft draft,
+                                 bool typesFromUserXml) {
+    if (draft.label.empty()) {
+        return makeError(ErrorCode::Format, "the activity must have a name");
+    }
+    if (draft.devices.empty()) {
+        return makeError(ErrorCode::Format, "an activity must include at least one device");
+    }
+    if (typesFromUserXml && std::ranges::find(activityTypes(), draft.type) == activityTypes().end()) {
+        return makeError(ErrorCode::Format, "unknown activity type “%1”", {draft.type});
+    }
+    for (const auto& id : draft.devices) {
+        if (config.findDevice(id) == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {id});
+        }
+    }
+    auto inDraft = [&](const std::string& id) { return std::ranges::find(draft.devices, id) != draft.devices.end(); };
+    if (draft.controlDevice.empty()) {
+        draft.controlDevice = draft.devices.front();
+    }
+    for (const std::string* role : {&draft.controlDevice, &draft.volumeDevice, &draft.displayDevice}) {
+        if (!role->empty() && !inDraft(*role)) {
+            return makeError(ErrorCode::Format, "the role's device is not turned on in the activity: %1", {*role});
+        }
+    }
+    for (const auto& [deviceId, input] : draft.inputs) {
+        const model::Device* device = config.findDevice(deviceId);
+        if (device == nullptr || !inDraft(deviceId) ||
+            std::ranges::find(device->inputs, input) == device->inputs.end()) {
+            return makeError(ErrorCode::Format, "device %1 has no input “%2”", {deviceId, input});
+        }
+    }
+    return draft;
+}
+
+/// Устройство, которому шлёт команда кнопки (начало ActionId до «_»).
+std::string buttonDevice(const model::Button& button) {
+    return button.actionId.substr(0, button.actionId.find('_'));
 }
 
 } // namespace
@@ -314,11 +383,6 @@ Result<std::string> ConfigDocument::importDevice(const ConfigDocument& source, c
     if (sourceDevice == nullptr) {
         return makeError(ErrorCode::NotFound, "no device %1 in the source", {deviceId});
     }
-    pugi::xml_document sourceDom;
-    if (auto loaded = detail::loadDom(sourceDom, from.xml); !loaded) {
-        return std::unexpected(std::move(loaded.error()));
-    }
-    const pugi::xml_node sourceNode = detail::findById(sourceDom.child("Root"), "Device", deviceId);
 
     // Id и имя — до правки: они зависят от текущего состава конфигурации.
     const model::RemoteConfig& config = impl_->model;
@@ -327,158 +391,33 @@ Result<std::string> ConfigDocument::importDevice(const ConfigDocument& source, c
     const std::string label = detail::uniqueLabel(config, sourceDevice->displayName());
     const bool needsPowerOff = sourceDevice->powerControlled;
 
-    auto added = detail::mutate(*impl_, [&](pugi::xml_node root, detail::IrData& ir) -> Result<void> {
-        pugi::xml_node device = insertDevice(root, sourceNode);
+    auto added = detail::mutateModelWithIr(*impl_, [&](model::RemoteConfig& updated, detail::IrData& ir) -> Result<void> {
+        model::Device copy = *sourceDevice;
         if (newId != deviceId) {
-            renameDeviceId(device, deviceId, newId);
+            renameDeviceId(copy, deviceId, newId);
         }
         if (label != sourceDevice->displayName() || !sourceDevice->label.empty()) {
-            detail::setLabel(device, label);
+            copy.label = label;
         }
-        if (auto remapped = remapCommands(device, *from.ir, ir); !remapped) {
+        if (auto remapped = remapCommands(copy, *from.ir, ir); !remapped) {
             return remapped;
         }
+        updated.devices.push_back(std::move(copy));
 
         // Новое устройство не участвует в активностях: каждая его выключает.
-        for (pugi::xml_node activity : root.children("Activity")) {
-            const bool powerOff = std::string_view(activity.child("Type").text().get()) == "PowerOff";
-            if (powerOff && needsPowerOff) {
-                detail::appendSetValue(ensureChild(activity, "EnterActions", "Power"), newId, "Power", "Off");
+        for (auto& activity : updated.activities) {
+            activity.powerOff.push_back(newId);
+            if (activity.isPowerOff() && needsPowerOff) {
+                activity.steps.push_back(setValueStep(newId, "Power", "Off"));
             }
-            appendText(ensureChild(activity, "Power"), "Off", newId);
         }
-        return updateProtocolHash(root, ir.irProto);
+        return updateModelProtocolHash(updated, ir.irProto);
     });
     if (!added) {
         return std::unexpected(std::move(added.error()));
     }
     return newId;
 }
-
-namespace {
-
-/**
- * @brief Проверяет черновик активности и дополняет его: управление по умолчанию — первое устройство.
- * @param config Конфигурация (устройства и их команды).
- * @param draft Черновик.
- * @param typesFromUserXml словарь имён типов — знание формата UserXml. false — словаря этого
- *        документа нет, и программа не может утверждать, что имени типа нет (U7).
- */
-Result<ActivityDraft> checkDraft(const model::RemoteConfig& config, ActivityDraft draft,
-                                 bool typesFromUserXml) {
-    if (draft.label.empty()) {
-        return makeError(ErrorCode::Format, "the activity must have a name");
-    }
-    if (draft.devices.empty()) {
-        return makeError(ErrorCode::Format, "an activity must include at least one device");
-    }
-    if (typesFromUserXml && std::ranges::find(activityTypes(), draft.type) == activityTypes().end()) {
-        return makeError(ErrorCode::Format, "unknown activity type “%1”", {draft.type});
-    }
-    for (const auto& id : draft.devices) {
-        if (config.findDevice(id) == nullptr) {
-            return makeError(ErrorCode::NotFound, "no device %1", {id});
-        }
-    }
-    auto inDraft = [&](const std::string& id) { return std::ranges::find(draft.devices, id) != draft.devices.end(); };
-    if (draft.controlDevice.empty()) {
-        draft.controlDevice = draft.devices.front();
-    }
-    for (const std::string* role : {&draft.controlDevice, &draft.volumeDevice, &draft.displayDevice}) {
-        if (!role->empty() && !inDraft(*role)) {
-            return makeError(ErrorCode::Format, "the role's device is not turned on in the activity: %1", {*role});
-        }
-    }
-    for (const auto& [deviceId, input] : draft.inputs) {
-        const model::Device* device = config.findDevice(deviceId);
-        if (device == nullptr || !inDraft(deviceId) ||
-            std::ranges::find(device->inputs, input) == device->inputs.end()) {
-            return makeError(ErrorCode::Format, "device %1 has no input “%2”", {deviceId, input});
-        }
-    }
-    return draft;
-}
-
-template <typename T>
-bool contains(const std::vector<T>& list, const T& value) {
-    return std::ranges::find(list, value) != list.end();
-}
-
-/// Свойства активности по её типу (заменяют прежние).
-void fillProperties(pugi::xml_node properties, const std::string& type) {
-    while (properties.first_child()) {
-        properties.remove_child(properties.first_child());
-    }
-    for (const auto& [name, value] : detail::activityProperties(type)) {
-        detail::appendProperty(properties, name.c_str(), value);
-    }
-}
-
-/// Группа аппаратных кнопок по плану назначения.
-void appendHardButtons(pugi::xml_node presentation, const std::vector<HardButtonAssignment>& plan) {
-    if (plan.empty()) {
-        return;
-    }
-    pugi::xml_node group = presentation.append_child("ControlGroup");
-    group.append_attribute("name") = "HardButtons";
-    for (const auto& button : plan) {
-        pugi::xml_node node = group.append_child("Button");
-        node.append_attribute("name") = button.key.c_str();
-        appendText(node, "Label", "");
-        appendText(node, "ActionId", button.deviceId + "_" + button.command + "_Hold");
-    }
-}
-
-/// Роли перед @p before (или в конце): управление, изображение, громкость — как у пульта.
-void insertRoles(pugi::xml_node activity, pugi::xml_node before, const ActivityDraft& draft) {
-    auto addRole = [&](const char* name, const std::string& deviceId) {
-        if (deviceId.empty()) {
-            return;
-        }
-        pugi::xml_node role = before ? activity.insert_child_before("Role", before) : activity.append_child("Role");
-        appendText(role, "Name", name);
-        appendText(role, "DeviceId", deviceId);
-        role.append_child("Presentation");
-    };
-    addRole("DEFAULT", draft.controlDevice);
-    addRole("DISPLAY", draft.displayDevice);
-    addRole("VOLUME", draft.volumeDevice.empty() ? draft.controlDevice : draft.volumeDevice);
-}
-
-/// Питание: включаются устройства черновика, остальные выключаются.
-void fillPower(pugi::xml_node power, const model::RemoteConfig& config, const ActivityDraft& draft) {
-    while (power.first_child()) {
-        power.remove_child(power.first_child());
-    }
-    for (const auto& deviceId : draft.devices) {
-        appendText(power, "On", deviceId);
-    }
-    for (const auto& device : config.devices) {
-        if (!contains(draft.devices, device.id)) {
-            appendText(power, "Off", device.id);
-        }
-    }
-}
-
-/// Устройство, которому адресовано действие (<Parameter name="DeviceId">); пусто — нет.
-std::string actionDevice(pugi::xml_node action) {
-    return action.child("Operation").find_child_by_attribute("Parameter", "name", "DeviceId").text().get();
-}
-
-/// Действие — переключение входа (SetValue, State=Input).
-bool isInputSwitch(pugi::xml_node action) {
-    const pugi::xml_node operation = action.child("Operation");
-    return std::string_view(operation.child("Name").text().get()) == "SetValue" &&
-           std::string_view(operation.find_child_by_attribute("Parameter", "name", "State").text().get()) == "Input";
-}
-
-/// Устройство, которому шлёт команду кнопка (начало ActionId до «_»).
-std::string buttonDevice(pugi::xml_node button) {
-    const std::string action = button.child("ActionId").text().get();
-    return action.substr(0, action.find('_'));
-}
-
-} // namespace
 
 Result<std::string> ConfigDocument::addActivity(const ActivityDraft& request) {
     const model::RemoteConfig& config = impl_->model;
@@ -490,34 +429,21 @@ Result<std::string> ConfigDocument::addActivity(const ActivityDraft& request) {
     const std::string id = detail::uniqueId(config);
     const auto buttons = planHardButtons(config, draft);
 
-    auto added = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node lastActivity;
-        for (pugi::xml_node node : root.children("Activity")) {
-            lastActivity = node;
+    auto added = detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Activity activity;
+        activity.id = id;
+        activity.type = draft.type;
+        activity.label = draft.label;
+        fillProperties(activity, draft.type);
+        activity.hasChannelList = draft.type == "VirtualTelevisionN"; // список каналов пульт ведёт сам
+        fillHardButtons(activity, buttons);
+        for (const auto& [deviceId, input] : draft.inputs) {
+            activity.steps.push_back(setValueStep(deviceId, "Input", input));
         }
-        pugi::xml_node protocols = root.child("Protocols");
-        pugi::xml_node activity = lastActivity ? root.insert_child_after("Activity", lastActivity)
-                                  : protocols  ? root.insert_child_before("Activity", protocols)
-                                               : root.append_child("Activity");
-        appendText(activity, "Id", id);
-        appendText(activity, "Type", draft.type);
-        fillProperties(activity.append_child("Properties"), draft.type);
-
-        pugi::xml_node presentation = activity.append_child("Presentation");
-        appendText(presentation, "Label", draft.label);
-        if (draft.type == "VirtualTelevisionN") {
-            presentation.append_child("ChannelList"); // список каналов пульт ведёт сам
-        }
-        appendHardButtons(presentation, buttons);
-
-        if (!draft.inputs.empty()) {
-            pugi::xml_node enter = activity.append_child("EnterActions");
-            for (const auto& [deviceId, input] : draft.inputs) {
-                detail::appendSetValue(enter, deviceId, "Input", input);
-            }
-        }
-        insertRoles(activity, {}, draft);
-        fillPower(activity.append_child("Power"), config, draft);
+        fillRoles(activity, draft);
+        fillPower(activity, updated, draft);
+        syncActivityInputs(activity);
+        updated.activities.push_back(std::move(activity));
         return {};
     });
     if (!added) {
@@ -543,97 +469,68 @@ Result<void> ConfigDocument::updateActivity(const std::string& activityId, const
     const ActivityDraft& draft = *checked;
     const auto plan = planHardButtons(config, draft);
 
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = detail::findById(root, "Activity", activityId);
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Activity* activity = nullptr;
+        for (auto& item : updated.activities) {
+            if (item.id == activityId) {
+                activity = &item;
+                break;
+            }
+        }
+        if (activity == nullptr) {
+            return makeError(ErrorCode::NotFound, "no activity %1", {activityId});
+        }
 
         // Тип: свойства и список каналов — как у новой активности этого типа.
-        pugi::xml_node presentation = activity.child("Presentation");
-        if (draft.type != activity.child("Type").text().get()) {
-            activity.child("Type").text() = draft.type.c_str();
-            pugi::xml_node properties = activity.child("Properties");
-            if (!properties) {
-                properties = activity.insert_child_after("Properties", activity.child("Type"));
-            }
-            fillProperties(properties, draft.type);
-            const bool television = draft.type == "VirtualTelevisionN";
-            pugi::xml_node channels = presentation.child("ChannelList");
-            if (television && !channels) {
-                presentation.insert_child_after("ChannelList", presentation.child("Label"));
-            } else if (!television && channels) {
-                presentation.remove_child(channels);
-            }
+        if (draft.type != activity->type) {
+            activity->type = draft.type;
+            fillProperties(*activity, draft.type);
+            activity->hasChannelList = draft.type == "VirtualTelevisionN";
         }
-        detail::setLabel(activity, draft.label);
-        presentation = activity.child("Presentation");
+        activity->label = draft.label;
 
         // Кнопки убранных устройств не сработают — удаляем; аппаратные при желании назначаем заново.
-        for (pugi::xml_node group = presentation.child("ControlGroup"); group;) {
-            pugi::xml_node nextGroup = group.next_sibling("ControlGroup");
-            const bool hard = std::string_view(group.attribute("name").value()) == "HardButtons";
-            if (hard && reassignHardButtons) {
-                presentation.remove_child(group);
-            } else {
-                for (pugi::xml_node button = group.child("Button"); button;) {
-                    pugi::xml_node next = button.next_sibling("Button");
-                    if (!contains(draft.devices, buttonDevice(button))) {
-                        group.remove_child(button);
-                    }
-                    button = next;
-                }
-                if (!group.child("Button")) {
-                    presentation.remove_child(group);
-                }
-            }
-            group = nextGroup;
-        }
         if (reassignHardButtons) {
-            appendHardButtons(presentation, plan);
+            std::erase_if(activity->controlGroups,
+                          [](const model::ControlGroup& group) { return group.name == kHardGroup; });
+        }
+        for (auto& group : activity->controlGroups) {
+            std::erase_if(group.buttons, [&](const model::Button& button) {
+                return !contains(draft.devices, buttonDevice(button));
+            });
+        }
+        // Пустая группа кнопок не остаётся — то же решение, что в Check.
+        std::erase_if(activity->controlGroups,
+                      [](const model::ControlGroup& group) { return group.buttons.empty(); });
+        if (reassignHardButtons) {
+            fillHardButtons(*activity, plan);
         }
 
         // Действия при запуске: входы — по черновику и первыми; остальные сохраняются,
         // кроме адресованных убранным устройствам.
-        pugi::xml_node enter = activity.child("EnterActions");
-        std::vector<pugi::xml_node> kept;
-        for (pugi::xml_node action : enter.children("Action")) {
-            if (!isInputSwitch(action) && (actionDevice(action).empty() || contains(draft.devices, actionDevice(action)))) {
-                kept.push_back(action);
+        std::vector<model::ActionStep> kept;
+        for (const auto& step : activity->steps) {
+            const bool input = step.operation == "SetValue" && modelParameter(step, "State") == "Input";
+            if (input) {
+                continue;
+            }
+            const std::string deviceId = modelParameter(step, "DeviceId");
+            if (deviceId.empty() || contains(draft.devices, deviceId)) {
+                kept.push_back(step);
             }
         }
-        if (!enter && !draft.inputs.empty()) {
-            pugi::xml_node before = activity.child("Role") ? activity.child("Role") : activity.child("Power");
-            enter = before ? activity.insert_child_before("EnterActions", before) : activity.append_child("EnterActions");
+        activity->steps.clear();
+        for (const auto& [deviceId, input] : draft.inputs) {
+            activity->steps.push_back(setValueStep(deviceId, "Input", input));
         }
-        if (enter) {
-            for (pugi::xml_node action = enter.first_child(); action;) {
-                pugi::xml_node next = action.next_sibling();
-                if (!contains(kept, action)) {
-                    enter.remove_child(action);
-                }
-                action = next;
-            }
-            // Входы — перед сохранёнными действиями, в порядке черновика.
-            const pugi::xml_node first = enter.first_child();
-            for (const auto& [deviceId, input] : draft.inputs) {
-                detail::appendSetValue(enter, deviceId, "Input", input);
-                if (first) {
-                    enter.insert_move_before(enter.last_child(), first);
-                }
-            }
-            if (!enter.first_child()) {
-                activity.remove_child(enter);
-            }
+        for (const auto& step : kept) {
+            activity->steps.push_back(step);
         }
 
         // Роли и питание — заново.
-        while (pugi::xml_node role = activity.child("Role")) {
-            activity.remove_child(role);
-        }
-        pugi::xml_node power = activity.child("Power");
-        if (!power) {
-            power = activity.append_child("Power");
-        }
-        insertRoles(activity, power, draft);
-        fillPower(power, config, draft);
+        fillRoles(*activity, draft);
+        fillPower(*activity, updated, draft);
+        syncActivityInputs(*activity);
         return {};
     });
 }

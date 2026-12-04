@@ -12,7 +12,9 @@
  * «Off»/«On», при одной кнопке — RelativeActions/NextAction с PowerToggle.
  */
 
+#include "actionLists.h"
 #include "configDocumentImpl.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/ir/carrierVm.h"
 #include "harmony/core/ir/irEncode.h"
 #include "harmony/core/ir/irProtocol.h"
@@ -33,16 +35,42 @@ namespace harmony {
 
 namespace {
 
-using detail::appendText;
+using formats::firmwareDeviceType;
+using detail::modelParameter;
+using detail::sendCommandStep;
+using detail::syncDeviceFields;
+using detail::updateModelProtocolHash;
 
-/// Есть ли у устройства команда с таким именем (в дереве).
-bool hasCommand(pugi::xml_node device, std::string_view name) {
-    for (pugi::xml_node command : device.child("Commands").children("Command")) {
-        if (detail::textOf(command.child("Name")) == name) {
-            return true;
+constexpr const char* kSoftGroup = "Misc";
+constexpr const char* kHardGroup = "HardButtons";
+
+/// Экранная группа кнопок; создаётся, если её нет (экранные — перед аппаратными).
+model::ControlGroup& softGroup(std::vector<model::ControlGroup>& groups) {
+    auto found = std::ranges::find(groups, kSoftGroup, &model::ControlGroup::name);
+    if (found != groups.end()) {
+        return *found;
+    }
+    auto hard = std::ranges::find(groups, kHardGroup, &model::ControlGroup::name);
+    if (hard != groups.end()) {
+        return *groups.insert(hard, model::ControlGroup{kSoftGroup, {}});
+    }
+    return *groups.insert(groups.end(), model::ControlGroup{kSoftGroup, {}});
+}
+
+/// Команда по имени; нет — добавляется в конец. Новый ИК-код делает команду обычной ИК-командой:
+/// канал хаба (Bluetooth, сеть) и пометка «код из базы» к нему уже не относятся; `native` остаётся.
+model::Command& upsertCommand(model::Device& device, const std::string& name) {
+    for (auto& command : device.commands) {
+        if (command.name == name) {
+            command.transport = model::Transport::Ir;
+            command.fromDatabase = false;
+            return command;
         }
     }
-    return false;
+    model::Command created;
+    created.name = name;
+    device.commands.push_back(std::move(created));
+    return device.commands.back();
 }
 
 /**
@@ -88,43 +116,47 @@ Result<const formats::SsirSequence*> resolveSequence(const detail::SequenceFile&
  * @brief Описывает питание устройства, если оно ещё не описано и уже есть нужные команды.
  *
  * Существующее описание не трогается: у перенесённых устройств оно настроено Logitech.
+ * Питание — первое состояние, как пишет пульт.
  */
-void describePower(pugi::xml_node root, pugi::xml_node device, const std::string& deviceId) {
-    pugi::xml_node states = device.child("States");
-    for (pugi::xml_node state : states.children("State")) {
-        if (detail::textOf(state.child("Id")) == "Power") {
+void describePower(model::RemoteConfig& config, model::Device& device, const std::string& deviceId) {
+    for (const auto& state : device.states) {
+        if (state.id == "Power") {
             return;
         }
     }
-    const bool discrete = hasCommand(device, "PowerOn") && hasCommand(device, "PowerOff");
-    const bool toggle = hasCommand(device, "PowerToggle");
+    const bool discrete = device.findCommand("PowerOn") != nullptr && device.findCommand("PowerOff") != nullptr;
+    const bool toggle = device.findCommand("PowerToggle") != nullptr;
     if (!discrete && !toggle) {
         return;
     }
-    if (!states) {
-        pugi::xml_node before = device.child("Numeric") ? device.child("Numeric") : device.child("Commands");
-        states = before ? device.insert_child_before("States", before) : device.append_child("States");
-    }
-    pugi::xml_node state = states.prepend_child("State");
-    appendText(state, "Id", "Power");
-    appendText(state, "Value", "Off");
-    appendText(state, "Value", "On");
+    model::DeviceState state;
+    state.id = "Power";
+    state.values = {"Off", "On"};
     // Сколько ждать после включения, прежде чем слать остальное: телевизорам нужно дольше.
-    const std::string_view type = detail::textOf(device.child("Type"));
-    appendText(state, "Delay", type == "Television" || type == "Projector" ? "8000" : "3000");
+    state.delayMs = device.type == "Television" || device.type == "Projector" ? 8000 : 3000;
     if (discrete) {
-        pugi::xml_node actions = state.append_child("DiscreteActions");
+        model::StateActionGroup actions{"DiscreteActions", {}};
         for (const auto& [value, command] : {std::pair{"Off", "PowerOff"}, std::pair{"On", "PowerOn"}}) {
-            pugi::xml_node set = actions.append_child("SetAction");
-            detail::appendSendCommand(set, deviceId, command);
-            appendText(set, "Name", value);
+            model::StateAction set;
+            set.kind = "SetAction";
+            set.value = value;
+            set.steps.push_back(sendCommandStep(deviceId, command));
+            actions.actions.push_back(std::move(set));
         }
+        state.groups.push_back(std::move(actions));
     } else {
-        detail::appendSendCommand(state.append_child("RelativeActions").append_child("NextAction"), deviceId, "PowerToggle");
+        model::StateActionGroup relative{"RelativeActions", {}};
+        model::StateAction next;
+        next.kind = "NextAction";
+        next.steps.push_back(sendCommandStep(deviceId, "PowerToggle"));
+        relative.actions.push_back(std::move(next));
+        state.groups.push_back(std::move(relative));
     }
+    device.states.insert(device.states.begin(), std::move(state));
 
     // Теперь пульт управляет питанием сам; «выключить всё» выключает и это устройство.
-    detail::enablePowerOff(root, device, deviceId);
+    syncDeviceFields(device);
+    detail::enablePowerOff(config, device, deviceId);
 }
 
 /**
@@ -162,20 +194,23 @@ bool simpleLayout(std::span<const std::uint8_t> entry) {
  */
 bool storeNative(ConfigDocument::Impl& impl, const std::string& deviceId, const std::string& name,
                  const ir::NativeCommand& native) {
-    auto stored = detail::mutate(impl, [&](pugi::xml_node root, detail::IrData& ir) -> Result<void> {
+    auto stored = detail::mutateModelWithIr(impl, [&](model::RemoteConfig& updated, detail::IrData& ir) -> Result<void> {
         const auto index = detail::internProtocol(ir, native.protocol);
         if (!index) {
             return std::unexpected(std::move(index.error()));
         }
-        pugi::xml_node device = detail::findById(root, "Device", deviceId);
-        pugi::xml_node data = detail::commandWithoutData(device, name).append_child("Data");
-        appendText(data, "Protocol", std::to_string(*index));
-        appendText(data, "Code", ir::codeText(native.code, static_cast<unsigned>(*index)));
-        if (auto hashed = detail::updateProtocolHash(root, ir.irProto); !hashed) {
+        model::Device* device = updated.findDevice(deviceId);
+        if (device == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+        }
+        model::Command& command = upsertCommand(*device, name);
+        command.protocol = static_cast<int>(*index);
+        command.code = ir::codeText(native.code, static_cast<unsigned>(*index));
+        if (auto hashed = detail::updateModelProtocolHash(updated, ir.irProto); !hashed) {
             return hashed;
         }
         if (name == "PowerOn" || name == "PowerOff" || name == "PowerToggle") {
-            describePower(root, device, deviceId);
+            describePower(updated, *device, deviceId);
         }
         return {};
     });
@@ -189,8 +224,23 @@ Result<std::string> ConfigDocument::createDevice(const DeviceDraft& draft) {
         return makeError(ErrorCode::Format, "the device must have a name and a type");
     }
     const std::string id = detail::uniqueId(impl_->model);
-    auto added = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        detail::appendDevice(root, id, draft);
+    auto added = detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device device;
+        device.id = id;
+        device.type = firmwareDeviceType(draft.type);
+        device.manufacturer = draft.manufacturer;
+        device.model = draft.model;
+        device.label = draft.label;
+        device.properties = {{"AlwaysOn", "false"}, {"ManualPower", "true"}}; // пока нет команд питания
+        // Паузы между нажатиями — как у устройств из базы Logitech.
+        device.timing = {{"PressPreSilence", "500"}, {"PressInterKey", "100"},
+                         {"HoldPreSilence", "50"}, {"HoldInterKey", "100"}};
+        updated.devices.push_back(std::move(device));
+
+        // В существующих активностях новое устройство не участвует.
+        for (auto& activity : updated.activities) {
+            activity.powerOff.push_back(id);
+        }
         return {};
     });
     if (!added) {
@@ -214,20 +264,23 @@ Result<void> ConfigDocument::learnCommand(const std::string& deviceId, const std
         return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
     }
     const formats::Bytes entry = ir::encodeRawEntry(signal);
-    return detail::mutate(*impl_, [&](pugi::xml_node root, detail::IrData& ir) -> Result<void> {
+    return detail::mutateModelWithIr(*impl_, [&](model::RemoteConfig& updated, detail::IrData& ir) -> Result<void> {
         const auto index = detail::internRawCode(ir, entry);
         if (!index) {
             return std::unexpected(std::move(index.error()));
         }
 
-        pugi::xml_node device = detail::findById(root, "Device", deviceId);
+        model::Device* device = updated.findDevice(deviceId);
+        if (device == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+        }
         // Заново выученная — прежний сигнал заменяется.
-        pugi::xml_node data = detail::commandWithoutData(device, name).append_child("Data");
-        appendText(data, "Protocol", "-1");
-        appendText(data, "Code", detail::rawCode(*index));
+        model::Command& command = upsertCommand(*device, name);
+        command.protocol = -1;
+        command.code = detail::rawCode(*index);
 
         if (name == "PowerOn" || name == "PowerOff" || name == "PowerToggle") {
-            describePower(root, device, deviceId);
+            describePower(updated, *device, deviceId);
         }
         return {};
     });
@@ -323,52 +376,39 @@ std::vector<ConfigDocument::CommandUse> ConfigDocument::commandUsage(const std::
     }
 
     // Действия «отправить команду» — в описании питания и входов и при запуске активностей.
-    pugi::xml_document dom;
-    if (!detail::loadDom(dom, impl_->xml)) {
-        return places;
-    }
-    auto sends = [&](pugi::xml_node scope) {
+    auto sendsModel = [&](const std::vector<model::ActionStep>& steps) {
+        for (const auto& step : steps) {
+            if (modelParameter(step, "DeviceId") == deviceId && modelParameter(step, "Command") == name) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (device != nullptr) {
         bool found = false;
-        struct Walker final : pugi::xml_tree_walker {
-            const std::string* deviceId = nullptr;
-            const std::string* name = nullptr;
-            bool* found = nullptr;
-            bool for_each(pugi::xml_node& node) override {
-                if (std::string_view(node.name()) == "Operation") {
-                    const auto device = detail::textOf(node.find_child_by_attribute("Parameter", "name", "DeviceId"));
-                    const auto command = detail::textOf(node.find_child_by_attribute("Parameter", "name", "Command"));
-                    if (device == *deviceId && command == *name) {
-                        *found = true;
+        for (const auto& state : device->states) {
+            for (const auto& group : state.groups) {
+                for (const auto& stateAction : group.actions) {
+                    if (sendsModel(stateAction.steps)) {
+                        found = true;
+                        break;
                     }
                 }
-                return !*found;
-            }
-        } walker;
-        walker.deviceId = &deviceId;
-        walker.name = &name;
-        walker.found = &found;
-        scope.traverse(walker);
-        return found;
-    };
-    const pugi::xml_node root = dom.child("Root");
-    if (pugi::xml_node node = detail::findById(root, "Device", deviceId); node && sends(node.child("States"))) {
-        places.push_back({CommandUse::Place::DeviceStates, {}});
-    }
-    for (pugi::xml_node activity : root.children("Activity")) {
-        if (sends(activity.child("EnterActions"))) {
-            places.push_back({CommandUse::Place::ActivityStart,
-                              std::string(detail::textOf(activity.child("Presentation").child("Label")))});
-        }
-    }
-    // Макросы — шаги в ActionLists.xml.
-    pugi::xml_document lists;
-    if (!impl_->actionLists.empty() && detail::loadDom(lists, impl_->actionLists)) {
-        for (pugi::xml_node list : lists.child("Root").children("ActionList")) {
-            const std::string listName = list.attribute("name").value();
-            if (isMacroAction(listName) && sends(list)) {
-                places.push_back({CommandUse::Place::MacroButton, listName});
             }
         }
+        if (found) {
+            places.push_back({CommandUse::Place::DeviceStates, {}});
+        }
+    }
+    for (const auto& activity : impl_->model.activities) {
+        if (sendsModel(activity.steps)) {
+            places.push_back({CommandUse::Place::ActivityStart, activity.label});
+        }
+    }
+    // Макросы — шаги в ActionLists.xml: определения действий этого формата живут в файле (D2.2).
+    for (const std::string& listName :
+         detail::macroNamesUsingCommand(impl_->actionLists, deviceId, name)) {
+        places.push_back({CommandUse::Place::MacroButton, listName});
     }
     return places;
 }
@@ -381,19 +421,18 @@ Result<void> ConfigDocument::removeCommand(const std::string& deviceId, const st
         }
         return makeError(ErrorCode::Unsupported, "the command is used: %1", {list});
     }
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node device = detail::findById(root, "Device", deviceId);
-        if (!device) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device* device = updated.findDevice(deviceId);
+        if (device == nullptr) {
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-        pugi::xml_node commands = device.child("Commands");
-        for (pugi::xml_node command : commands.children("Command")) {
-            if (detail::textOf(command.child("Name")) == name) {
-                commands.remove_child(command);
-                return {};
-            }
+        auto found = std::ranges::find_if(device->commands,
+                                          [&](const model::Command& command) { return command.name == name; });
+        if (found == device->commands.end()) {
+            return makeError(ErrorCode::NotFound, "no command “%1”", {name});
         }
-        return makeError(ErrorCode::NotFound, "no command “%1”", {name});
+        device->commands.erase(found);
+        return {};
     });
 }
 
@@ -408,44 +447,27 @@ Result<void> ConfigDocument::clearCommandUses(const std::string& deviceId, const
     // ActionId: <устройство>_<команда>_<модификатор>; после модификатора «_» нет — так команда
     // «Input» не захватит кнопки команды «Input_HDMI1».
     const std::string prefix = deviceId + "_" + name + "_";
-    auto sendsCommand = [&prefix](pugi::xml_node button) {
-        const std::string_view action = detail::textOf(button.child("ActionId"));
-        return action.starts_with(prefix) && action.find('_', prefix.size()) == std::string_view::npos;
+    auto sendsCommand = [&prefix](const model::Button& button) {
+        return button.actionId.starts_with(prefix) && button.actionId.find('_', prefix.size()) == std::string::npos;
     };
-    auto clearButtons = [&](pugi::xml_node owner) {
-        pugi::xml_node presentation = owner.child("Presentation");
-        for (pugi::xml_node group = presentation.child("ControlGroup"); group;) {
-            pugi::xml_node nextGroup = group.next_sibling("ControlGroup");
-            for (pugi::xml_node button = group.child("Button"); button;) {
-                pugi::xml_node next = button.next_sibling("Button");
-                if (sendsCommand(button)) {
-                    group.remove_child(button);
-                }
-                button = next;
-            }
-            if (!group.child("Button")) {
-                presentation.remove_child(group);
-            }
-            group = nextGroup;
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device* target = updated.findDevice(deviceId);
+        if (target == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-    };
-    return detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        clearButtons(detail::findById(root, "Device", deviceId));
-        for (pugi::xml_node activity : root.children("Activity")) {
-            clearButtons(activity);
-            pugi::xml_node enter = activity.child("EnterActions");
-            for (pugi::xml_node action = enter.child("Action"); action;) {
-                pugi::xml_node next = action.next_sibling("Action");
-                const pugi::xml_node operation = action.child("Operation");
-                if (detail::textOf(operation.find_child_by_attribute("Parameter", "name", "DeviceId")) == deviceId &&
-                    detail::textOf(operation.find_child_by_attribute("Parameter", "name", "Command")) == name) {
-                    enter.remove_child(action);
-                }
-                action = next;
+        auto clearButtons = [&](std::vector<model::ControlGroup>& groups) {
+            for (auto& group : groups) {
+                std::erase_if(group.buttons, sendsCommand);
             }
-            if (enter && !enter.first_child()) {
-                activity.remove_child(enter);
-            }
+            // Пустая группа кнопок не остаётся — то же решение, что в Check и Buttons.
+            std::erase_if(groups, [](const model::ControlGroup& group) { return group.buttons.empty(); });
+        };
+        clearButtons(target->controlGroups);
+        for (auto& activity : updated.activities) {
+            clearButtons(activity.controlGroups);
+            std::erase_if(activity.steps, [&](const model::ActionStep& step) {
+                return modelParameter(step, "DeviceId") == deviceId && modelParameter(step, "Command") == name;
+            });
         }
         return {};
     });
@@ -483,7 +505,7 @@ Result<std::size_t> ConfigDocument::recoverIrTables(const ConfigDocument& source
             return makeError(ErrorCode::Format, "the backup has no readable %1", {raw ? "SsIr.bin" : "IrProto.bin"});
         }
         if (!raw) {
-            const auto hash = impl_->model.property("ProtocolCacheHash");
+            const auto hash = impl_->model.protocolsHash.value_or("");
             auto donorFile = formats::buildIrProto(*donor.table);
             if (!donorFile) {
                 return wrapError(donorFile.error(), "the backup protocol table cannot be used");
@@ -801,29 +823,27 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
         }
     }
     int copied = 0;
-    auto changed = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        const pugi::xml_node source = detail::findById(root, "Device", fromId);
-        pugi::xml_node target = detail::findById(root, "Device", toId);
+    auto changed = detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device* source = updated.findDevice(fromId);
+        model::Device* target = updated.findDevice(toId);
+        if (source == nullptr || target == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {fromId});
+        }
         bool power = false;
         for (const auto& name : names) {
-            pugi::xml_node data;
-            pugi::xml_node codeSource;
-            for (pugi::xml_node node : source.child("Commands").children("Command")) {
-                if (detail::textOf(node.child("Name")) == name) {
-                    data = node.child("Data");
-                    codeSource = node.child("CodeSource");
-                }
+            const model::Command* src = source->findCommand(name);
+            if (src == nullptr) {
+                return makeError(ErrorCode::NotFound, "no command “%1”", {name});
             }
-            pugi::xml_node copy = detail::commandWithoutData(target, name);
-            if (codeSource) {
-                copy.append_copy(codeSource); // код по-прежнему подобран из базы
-            }
-            copy.append_copy(data);
+            model::Command& copy = upsertCommand(*target, name);
+            copy.fromDatabase = src->fromDatabase; // код по-прежнему подобран из базы
+            copy.protocol = src->protocol;
+            copy.code = src->code;
             ++copied;
             power = power || name == "PowerOn" || name == "PowerOff" || name == "PowerToggle";
         }
         if (power) {
-            describePower(root, target, toId);
+            describePower(updated, *target, toId);
         }
         for (const auto& [button, command] : buttons) {
             int place = button.position;
@@ -834,7 +854,12 @@ Result<int> ConfigDocument::copyCommands(const std::string& fromId, const std::s
                 }
             }
             taken.insert(place);
-            detail::appendSoftButton(target, place, button.label, toId, command, button.modifier, button.icon);
+            model::Button created;
+            created.label = button.label;
+            created.icon = button.icon;
+            created.position = place;
+            created.actionId = toId + "_" + command + "_" + button.modifier;
+            softGroup(target->controlGroups).buttons.push_back(std::move(created));
         }
         return {};
     });
@@ -898,94 +923,6 @@ std::optional<std::size_t> rawIndex(std::string_view code) {
         return std::nullopt;
     }
     return static_cast<std::size_t>(low | (high << 8));
-}
-
-pugi::xml_node appendDevice(pugi::xml_node root, const std::string& id, const DeviceDraft& draft) {
-    pugi::xml_node last;
-    for (pugi::xml_node node : root.children("Device")) {
-        last = node;
-    }
-    pugi::xml_node anchor = last ? last : root.child("Controller");
-    pugi::xml_node device = anchor ? root.insert_child_after("Device", anchor) : root.prepend_child("Device");
-    appendText(device, "Id", id);
-    appendText(device, "Type", firmwareDeviceType(draft.type));
-    appendText(device, "Manufacturer", draft.manufacturer);
-    appendText(device, "Model", draft.model);
-    appendText(device.append_child("Presentation"), "Label", draft.label);
-    pugi::xml_node properties = device.append_child("Properties");
-    appendProperty(properties, "AlwaysOn", "false");
-    appendProperty(properties, "ManualPower", "true"); // пока нет команд питания
-    // Паузы между нажатиями — как у устройств из базы Logitech.
-    pugi::xml_node timing = device.append_child("Commands").append_child("Properties");
-    appendProperty(timing, "PressPreSilence", "500");
-    appendProperty(timing, "PressInterKey", "100");
-    appendProperty(timing, "HoldPreSilence", "50");
-    appendProperty(timing, "HoldInterKey", "100");
-
-    // В существующих активностях новое устройство не участвует.
-    for (pugi::xml_node activity : root.children("Activity")) {
-        pugi::xml_node power = activity.child("Power");
-        if (!power) {
-            power = activity.append_child("Power");
-        }
-        appendText(power, "Off", id);
-    }
-    return device;
-}
-
-void appendSendCommand(pugi::xml_node parent, const std::string& deviceId, const std::string& command) {
-    pugi::xml_node action = parent.append_child("Action");
-    appendText(action, "Target", "Device");
-    pugi::xml_node operation = action.append_child("Operation");
-    appendText(operation, "Name", "SendCommand");
-    appendText(operation, "Parameter", deviceId).append_attribute("name") = "DeviceId";
-    appendText(operation, "Parameter", command).append_attribute("name") = "Command";
-    appendText(operation, "Parameter", "Press").append_attribute("name") = "Modifier";
-}
-
-void enablePowerOff(pugi::xml_node root, pugi::xml_node device, const std::string& deviceId) {
-    if (pugi::xml_node properties = device.child("Properties")) {
-        setProperty(properties, "ManualPower", "false");
-    }
-    for (pugi::xml_node activity : root.children("Activity")) {
-        if (textOf(activity.child("Type")) == "PowerOff") {
-            pugi::xml_node enter = activity.child("EnterActions");
-            if (!enter) {
-                enter = activity.child("Power") ? activity.insert_child_before("EnterActions", activity.child("Power"))
-                                                : activity.append_child("EnterActions");
-            }
-            appendSetValue(enter, deviceId, "Power", "Off");
-        }
-    }
-}
-
-pugi::xml_node commandWithoutData(pugi::xml_node device, const std::string& name) {
-    pugi::xml_node commands = device.child("Commands");
-    if (!commands) {
-        commands = device.append_child("Commands");
-    }
-    pugi::xml_node command;
-    for (pugi::xml_node node : commands.children("Command")) {
-        if (textOf(node.child("Name")) == name) {
-            command = node;
-        }
-    }
-    if (command) {
-        command.remove_child("Data");
-        // Новый ИК-код делает команду обычной ИК-командой: канал хаба (Bluetooth, сеть) и
-        // пометка «код из базы» к нему уже не относятся. Native остаётся как исходная запись хаба.
-        command.remove_child("Transport");
-        command.remove_child("CodeSource");
-    } else {
-        command = commands.append_child("Command");
-        appendText(command, "Name", name);
-    }
-    return command;
-}
-
-std::string delayText(pugi::xml_node operation) {
-    // Пульт читает «Delay» (так пишут конфигурации Logitech, по данным afterglow).
-    return std::string(textOf(operation.find_child_by_attribute("Parameter", "name", "Delay")));
 }
 
 } // namespace detail

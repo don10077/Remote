@@ -207,6 +207,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>ответ %1 называет другой сервис</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCheck.cpp" />
+      <source>%1 shows text in screen cells: the button has no text to show</source>
+      <translation>%1 показывает текст в экранных клетках: кнопке нечего показать</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
       <source>%1 Undo — %2</source>
       <translation>%1 Отменить — %2</translation>
@@ -392,7 +397,7 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>%1: имя не подходит для вида «%2»</translation>
     </message>
     <message>
-      <location filename="../../../core/src/actionLists.cpp" />
+      <location filename="../../../core/src/formats/actionLists.cpp" />
       <source>%1: no root element &lt;Root&gt;</source>
       <translation>%1: нет корневого элемента &lt;Root&gt;</translation>
     </message>
@@ -1260,237 +1265,237 @@ Add a device?</source>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: alignment exceeds image capacity</source>
-      <translation type="unfinished" />
+      <translation>arch14: выравнивание превышает ёмкость образа</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: an empty tagged list must use the long form</source>
-      <translation type="unfinished" />
+      <translation>arch14: пустой помеченный список должен использовать длинную форму</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: an IR command needs a name and one or two variants</source>
-      <translation type="unfinished" />
+      <translation>arch14: ИК-команде нужны имя и один или два варианта</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: block exceeds a 64 KiB window: %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: блок превышает окно 64 КиБ: %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: blocks exceed image capacity</source>
-      <translation type="unfinished" />
+      <translation>arch14: блоки превышают ёмкость образа</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: command ID exceeds one byte</source>
-      <translation type="unfinished" />
+      <translation>arch14: id команды превышает один байт</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: context flags do not match its form</source>
-      <translation type="unfinished" />
+      <translation>arch14: флаги контекста не соответствуют его форме</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: duplicate, unnamed or empty block %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: блок %1 повторяется, без имени или пустой</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: empty press waveform</source>
-      <translation type="unfinished" />
+      <translation>arch14: пустая форма сигнала нажатия</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: empty screen program</source>
-      <translation type="unfinished" />
+      <translation>arch14: пустая программа экрана</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: expected the native command table at base 0x030000</source>
-      <translation type="unfinished" />
+      <translation>arch14: ожидалась таблица нативных команд по базовому адресу 0x030000</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: inline text contains a standalone zero</source>
-      <translation type="unfinished" />
+      <translation>arch14: встроенный текст содержит отдельный ноль</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: inline text ends inside a wide code</source>
-      <translation type="unfinished" />
+      <translation>arch14: встроенный текст обрывается внутри широкого кода</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid context size or form</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверный размер или форма контекста</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid device table name or count</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверное имя или количество в таблице устройств</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid image capacity</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверная ёмкость образа</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid IR carrier parameters</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверные параметры несущей ИК</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid native screen section range</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверный диапазон секции нативного экрана</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid runtime table name or count</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверное имя или количество в таблице исполнения</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: invalid screen table name or count</source>
-      <translation type="unfinished" />
+      <translation>arch14: неверное имя или количество в таблице экранов</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: missing native runtime tables</source>
-      <translation type="unfinished" />
+      <translation>arch14: нет нативных таблиц исполнения</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: missing native screen tables</source>
-      <translation type="unfinished" />
+      <translation>arch14: нет нативных таблиц экранов</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: object exceeds the instruction limit</source>
-      <translation type="unfinished" />
+      <translation>arch14: объект превышает ограничение по числу инструкций</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: opcode 18 case value exceeds one byte</source>
-      <translation type="unfinished" />
+      <translation>arch14: значение случая opcode 18 превышает один байт</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: opcode 18 field exceeds one byte</source>
-      <translation type="unfinished" />
+      <translation>arch14: поле opcode 18 превышает один байт</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: opcode 18 range exceeds one byte</source>
-      <translation type="unfinished" />
+      <translation>arch14: диапазон opcode 18 превышает один байт</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
-      <source>arch14: opcode 19 count exceeds two bytes</source>
-      <translation type="unfinished" />
+      <source>arch14: opcode 19 state or count exceeds its width</source>
+      <translation>arch14: состояние или количество opcode 19 превышают его ширину</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: overlapping pointer fields in %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: поля указателей пересекаются в %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: picture bank has no prefix</source>
-      <translation type="unfinished" />
+      <translation>arch14: банк картинок без префикса</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: picture reference outside the bank</source>
-      <translation type="unfinished" />
+      <translation>arch14: ссылка на картинку вне банка</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: pointer field outside block %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: поле указателя вне блока %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: prefix exceeds image capacity</source>
-      <translation type="unfinished" />
+      <translation>arch14: префикс превышает ёмкость образа</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: screen program continues past its terminator</source>
-      <translation type="unfinished" />
+      <translation>arch14: программа экрана продолжается после признака конца</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: screen program has no terminator</source>
-      <translation type="unfinished" />
+      <translation>arch14: у программы экрана нет признака конца</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: section pointers are not ascending</source>
-      <translation type="unfinished" />
+      <translation>arch14: указатели секций идут не по возрастанию</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: startup list exceeds one byte of entries</source>
-      <translation type="unfinished" />
+      <translation>arch14: список запуска превышает один байт записей</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: tagged entry flags do not match the list form</source>
-      <translation type="unfinished" />
+      <translation>arch14: флаги помеченной записи не соответствуют форме списка</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: tagged list exceeds one byte of entries</source>
-      <translation type="unfinished" />
+      <translation>arch14: помеченный список превышает один байт записей</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: text reference does not name an inline string</source>
-      <translation type="unfinished" />
+      <translation>arch14: ссылка на текст не называет встроенную строку</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: text reference is out of range</source>
-      <translation type="unfinished" />
+      <translation>arch14: ссылка на текст вне диапазона</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: too many pages in a mode</source>
-      <translation type="unfinished" />
+      <translation>arch14: слишком много страниц в режиме</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: too many state transitions</source>
-      <translation type="unfinished" />
+      <translation>arch14: слишком много переходов состояний</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: unreachable screen program</source>
-      <translation type="unfinished" />
+      <translation>arch14: программа экрана никем не вызывается</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: unresolved block reference %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: ссылка на блок %1 не разрешена</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: unsupported screen opcode</source>
-      <translation type="unfinished" />
+      <translation>arch14: неподдерживаемый opcode экрана</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: unsupported screen opcode %1</source>
-      <translation type="unfinished" />
+      <translation>arch14: неподдерживаемый opcode экрана %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: waveform too long or contains a terminator</source>
-      <translation type="unfinished" />
+      <translation>arch14: форма сигнала слишком длинная или содержит признак конца</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -1754,11 +1759,6 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Bold</source>
-      <translation>Жирный</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Bold text</source>
       <translation>Жирный текст</translation>
     </message>
@@ -1927,7 +1927,7 @@ Add a device?</source>
     <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>cannot build device %1 command %2</source>
-      <translation type="unfinished" />
+      <translation>не удалось собрать устройство %1, команду %2</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -2211,6 +2211,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <source>Choose the devices and what each is responsible for — the remote's buttons are assigned automatically from the devices' commands.</source>
       <translation>Выберите устройства и кто за что отвечает — кнопки пульта назначатся сами по командам устройств.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
+      <source>Choose the model to copy the profile from.</source>
+      <translation>Выберите модель, чей файл профиля копируется.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -2861,6 +2866,11 @@ Add a device?</source>
       <translation>Копия сохранена: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Copy the folder of the model above and replace its id. An existing profile is not overwritten.</source>
+      <translation>Копирует папку модели выше и заменяет её id. Существующий файл профиля не перезаписывается.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Copy the layout or the selected button to other activities</source>
       <translation>Скопировать раскладку или выбранную кнопку в другие активности</translation>
@@ -3167,6 +3177,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
       <source>Create a project from scratch or as a copy of an existing one. No remote needed.</source>
       <translation>Создайте новый проект или копию существующего. Подключать пульт не нужно.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Create from sample…</source>
+      <translation>Создать по образцу…</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/welcomePage.cpp" />
@@ -4100,11 +4115,6 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Font size:</source>
-      <translation>Размер шрифта:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Footer picture:</source>
       <translation>Картинка подвала:</translation>
     </message>
@@ -4871,6 +4881,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Некорректный ZIP конфигурации MH</translation>
     </message>
     <message>
+      <location filename="../../../core/src/formats/projectJson.cpp" />
+      <source>invalid project config: %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentProject.cpp" />
       <source>invalid project IR data</source>
       <translation>Повреждены ИК-данные проекта.</translation>
@@ -5430,6 +5445,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>модель %1: неизвестное соединение</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Model whose folder is copied. A model without a profile cannot be a sample.</source>
+      <translation>Модель, чья папка копируется. Модель без файла профиля образцом быть не может.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Model:</source>
@@ -5777,7 +5797,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Нет назначаемых зон Key: назначение команд кнопкам этого пульта будет недоступно</translation>
     </message>
     <message>
-      <location filename="../../../core/src/configDocumentMacros.cpp" />
+      <location filename="../../../core/src/formats/actionLists.cpp" />
       <source>no macro %1</source>
       <translation>нет макроса %1</translation>
     </message>
@@ -6332,6 +6352,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Стр.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCheck.cpp" />
+      <source>page %1 has buttons, but no property enables it: the remote shows an empty page</source>
+      <translation>страница %1 имеет кнопки, но ни одно свойство её не включает: пульт показывает пустую страницу</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>page %1, place %2</source>
       <translation>страница %1, место %2</translation>
@@ -6453,6 +6478,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Pauses between presses</source>
       <translation>Паузы между нажатиями</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Photo without zones; the profile file is created on the first save.</source>
+      <translation>Картинка без зон; файл профиля создаётся при первом сохранении.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -6689,6 +6719,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Проблема</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
+      <source>Profile copied from %1.</source>
+      <translation>Файл профиля скопирован из %1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Profile file</source>
+      <translation>Файл профиля</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/profileCheck.cpp" />
       <source>profile: %1</source>
       <translation>профиль: %1</translation>
@@ -6733,6 +6773,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>Program, Qt and system versions — for a bug report</source>
       <translation>Версии программы, Qt и системы — для сообщения об ошибке</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentProject.cpp" />
+      <source>project config must be an object</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
@@ -7614,6 +7659,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <source>Same: %1 · different: %2 · only on the left: %3 · only on the right: %4.</source>
       <translation>Одинаковых: %1 · разных: %2 · только слева: %3 · только справа: %4.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Sample:</source>
+      <translation>Образец:</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -8689,8 +8739,8 @@ Checked: %1
     </message>
     <message>
       <location filename="../../../core/src/configDocument.cpp" />
-      <source>the configuration has no location on disk yet — use “Save as”</source>
-      <translation>у конфигурации ещё нет места на диске — используйте «Сохранить как»</translation>
+      <source>the configuration has no project file yet — use “Save as” and choose a JSON project</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
@@ -9280,6 +9330,16 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Программа хранит прежние состояния конфигурации: раз в несколько минут, пока есть несохранённые правки, перед каждым сохранением и по вашей просьбе. Справа — что изменится, если восстановить выбранную версию.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/formats/remoteCapture.cpp" />
+      <source>the project config cannot be written</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/projectJson.cpp" />
+      <source>the project config is not a JSON object</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
       <source>The project is preserved. Commands and buttons will be adapted when exporting.</source>
       <translation>Проект сохраняется полностью. Команды и кнопки будут адаптированы при экспорте.</translation>
@@ -9372,6 +9432,11 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
+      <source>the remote capture data is too large</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture data size does not match: %1 bytes, expected %2</source>
       <translation>размер данных снятия с пульта не совпадает: %1 байт, ожидалось %2</translation>
     </message>
@@ -9382,8 +9447,13 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
-      <source>the remote capture has no data or the data is too large</source>
-      <translation>в снятии с пульта нет данных, или они слишком большие</translation>
+      <source>the remote capture has neither data nor a project</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/remoteCapture.cpp" />
+      <source>the remote capture has no data or project</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
@@ -9394,6 +9464,16 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture has no remote or data section</source>
       <translation>в снятии с пульта нет раздела сведений о пульте или раздела данных</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/remoteCapture.cpp" />
+      <source>the remote capture project is invalid</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/remoteCapture.cpp" />
+      <source>the remote capture project is not a JSON object</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
@@ -9644,11 +9724,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>the role's device is not turned on in the activity: %1</source>
       <translation>устройство роли не включается в активности: %1</translation>
-    </message>
-    <message>
-      <location filename="../../../core/src/configDocument.cpp" />
-      <source>the saved state of the configuration could not be restored</source>
-      <translation>не удалось восстановить сохранённое состояние конфигурации</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />

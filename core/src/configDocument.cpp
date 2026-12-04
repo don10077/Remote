@@ -45,54 +45,47 @@ std::string pathToUtf8(const std::filesystem::path& path) {
     return {utf8.begin(), utf8.end()};
 }
 
-namespace {
-
-/// Записывает правленое дерево в документ; при ошибке разбора документ не меняется.
-Result<void> commit(ConfigDocument::Impl& impl, const pugi::xml_document& document) {
-    std::string updated = saveDom(document);
-    auto parsed = formats::parseUserConfiguration(updated);
-    if (!parsed) {
-        return std::unexpected(std::move(parsed.error()));
-    }
-    impl.xml = std::move(updated);
-    impl.model = std::move(*parsed);
-    return {};
-}
-
-} // namespace
-
 Result<void> readOnlyError() {
     return makeError(ErrorCode::Unsupported, "this configuration cannot be written to the remote");
 }
 
-Result<void> mutate(ConfigDocument::Impl& impl, const Change& change) {
-    pugi::xml_document document;
-    if (auto loaded = loadDom(document, impl.xml); !loaded) {
-        return loaded;
+std::string xmlText(const ConfigDocument::Impl& impl) {
+    // Модель — единственное внутреннее представление. Писатель не ошибается: всё, что он
+    // не умеет, он просто не пишет (см. writeUserConfiguration()).
+    std::string text = formats::writeUserConfiguration(impl.model);
+    // 1100 хранит определения действий внутри UserConfiguration.xml — документ держит их
+    // отдельной строкой и добавляет обратно, чтобы писатель модели их не потерял.
+    if (actionStorage(impl) == ActionStorage::EmbeddedInUserConfiguration &&
+        !impl.embeddedActionLists.empty()) {
+        if (auto embedded = embedActionLists(text, impl.embeddedActionLists)) {
+            text = std::move(*embedded);
+        }
     }
-    // Правим копию: при ошибке таблицы останутся прежними, а снимки отмены — общими с ними.
-    IrData ir = *impl.ir;
-    if (auto changed = change(document.child("Root"), ir); !changed) {
+    return text;
+}
+
+Result<void> mutateModel(ConfigDocument::Impl& impl, const ModelChange& change) {
+    model::RemoteConfig updated = impl.model;
+    if (auto changed = change(updated); !changed) {
         return changed;
     }
-    if (auto committed = commit(impl, document); !committed) {
-        return committed;
+    if (updated == impl.model) {
+        return {}; // правка ничего не изменила — текст остаётся прежним
     }
-    impl.ir = std::make_shared<const IrData>(std::move(ir));
+    impl.model = std::move(updated);
     return {};
 }
 
-Result<void> mutate(ConfigDocument::Impl& impl,
-                    const std::function<Result<void>(pugi::xml_node root)>& change) {
-    // Таблицы не меняются — и не копируются.
-    pugi::xml_document document;
-    if (auto loaded = loadDom(document, impl.xml); !loaded) {
-        return loaded;
-    }
-    if (auto changed = change(document.child("Root")); !changed) {
+Result<void> mutateModelWithIr(ConfigDocument::Impl& impl, const ModelIrChange& change) {
+    model::RemoteConfig updated = impl.model;
+    // Таблицы копируются: при ошибке снимки отмены останутся общими с прежними.
+    IrData ir = *impl.ir;
+    if (auto changed = change(updated, ir); !changed) {
         return changed;
     }
-    return commit(impl, document);
+    impl.model = std::move(updated);
+    impl.ir = std::make_shared<const IrData>(std::move(ir));
+    return {};
 }
 
 } // namespace detail
@@ -134,53 +127,6 @@ std::string fileStamp() {
     std::string stamp = nowStamp();
     std::replace(stamp.begin(), stamp.end(), ' ', '-');
     return stamp;
-}
-
-/**
- * @brief Минимальная конфигурация: свойства, пользователь, пульт, активность «выключить всё».
- *
- * Структура повторяет файлы с пульта Harmony 900 (тип пульта — «Protocol Code»).
- * Хеш — от пустой таблицы протоколов, которая сохраняется вместе с конфигурацией.
- */
-std::string emptyConfigXml(const std::string& powerOffLabel, const std::string& hash) {
-    using detail::appendProperty;
-    using detail::appendText;
-    pugi::xml_document document;
-    pugi::xml_node root = document.append_child("Root");
-
-    pugi::xml_node properties = root.append_child("Properties");
-    appendProperty(properties, "version", "1.0");
-    appendProperty(properties, "ProtocolCacheHash", hash);
-    appendProperty(properties, "LastUpdated", nowStamp());
-
-    pugi::xml_node user = root.append_child("User");
-    appendText(user, "Id", "0");
-    pugi::xml_node userProperties = user.append_child("Properties");
-    appendProperty(userProperties, "TrainingWheels", "False");
-    appendProperty(userProperties, "LocaleId", "rus");
-    appendProperty(userProperties, "TimeDisplayFormat", "Military");
-    pugi::xml_node userPresentation = user.append_child("Presentation");
-    // Текстовые поля пульт пишет парой тегов даже пустыми: <FirstName></FirstName>.
-    appendText(userPresentation, "FirstName", "");
-    appendText(userPresentation, "LastName", "");
-
-    pugi::xml_node controller = root.append_child("Controller");
-    appendText(controller, "Id", "0");
-    appendText(controller, "Type", "Protocol Code");
-    appendText(controller, "Manufacturer", "Logitech");
-    appendText(controller, "Model", "Harmony 1000-ish");
-    controller.append_child("Properties");
-    appendText(controller.append_child("Presentation"), "Label", "Harmony 1000-ish");
-
-    pugi::xml_node powerOff = root.append_child("Activity");
-    appendText(powerOff, "Id", "-1");
-    appendText(powerOff, "Type", "PowerOff");
-    appendText(powerOff.append_child("Presentation"), "Label", powerOffLabel);
-    powerOff.append_child("EnterActions");
-    powerOff.append_child("Power");
-
-    appendText(root.append_child("Protocols"), "Hash", hash);
-    return detail::saveDom(document);
 }
 
 /// Читает файл целиком; nullopt — файла нет или не читается.
@@ -337,8 +283,8 @@ ConfigDocument::Snapshot& ConfigDocument::Snapshot::operator=(const Snapshot&) =
 
 ConfigDocument::Snapshot ConfigDocument::snapshot() const {
     Snapshot snapshot;
-    snapshot.data_ = std::make_shared<const Snapshot::Data>(
-        Snapshot::Data{impl_->xml, impl_->ir, impl_->actionLists, impl_->package});
+    snapshot.data_ = std::make_shared<const Snapshot::Data>(Snapshot::Data{
+        impl_->model, impl_->embeddedActionLists, impl_->ir, impl_->actionLists, impl_->package});
     return snapshot;
 }
 
@@ -346,13 +292,9 @@ Result<void> ConfigDocument::restore(const Snapshot& snapshot) {
     if (!snapshot.data_) {
         return makeError(ErrorCode::NotFound, "the undo step has no saved state");
     }
-    // Снимок получен из этого же документа и должен разбираться; если нет — документ не меняется.
-    auto parsed = formats::parseUserConfiguration(snapshot.data_->xml);
-    if (!parsed) {
-        return wrapError(parsed.error(), "the saved state of the configuration could not be restored");
-    }
-    impl_->xml = snapshot.data_->xml;
-    impl_->model = std::move(*parsed);
+    // Снимок — состояние модели этого же документа; разбор текста не нужен.
+    impl_->model = snapshot.data_->model;
+    impl_->embeddedActionLists = snapshot.data_->embeddedActionLists;
     impl_->ir = snapshot.data_->ir;
     impl_->actionLists = snapshot.data_->actionLists;
     impl_->package = snapshot.data_->package;
@@ -364,8 +306,8 @@ Result<void> ConfigDocument::replaceContent(const ConfigDocument& source) {
         return {};
     }
     // Содержимое — целиком из источника; место на диске и имя остаются прежними.
-    impl_->xml = source.impl_->xml;
     impl_->model = source.impl_->model;
+    impl_->embeddedActionLists = source.impl_->embeddedActionLists;
     impl_->ir = source.impl_->ir;
     impl_->actionLists = source.impl_->actionLists;
     impl_->actionListsFromSource = source.impl_->actionListsFromSource;
@@ -393,9 +335,13 @@ Result<ConfigDocument> ConfigDocument::fromXml(std::string_view xml, std::string
         return std::unexpected(std::move(config.error()));
     }
     auto impl = std::make_unique<Impl>();
-    impl->xml = std::string(xml);
     impl->model = std::move(*config);
     impl->name = std::move(name);
+    auto embedded = detail::extractEmbeddedActionLists(xml);
+    if (!embedded) {
+        return std::unexpected(std::move(embedded.error()));
+    }
+    impl->embeddedActionLists = std::move(*embedded);
     return ConfigDocument(std::move(impl));
 }
 
@@ -403,7 +349,7 @@ namespace detail {
 
 Result<ConfigDocument::Files> currentFiles(const ConfigDocument::Impl& impl) {
     ConfigDocument::Files files;
-    files.userConfiguration = impl.xml;
+    files.userConfiguration = xmlText(impl);
     // 1100 хранит определения действий внутри UserConfiguration.xml: при сохранении они
     // приводятся в соответствие с кнопками так же, как отдельный ActionLists.xml у 900.
     // Если файл определений был в источнике, данные источника не дублируются в XML: такой
@@ -439,110 +385,18 @@ Result<ConfigDocument::Files> currentFiles(const ConfigDocument::Impl& impl) {
 
 } // namespace detail
 
-namespace {
-
-/// Конфигурация хаба в виде UserConfiguration.xml: редактор правит её как обычную.
-std::string hubAsXml(const model::RemoteConfig& config, std::string_view format = detail::kHubSourceFormat) {
-    using detail::appendProperty;
-    using detail::appendText;
-    pugi::xml_document document;
-    pugi::xml_node root = document.append_child("Root");
-
-    pugi::xml_node properties = root.append_child("Properties");
-    appendProperty(properties, "version", "1.0");
-    // Признак формата — в самом файле: переживает сохранение, повторное открытие и отмену.
-    appendProperty(properties, detail::kSourceFormatProperty, format);
-    for (const auto& [key, value] : config.properties) {
-        if (key == "version" || key == detail::kSourceFormatProperty) {
-            continue;
-        }
-        appendProperty(properties, key.c_str(), value);
-    }
-
-    for (const auto& device : config.devices) {
-        pugi::xml_node node = root.append_child("Device");
-        appendText(node, "Id", device.id);
-        appendText(node, "Type", device.type);
-        appendText(node, "Manufacturer", device.manufacturer);
-        appendText(node, "Model", device.model);
-        appendText(node.append_child("Presentation"), "Label", device.label);
-        for (const auto& group : device.controlGroups) {
-            auto groupNode = node.child("Presentation").append_child("ControlGroup");
-            groupNode.append_attribute("name") = group.name.c_str();
-            for (const auto& button : group.buttons) {
-                auto item = groupNode.append_child("Button");
-                item.append_attribute("name") = button.name.c_str();
-                appendText(item, "Label", button.label);
-                appendText(item, "Icon", button.icon);
-                appendText(item, "Position", std::to_string(button.position));
-                appendText(item, "ActionId", button.actionId);
-            }
-        }
-        if (!device.inputs.empty()) {
-            pugi::xml_node state = node.append_child("States").append_child("State");
-            appendText(state, "Id", "Input");
-            for (const auto& input : device.inputs) {
-                appendText(state, "Value", input);
-            }
-        }
-        pugi::xml_node commands = node.append_child("Commands");
-        for (const auto& command : device.commands) {
-            pugi::xml_node item = commands.append_child("Command");
-            appendText(item, "Name", command.name);
-            // ИК-таблиц у хаба нет: протокол 0 и пустой код, настоящая запись — в Native.
-            detail::appendCommandData(item, command, IrStorage::ProtocolCode);
-            appendText(item, "Transport", detail::transportName(command.transport));
-            appendText(item, "ProtocolName", command.protocolName);
-            appendText(item, "Native", command.native);
-            if (command.fromDatabase) {
-                appendText(item, "CodeSource", "Database");
-            }
-        }
-    }
-
-    for (const auto& activity : config.activities) {
-        pugi::xml_node node = root.append_child("Activity");
-        appendText(node, "Id", activity.id);
-        appendText(node, "Type", activity.type);
-        pugi::xml_node presentation = node.append_child("Presentation");
-        appendText(presentation, "Label", activity.label);
-        for (const auto& group : activity.controlGroups) {
-            pugi::xml_node groupNode = presentation.append_child("ControlGroup");
-            groupNode.append_attribute("name") = group.name.c_str();
-            for (const auto& button : group.buttons) {
-                pugi::xml_node buttonNode = groupNode.append_child("Button");
-                buttonNode.append_attribute("name") = button.name.c_str();
-                appendText(buttonNode, "Label", button.label);
-                if (!button.icon.empty()) appendText(buttonNode, "Icon", button.icon);
-                appendText(buttonNode, "Position", std::to_string(button.position));
-                appendText(buttonNode, "ActionId", button.actionId);
-            }
-        }
-        for (const auto& role : activity.roles) {
-            pugi::xml_node item = node.append_child("Role");
-            appendText(item, "Name", role.name);
-            appendText(item, "DeviceId", role.deviceId);
-        }
-        pugi::xml_node enter = node.append_child("EnterActions");
-        for (const auto& [deviceId, input] : activity.inputs) {
-            detail::appendSetValue(enter, deviceId, "Input", input);
-        }
-        pugi::xml_node power = node.append_child("Power");
-        for (const auto& id : activity.powerOn) appendText(power, "On", id);
-        for (const auto& id : activity.powerOff) appendText(power, "Off", id);
-    }
-    return detail::saveDom(document);
-}
-
-} // namespace
-
-std::string detail::importedModelXml(const model::RemoteConfig& model, std::string_view format) {
-    return hubAsXml(model, format);
+/// Документ из модели, которую дал читатель формата: модель — содержимое документа, файл — только
+/// способ её прочитать. Текста файла нет, он собирается из модели, когда потребуется (P3).
+Result<ConfigDocument> ConfigDocument::fromModel(model::RemoteConfig model, std::string name) {
+    auto impl = std::make_unique<Impl>();
+    impl->model = std::move(model);
+    impl->name = std::move(name);
+    return ConfigDocument(std::move(impl));
 }
 
 Result<ConfigDocument> ConfigDocument::fromHub(const formats::HubConfiguration& hub, std::string name) {
-    // Правится как обычная конфигурация, но на пульт не пишется: формат — свойство SourceFormat
-    // в XML, см. ConfigBackend::canWriteToRemote().
+    // Правится как обычная конфигурация, но на пульт не пишется: решение о формате — поле модели,
+    // см. ConfigBackend::canWriteToRemote().
     model::RemoteConfig config = formats::toRemoteConfig(hub);
     // Файл хаба не несёт аппаратного id (ни skin, ни модели), поэтому без этого свойства
     // документ назывался бы 900 по умолчанию. Имя хаба — строка каталога (I5), не ветка кода.
@@ -550,7 +404,7 @@ Result<ConfigDocument> ConfigDocument::fromHub(const formats::HubConfiguration& 
         if (const auto* hubModelEntry = hubModel())
             config.properties.emplace_back("HarmonyTargetRemote", std::string(hubModelEntry->id));
     }
-    return fromXml(hubAsXml(config), std::move(name));
+    return fromModel(std::move(config), std::move(name));
 }
 
 Result<ConfigDocument> ConfigDocument::fromFiles(const Files& files, std::string name) {
@@ -678,10 +532,36 @@ ConfigDocument ConfigDocument::createNew(std::string name, const std::string& po
     ir.ssIr = {.present = true, .table = formats::IrTable{}, .raw = {}, .error = {}};
     const std::string hash = formats::protocolHash(formats::writeIrProto(*ir.irProto.table));
 
-    // Шаблон собран этим же модулем, поэтому всегда разбирается.
-    auto document = fromXml(emptyConfigXml(powerOffLabel, hash), std::move(name));
-    document->impl_->ir = std::make_shared<const detail::IrData>(std::move(ir));
-    return std::move(*document);
+    // Новая конфигурация собирается сразу в модели: XML получается из неё писателем.
+    model::RemoteConfig config;
+    config.properties = {{"version", "1.0"}, {"LastUpdated", nowStamp()}};
+    config.protocolsHash = hash;
+    config.user.id = "0";
+    config.user.properties = {{"TrainingWheels", "False"},
+                              {"LocaleId", "rus"},
+                              {"TimeDisplayFormat", "Military"}};
+    // Имена пользователя пульт пишет парой тегов даже пустыми.
+    config.user.presentation = true;
+
+    model::DocumentController controller;
+    controller.id = "0";
+    controller.type = "Protocol Code";
+    controller.manufacturer = "Logitech";
+    controller.model = "Harmony 1000-ish";
+    controller.label = "Harmony 1000-ish";
+    config.controllers.push_back(std::move(controller));
+
+    model::Activity powerOff;
+    powerOff.id = "-1";
+    powerOff.type = "PowerOff";
+    powerOff.label = powerOffLabel;
+    config.activities.push_back(std::move(powerOff));
+
+    auto impl = std::make_unique<Impl>();
+    impl->model = std::move(config);
+    impl->name = std::move(name);
+    impl->ir = std::make_shared<const detail::IrData>(std::move(ir));
+    return ConfigDocument(std::move(impl));
 }
 
 // --- Доступ -------------------------------------------------------------------
@@ -703,7 +583,7 @@ const std::filesystem::path& ConfigDocument::folder() const {
 }
 
 std::string ConfigDocument::toXml() const {
-    return impl_->xml;
+    return detail::xmlText(*impl_);
 }
 
 // --- Сохранение ---------------------------------------------------------------
@@ -850,26 +730,17 @@ Result<void> writeAll(ConfigDocument::Impl& impl, const std::filesystem::path& f
                          {pathToUtf8(restored ? folder : staging)});
     }
     impl.actionLists = std::move(files->actionLists);
-    // Встроенные определения — часть UserConfiguration.xml: документ должен помнить то,
-    // что записано, чтобы следующее сохранение не собирало их заново из другого состояния.
-    if (detail::actionStorage(impl) == ActionStorage::EmbeddedInUserConfiguration &&
-        !impl.actionListsFromSource) {
-        impl.xml = std::move(files->userConfiguration);
-    }
     return removeStaging(folder, staging);
 }
 
 } // namespace
 
 Result<void> ConfigDocument::save() {
-    if (!impl_->projectFile.empty()) return saveAsProject(impl_->projectFile);
-    if (!impl_->ezhexFile.empty()) {
-        return saveAsEzHex(impl_->ezhexFile);
+    if (impl_->projectFile.empty()) {
+        return makeError(ErrorCode::Unsupported,
+                         "the configuration has no project file yet — use “Save as” and choose a JSON project");
     }
-    if (impl_->folder.empty()) {
-        return makeError(ErrorCode::Unsupported, "the configuration has no location on disk yet — use “Save as”");
-    }
-    return writeAll(*impl_, impl_->folder);
+    return saveAsProject(impl_->projectFile);
 }
 
 Result<void> ConfigDocument::saveAs(const std::filesystem::path& folder) {

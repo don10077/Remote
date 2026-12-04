@@ -263,6 +263,77 @@ TEST(DeviceStates, NewDeviceGetsStatesFromItsCommands) {
               (std::vector<std::string>{"HDMI1", "HDMI2", "VGA"}));
 }
 
+TEST(DeviceStates, PowerStateIsFirstEvenWhenInputWasThere) {
+    // Фикстура: устройство, где есть только состояние входа.
+    const std::string xml =
+        "<Root><Properties><Property name=\"version\">1.0</Property></Properties><User><Id>0</Id></User>"
+        "<Device><Id>100</Id><Type>Television</Type>"
+        "<States><State><Id>Input</Id><Value>HDMI1</Value><Delay>1000</Delay>"
+        "<DiscreteActions><SetAction><Action><Target>Device</Target><Operation><Name>SendCommand</Name>"
+        "<Parameter name=\"DeviceId\">100</Parameter><Parameter name=\"Command\">InputAv</Parameter>"
+        "<Parameter name=\"Modifier\">Press</Parameter></Operation></Action><Name>HDMI1</Name></SetAction>"
+        "</DiscreteActions></State></States>"
+        "<Commands><Command><Name>InputAv</Name><Data><Protocol>0</Protocol>"
+        "<Code>0x00000000010001000300</Code></Data></Command></Commands></Device></Root>";
+    ConfigDocument document = harmony::test::openFixture(xml);
+
+    const auto current = document.deviceStates("100");
+    ASSERT_TRUE(current);
+    DeviceStates states = *current;
+    states.power.mode = PowerSetup::Mode::Toggle;
+    states.power.toggle = {StateStep::press("InputAv")};
+    ASSERT_TRUE(document.setDeviceStates("100", states));
+
+    // Питание — первым, как пишет пульт; вход остаётся после него.
+    const auto* device = document.model().findDevice("100");
+    ASSERT_NE(device, nullptr);
+    ASSERT_EQ(device->states.size(), 2U);
+    EXPECT_EQ(device->states.front().id, "Power");
+    EXPECT_EQ(device->states.back().id, "Input");
+    EXPECT_TRUE(device->powerControlled);
+    EXPECT_EQ(device->inputs, (std::vector<std::string>{"HDMI1"}));
+}
+
+TEST(DeviceStates, UnknownStepStaysAsTheModelStoresIt) {
+    // Шаг с незнакомой операцией: модель хранит Target, имя операции и параметры.
+    ConfigDocument document = harmony::test::openFixture(harmony::test::replaceIn(
+        kStatesXml, "Device", kDiscreteId, "<Operation><Name>SendCommand</Name>",
+        "<Operation><Name>SendNumber</Name>"));
+    const auto states = document.deviceStates(kDiscreteId);
+    ASSERT_TRUE(states);
+    ASSERT_FALSE(states->power.off.empty());
+    const StateStep& step = states->power.off.front();
+    ASSERT_EQ(step.kind, StateStep::Kind::Other);
+    EXPECT_EQ(step.modelStep.target, "Device");
+    EXPECT_EQ(step.modelStep.operation, "SendNumber");
+    ASSERT_EQ(step.modelStep.parameters.size(), 3U); // DeviceId, Command, Modifier — как в файле
+    EXPECT_EQ(step.modelStep.parameters.front().first, "DeviceId");
+
+    ASSERT_TRUE(document.setDeviceStates(kDiscreteId, *states));
+    const auto read = document.deviceStates(kDiscreteId);
+    ASSERT_TRUE(read);
+    EXPECT_EQ(*read, *states) << "шаг остался таким, каким его хранит модель";
+    EXPECT_NE(document.toXml().find("<Name>SendNumber</Name>"), std::string::npos);
+}
+
+TEST(DeviceStates, RemovingTheInputStateClearsTheDerivedInputs) {
+    ConfigDocument document = openStates();
+    auto states = document.deviceStates(kDiscreteId);
+    ASSERT_TRUE(states);
+
+    states->input = InputSetup{}; // «входов нет»
+    ASSERT_TRUE(document.setDeviceStates(kDiscreteId, *states));
+
+    const auto* device = document.model().findDevice(kDiscreteId);
+    ASSERT_NE(device, nullptr);
+    // Входы устройства — производные от состояний: без состояния Input их нет.
+    EXPECT_TRUE(device->inputs.empty());
+    EXPECT_EQ(std::ranges::find(device->states, std::string("Input"), &model::DeviceState::id),
+              device->states.end());
+    EXPECT_EQ(device->states.size(), 2U) << "Power и InputType остаются";
+    EXPECT_TRUE(device->powerControlled);
+}
+
 TEST(DeviceStates, GuessPrefersSeparateCommandsAndCyclesWithoutNamedInputs) {
     const DeviceStates guess =
         guessDeviceStates({"PowerOn", "PowerOff", "PowerToggle", "InputNext"}, "Receiver");

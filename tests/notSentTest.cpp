@@ -45,7 +45,7 @@ ConfigDocument remoteCopy(const ConfigDocument& document) {
 
 TEST(NotSent, MarkSurvivesAndUnmarkRestoresTheFile) {
     ConfigDocument document = openSample();
-    const std::string original = document.toXml();
+    const model::RemoteConfig originalModel = document.model();
     const std::string activity = firstActivity(document);
     ASSERT_TRUE(document.setDeviceNotSent(kUnused, true));
     ASSERT_TRUE(document.setActivityNotSent(activity, true));
@@ -61,11 +61,14 @@ TEST(NotSent, MarkSurvivesAndUnmarkRestoresTheFile) {
     EXPECT_TRUE(reopened->model().findDevice(kUnused)->notSent);
     EXPECT_TRUE(reopened->model().findActivity(activity)->notSent);
 
-    // Сняли — файл байт в байт прежний.
+    // Сняли — файл снова означает то же, что исходный. Текст сверяется через модель, а не
+    // байт в байт: после правки модели XML собирается писателем в его форме (решение P3/P4).
     ASSERT_TRUE(document.setDeviceNotSent(kUnused, false));
     ASSERT_TRUE(document.setActivityNotSent(activity, false));
     EXPECT_FALSE(document.hasNotSent());
-    EXPECT_EQ(document.toXml(), original);
+    auto restored = ConfigDocument::fromXml(document.toXml(), "x");
+    ASSERT_TRUE(restored) << restored.error().message;
+    EXPECT_EQ(restored->model(), originalModel);
     // Повторная пометка не дублируется.
     ASSERT_TRUE(document.setDeviceNotSent(kUnused, true));
     ASSERT_TRUE(document.setDeviceNotSent(kUnused, true));
@@ -166,7 +169,8 @@ TEST(NotSent, ProjectSaveAndReopenKeepLocationAndDisabledElements) {
     auto source = openSample();
     ASSERT_TRUE(source.setDeviceNotSent(kUnused, true));
     ASSERT_TRUE(source.setExportTargetRemote("1100"));
-    ASSERT_TRUE(source.saveAsProject(path));
+    const auto saved = source.saveAsProject(path);
+    ASSERT_TRUE(saved) << saved.error().message;
     auto loaded = ConfigDocument::open(path);
     ASSERT_TRUE(loaded) << loaded.error().message;
     EXPECT_EQ(loaded->location(), path);

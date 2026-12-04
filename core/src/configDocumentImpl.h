@@ -12,8 +12,8 @@
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/remoteFamily.h"
 
-#include "xmlDom.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -78,8 +78,7 @@ struct Package {
  * новую копию и подменяет указатель, поэтому снимок не копирует их целиком.
  */
 struct ConfigDocument::Impl {
-    std::string xml;              ///< Текст UserConfiguration.xml (сохраняется как есть)
-    model::RemoteConfig model;    ///< Разобранная модель
+    model::RemoteConfig model;    ///< Главное содержимое: из него строится XML
     ImportReport importReport;    ///< Предупреждения импорта; не свойства проекта
     std::string name;             ///< Имя для показа
     std::filesystem::path folder; ///< Папка на диске; пусто — не папка
@@ -87,6 +86,9 @@ struct ConfigDocument::Impl {
     std::filesystem::path projectFile; ///< Полный редактируемый проект JSON.
     bool importedFromBinary = false; ///< Исходный дамп при обычном «Сохранить» не заменяется проектом
     std::string actionLists;      ///< Прочитанный ActionLists.xml; пусто — файла не было
+    /// <ActionList> внутри UserConfiguration.xml (семейство 1100); пусто — их нет.
+    /// Документ хранит определения отдельно от модели, как и текст ActionLists.xml.
+    std::string embeddedActionLists;
     bool actionListsFromSource = false; ///< Файл был в источнике: содержимое сохраняет его данные
     /// IrProto.bin и SsIr.bin; не nullptr
     std::shared_ptr<const detail::IrData> ir = std::make_shared<const detail::IrData>();
@@ -96,7 +98,8 @@ struct ConfigDocument::Impl {
 };
 
 struct ConfigDocument::Snapshot::Data {
-    std::string xml;
+    model::RemoteConfig model; ///< Состояние модели на момент снимка
+    std::string embeddedActionLists; ///< Встроенные определения действий
     std::shared_ptr<const detail::IrData> ir;
     std::string actionLists;
     std::shared_ptr<const detail::Package> package;
@@ -113,24 +116,17 @@ namespace detail {
 /// хранит определения действий в файле (D2.2).
 [[nodiscard]] bool writesActionLists(const ConfigDocument::Impl& impl);
 
-/// Свойство UserConfiguration.xml с форматом источника; нет свойства — формат UserXml.
-inline constexpr const char* kSourceFormatProperty = "SourceFormat";
 inline constexpr const char* kMigrationDraftProperty = "HarmonyMigrationDraft";
 /// Проект переноса без данных конкретного экземпляра пульта.
 inline bool isMigrationDraft(const model::RemoteConfig& config) {
     return config.property(kMigrationDraftProperty) == "true";
 }
-/// Значение kSourceFormatProperty у конфигурации, собранной из файлов Harmony Hub.
-inline constexpr std::string_view kHubSourceFormat = "Hub";
-inline constexpr std::string_view kBinaryHidSourceFormat = "BinaryHid";
-/// Serialises a normalised imported model, retaining its source format marker.
-[[nodiscard]] std::string importedModelXml(const model::RemoteConfig& model, std::string_view format);
 
 /**
  * @brief Формат источника по модели.
  *
- * Признак хранится в самом XML, поэтому переживает сохранение в папку или .EZHex,
- * отмену и replaceContent() без отдельного состояния.
+ * Формат — решение читателя (I1), а не данные файла: он живёт в поле модели, поэтому переживает
+ * сохранение в папку или .EZHex, отмену и replaceContent() без отдельного состояния.
  */
 [[nodiscard]] ConfigFormat sourceFormat(const model::RemoteConfig& model);
 
@@ -143,17 +139,142 @@ inline constexpr std::string_view kBinaryHidSourceFormat = "BinaryHid";
 /// Ошибка «формат только для чтения» (ErrorCode::Unsupported).
 [[nodiscard]] Result<void> readOnlyError();
 
-/// Правка дерева XML и таблиц; при ошибке документ не меняется.
-using Change = std::function<Result<void>(pugi::xml_node root, IrData& ir)>;
+/**
+ * @brief Текст UserConfiguration.xml для записи и показа.
+ *
+ * Модель — единственное внутреннее представление, текст всегда собирается форматом
+ * `formats::writeUserConfiguration()`; для 1100 в конец корня добавляются встроенные
+ * определения действий из `Impl::embeddedActionLists`.
+ */
+[[nodiscard]] std::string xmlText(const ConfigDocument::Impl& impl);
+
+/// Параметр шага по имени; пусто — параметра нет.
+inline std::string modelParameter(const model::ActionStep& step, const std::string& name) {
+    for (const auto& [key, value] : step.parameters) {
+        if (key == name) {
+            return value;
+        }
+    }
+    return {};
+}
 
 /**
- * @brief Применяет правку к документу.
+ * @brief Пересобирает входы активности из её шагов.
  *
- * Дерево собирается из текущего текста, таблицы копируются; после правки
- * дерево записывается обратно и заново разбирается в модель. Документ
- * меняется только при успехе всех шагов.
+ * Вход — это шаг SetValue с State=Input, поэтому он не отдельная запись файла, а
+ * производное от шагов поле. После правки шагов на модели его нужно обновить так же,
+ * как это делает разбор файла.
  */
-[[nodiscard]] Result<void> mutate(ConfigDocument::Impl& impl, const Change& change);
+inline void syncActivityInputs(model::Activity& activity) {
+    activity.inputs.clear();
+    for (const auto& step : activity.steps) {
+        if (step.operation != "SetValue") {
+            continue;
+        }
+        const std::string deviceId = modelParameter(step, "DeviceId");
+        if (!deviceId.empty() && modelParameter(step, "State") == "Input") {
+            activity.inputs.emplace_back(deviceId, modelParameter(step, "Value"));
+        }
+    }
+}
+
+/**
+ * @brief Пересобирает производные поля устройства: питание и входы.
+ *
+ * `powerControlled` и `inputs` — следствие состояний файла (Power и Input), как их считает
+ * разбор. После правки состояний на модели их нужно обновить так же.
+ */
+inline void syncDeviceFields(model::Device& device) {
+    device.powerControlled = false;
+    device.inputs.clear();
+    for (const auto& state : device.states) {
+        if (state.id == "Power") {
+            device.powerControlled = true;
+        } else if (state.id == "Input") {
+            for (const auto& value : state.values) {
+                device.inputs.push_back(value);
+            }
+        }
+    }
+}
+
+/// Свойство устройства: меняется существующее, иначе добавляется — но только там, где блок
+/// свойств у устройства был (как раньше писал XML).
+inline void setModelProperty(model::Device& device, const std::string& name, const std::string& value) {
+    if (device.properties.empty()) {
+        return;
+    }
+    auto found = std::ranges::find(device.properties, name, &model::Property::first);
+    if (found != device.properties.end()) {
+        found->second = value;
+    } else {
+        device.properties.emplace_back(name, value);
+    }
+}
+
+/// Шаг «отправить команду» (Press): параметры в порядке, который пишет писатель.
+inline model::ActionStep sendCommandStep(const std::string& deviceId, const std::string& command) {
+    model::ActionStep step;
+    step.target = "Device";
+    step.operation = "SendCommand";
+    step.parameters = {{"DeviceId", deviceId}, {"Command", command}, {"Modifier", "Press"}};
+    return step;
+}
+
+/// Шаг «переключить состояние» (SetValue): параметры в порядке, который пишет писатель.
+inline model::ActionStep setValueStep(const std::string& deviceId, const std::string& state, const std::string& value) {
+    model::ActionStep step;
+    step.target = "Device";
+    step.operation = "SetValue";
+    step.parameters = {{"DeviceId", deviceId}, {"State", state}, {"Value", value}};
+    return step;
+}
+
+/// «Выключить всё» выключает устройство: шаг SetValue Power/Off в каждой активности PowerOff; ManualPower — false.
+inline void enablePowerOff(model::RemoteConfig& config, model::Device& device, const std::string& deviceId) {
+    setModelProperty(device, "ManualPower", "false");
+    for (auto& activity : config.activities) {
+        if (!activity.isPowerOff()) {
+            continue;
+        }
+        activity.steps.push_back(setValueStep(deviceId, "Power", "Off"));
+    }
+}
+
+/// Хеш IrProto.bin в модели; писатель восстановит из него свойство ProtocolCacheHash и <Protocols><Hash>.
+[[nodiscard]] inline Result<void> updateModelProtocolHash(model::RemoteConfig& config, const TableFile& irProto) {
+    if (!irProto.present || !irProto.table) {
+        return {};
+    }
+    auto file = formats::buildIrProto(*irProto.table);
+    if (!file) {
+        return std::unexpected(std::move(file.error()));
+    }
+    config.protocolsHash = formats::protocolHash(*file);
+    return {};
+}
+
+/// Правка модели; при ошибке модель не меняется, XML-кэш остаётся прежним.
+using ModelChange = std::function<Result<void>(model::RemoteConfig&)>;
+
+/**
+ * @brief Применяет правку к модели, не трогая XML напрямую.
+ *
+ * Новый код правит модель; старый (`mutate`) продолжает работать с деревом. После
+ * успешной правки XML-кэш считается устаревшим и будет собран из модели.
+ */
+[[nodiscard]] Result<void> mutateModel(ConfigDocument::Impl& impl, const ModelChange& change);
+
+/// Правка модели вместе с таблицами ИК-данных (IrProto.bin, SsIr.bin).
+using ModelIrChange = std::function<Result<void>(model::RemoteConfig&, IrData&)>;
+
+/**
+ * @brief Применяет правку к копиям модели и таблиц; при ошибке обе остаются прежними.
+ *
+ * Нужна там, где новая команда требует записи в IrProto.bin или SsIr.bin, а ссылка на
+ * неё — поле модели (добавление устройства из базы ИК-кодов).
+ */
+[[nodiscard]] Result<void> mutateModelWithIr(ConfigDocument::Impl& impl, const ModelIrChange& change);
 
 /**
  * @brief Текущее содержимое файлов конфигурации для записи.
@@ -226,50 +347,6 @@ struct InternedProtocol {
  * @return nullopt — таблица не читается или переполнена.
  */
 [[nodiscard]] std::optional<InternedProtocol> tryInternProtocol(IrData& ir, const formats::Bytes& entry);
-
-/**
- * @brief <Command> с именем @p name в <Commands> устройства, без <Data>.
- *
- * Есть такая команда — у неё убирается <Data> (сигнал заменяется), а с ним <Transport> и
- * <CodeSource>: с новым кодом это обычная ИК-команда; <Native> остаётся. Нет команды —
- * добавляется в конец <Commands> (создаётся и он). <Data> добавляет вызывающий.
- */
-pugi::xml_node commandWithoutData(pugi::xml_node device, const std::string& name);
-
-/// Текст длительности паузы SendDelay (параметр «Delay»).
-[[nodiscard]] std::string delayText(pugi::xml_node operation);
-
-/**
- * @brief Добавляет пустое устройство после последнего (без команд; питание — вручную).
- *
- * В существующих активностях новое устройство выключено.
- */
-pugi::xml_node appendDevice(pugi::xml_node root, const std::string& id, const DeviceDraft& draft);
-
-/**
- * @brief Записывает хеш IrProto.bin в свойство ProtocolCacheHash и в <Protocols><Hash>
- *        (таблицы нет — ничего).
- * @return ErrorCode::Format — таблицу нельзя записать (formats::buildIrProto()).
- */
-[[nodiscard]] Result<void> updateProtocolHash(pugi::xml_node root, const TableFile& irProto);
-
-/// Действие «отправить команду устройству» (Press).
-void appendSendCommand(pugi::xml_node parent, const std::string& deviceId, const std::string& command);
-
-/// «Выключить всё» (служебная активность PowerOff) выключает и это устройство; ManualPower — false.
-void enablePowerOff(pugi::xml_node root, pugi::xml_node device, const std::string& deviceId);
-
-/// Добавляет аппаратную кнопку владельцу (активности или устройству), у которого её ещё нет.
-void appendHardButton(pugi::xml_node owner, const std::string& key, const std::string& deviceId,
-                      const std::string& command);
-
-/// Добавляет экранную кнопку на свободное место @p position.
-void appendSoftButton(pugi::xml_node owner, int position, const std::string& label, const std::string& deviceId,
-                      const std::string& command, std::string_view modifier = "Hold", const std::string& icon = {});
-
-/// То же для правок только XML.
-[[nodiscard]] Result<void> mutate(ConfigDocument::Impl& impl,
-                                  const std::function<Result<void>(pugi::xml_node root)>& change);
 
 } // namespace detail
 

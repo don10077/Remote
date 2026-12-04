@@ -718,8 +718,9 @@ private:
 
 ImportedModel Reader::read() {
     model::RemoteConfig result;
-    result.properties = {{"SourceFormat", "BinaryHid"},
-                         {"ImportNotes",
+    // Формат источника — поле модели (решение читателя), а не свойство файла.
+    result.sourceFormat = std::string(model::kBinaryHidSourceFormat);
+    result.properties = {{"ImportNotes",
                           "Native HID import. Original image retained. Unresolved names and scan codes use "
                           "numbered identifiers. Start/stop programs, conditional actions and multi-command "
                           "bindings have not been converted."}};

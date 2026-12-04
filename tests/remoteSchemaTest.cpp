@@ -375,58 +375,22 @@ TEST(RemoteSchema, MigrationSetsSchemaVersionTwoAndIsIdempotent) {
     EXPECT_EQ(second, first);
 }
 
-TEST(RemoteSchema, ScreenCapabilityIsDerivedFromDataAndKeepsWhatIsSet) {
+// Решение владельца (02.12): `screen` и `navigation` из схемы убираются. Их не читает ни
+// рендер, ни проверка, ни запись на пульт; подтвердить значение нечем — ни данными файла,
+// ни семейством. В capabilities остаётся только `touch`: он решает, нажимаются ли плитки
+// щелчком (`remoteView.cpp`), и он задокументирован в `SCHEMA.md`.
+TEST(RemoteSchema, CapabilitiesKeepOnlyTouch) {
     auto remote = v1Remote();
     remote["capabilities"] = QJsonObject{{"touch", true}};
     remote["screens"] = QJsonArray{QJsonObject{{"id", "devices"}}};
     EXPECT_TRUE(migrateV1toV2(remote));
-    EXPECT_EQ(remote.value("capabilities").toObject().value("screen").toString(), QString("touch"));
+    EXPECT_EQ(remote.value("capabilities").toObject().keys(), QStringList{QStringLiteral("touch")});
 
-    auto lcd = v1Remote();
-    lcd["capabilities"] = QJsonObject{{"touch", false}};
-    lcd["screens"] = QJsonArray{QJsonObject{{"id", "devices"}}};
-    (void)migrateV1toV2(lcd);
-    EXPECT_EQ(lcd.value("capabilities").toObject().value("screen").toString(), QString("lcd"));
-
-    auto byDisplay = v1Remote();
-    byDisplay["display"] = QJsonObject{{"rect", QJsonArray{0.0, 0.0, 232.0, 290.0}}};
-    (void)migrateV1toV2(byDisplay);
-    EXPECT_EQ(byDisplay.value("capabilities").toObject().value("screen").toString(), QString("lcd"));
-
-    auto none = v1Remote();
-    (void)migrateV1toV2(none);
-    EXPECT_EQ(none.value("capabilities").toObject().value("screen").toString(), QString("none"));
-
-    // Заданное значение не пересчитывается.
-    auto set = v1Remote();
-    set["capabilities"] = QJsonObject{{"screen", "scroll"}};
-    (void)migrateV1toV2(set);
-    EXPECT_EQ(set.value("capabilities").toObject().value("screen").toString(), QString("scroll"));
-}
-
-TEST(RemoteSchema, NavigationIsDerivedFromPagingZonesOrCells) {
-    auto byZone = v1Remote();
-    byZone["hardware"] = QJsonObject{{"zones", QJsonArray{QJsonObject{{"id", "UpArrow"}, {"kind", "PagePrev"}}}}};
-    (void)migrateV1toV2(byZone);
-    EXPECT_EQ(byZone.value("capabilities").toObject().value("navigation").toString(), QString("pages"));
-
-    auto byCell = v1Remote();
-    byCell["screens"] = QJsonArray{QJsonObject{{"id", "devices"},
-                                               {"cells", QJsonArray{QJsonObject{{"id", "Clock"}, {"page", 1.0}}}}}};
-    (void)migrateV1toV2(byCell);
-    EXPECT_EQ(byCell.value("capabilities").toObject().value("navigation").toString(), QString("pages"));
-
-    auto unknown = v1Remote();
-    unknown["hardware"] = QJsonObject{{"zones", QJsonArray{QJsonObject{{"id", "Play"}, {"kind", "Key"}}}}};
-    unknown["screens"] = QJsonArray{QJsonObject{{"id", "devices"}}};
-    (void)migrateV1toV2(unknown);
-    EXPECT_EQ(unknown.value("capabilities").toObject().value("navigation").toString(), QString("unknown"));
-
-    // Заданное значение не пересчитывается.
-    auto set = v1Remote();
-    set["capabilities"] = QJsonObject{{"navigation", "scroll"}};
-    (void)migrateV1toV2(set);
-    EXPECT_EQ(set.value("capabilities").toObject().value("navigation").toString(), QString("scroll"));
+    // Файл v1 без данных: выводить нечего, но файл становится v2 — переход и есть миграция.
+    auto plain = v1Remote();
+    EXPECT_TRUE(migrateV1toV2(plain));
+    EXPECT_TRUE(plain.value("capabilities").toObject().isEmpty());
+    EXPECT_EQ(plain.value("schemaVersion").toInt(), 2);
 }
 
 TEST(RemoteSchema, BackgroundBandsBecomeRegionsAndHeaderIsPinned) {

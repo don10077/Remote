@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QProcess>
+#include <QPushButton>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -41,6 +42,7 @@ struct WorkingProfile {
     explicit WorkingProfile(const QString& id) : model(id) {
         const QString root = harmony::app::remoteResources::folder();
         using namespace harmony::testpaths;
+        EXPECT_TRUE(startup(root).isEmpty()) << "папка ресурсов не подготовлена, как при запуске программы (S1)";
         modern = QDir(root).filePath(modelKey(model, harmony::app::remoteResources::kProfileFile));
         legacy = QDir(root).filePath(modelKey(model, harmony::app::remoteResources::kLegacyProfileFile));
         backup = QDir(root).filePath(modelKey(model, harmony::app::remoteResources::kLegacyProfileBackup));
@@ -93,8 +95,9 @@ struct WorkingProfile {
 }
 
 TEST(ZoneEditorDialog, ActionFieldsUpdateJsonAndPreview) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     const auto preview = qEnvironmentVariable("HARMONY_ZONE_PREVIEW_DIR");
     if (!preview.isEmpty()) harmony::app::i18n::install(*qobject_cast<QApplication*>(qApp), "ru");
     harmony::app::ZoneEditorDialog dialog("1100");
@@ -139,6 +142,7 @@ TEST(ZoneEditorDialog, ActionFieldsUpdateJsonAndPreview) {
 }
 
 TEST(ZoneEditorDialog, ScreenToggleRestoresOriginalRectangle) {
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());   // запуск программы
     harmony::app::ZoneEditorDialog dialog("900");
     auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
     auto* screen = dialog.findChild<QCheckBox*>("zoneScreenArea");
@@ -293,8 +297,9 @@ TEST(ZoneEditorDialog, AutoZonesCanBeStopped) {
 }
 
 TEST(ZoneEditorDialog, AutoZonesActionOnlyOnBodyLayer) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     harmony::app::ZoneEditorDialog dialog("1000");
     auto* action = dialog.findChild<QAction*>("autoZones");
     ASSERT_NE(action, nullptr);
@@ -381,8 +386,9 @@ TEST(ZoneEditorDialog, ConnectionFieldIsKeptAndFormatIsDropped) {
 }
 
 TEST(ZoneEditorDialog, PanelRoleIsChosenFromList) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     harmony::app::ZoneEditorDialog dialog("1100");
     auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
     auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
@@ -406,8 +412,9 @@ TEST(ZoneEditorDialog, PanelRoleIsChosenFromList) {
 }
 
 TEST(ZoneEditorDialog, TilesFollowTileAreaAndServiceItemsToggle) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     harmony::app::ZoneEditorDialog dialog("900");
     auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
     auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
@@ -459,8 +466,9 @@ TEST(ZoneEditorDialog, TilesFollowTileAreaAndServiceItemsToggle) {
 }
 
 TEST(ZoneEditorDialog, CommonTileAreaMovesTilesOnAllScreens) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     harmony::app::ZoneEditorDialog dialog("900"); // у всех экранов 900 одна зона плиток
     auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
     auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
@@ -492,8 +500,9 @@ TEST(ZoneEditorDialog, CommonTileAreaMovesTilesOnAllScreens) {
 }
 
 TEST(ZoneEditorDialog, SelectAllSelectsEveryZoneOfLayer) {
-    QTemporaryDir resources;
-    ASSERT_TRUE(harmony::app::remoteResources::reload(resources.path()).isEmpty());
+    // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
     harmony::app::ZoneEditorDialog dialog("1000");
     auto* action = dialog.findChild<QAction*>(QStringLiteral("selectAll"));
     auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
@@ -508,6 +517,132 @@ TEST(ZoneEditorDialog, SelectAllSelectsEveryZoneOfLayer) {
 }
 
 // V0: первая запись модели со старым remote.json — появляется profile.json, старый файл в .bak.
+// V4.1: редактор показывает весь каталог, а файл оформления создаёт действием,
+// сам редактор при выборе модели ничего не пишет.
+// Решение владельца (02.12): модель с картинкой без файла профиля можно править, файл
+// создаётся при первом сохранении. Проверено рисованием зоны и действием «Сохранить».
+TEST(ZoneEditorDialog, ZonesWithoutProfileFileAreSavedByCreatingTheFile) {
+    const QString root = harmony::app::remoteResources::folder();
+    const QString model = QStringLiteral("photomodelfiletest");
+    const QString profile = QDir(root).filePath(harmony::testpaths::profileKey(model));
+    const auto restore = qScopeGuard([&] {
+        QFile::remove(profile);
+        QDir().rmdir(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/") + model));
+    });
+
+    const QByteArray photoBytes = harmony::app::remoteResources::data(harmony::testpaths::builtinPhoto("600"));
+    ASSERT_FALSE(photoBytes.isEmpty());
+    ASSERT_TRUE(QDir().mkpath(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/") + model)));
+    QFile photo(QDir(root).filePath(harmony::testpaths::photoKey(model)));
+    ASSERT_TRUE(photo.open(QIODevice::WriteOnly));
+    ASSERT_EQ(photo.write(photoBytes), photoBytes.size());
+    photo.close();
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());   // запуск программы
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog(model);
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    auto* saveButton = dialog.findChild<QPushButton*>("zoneSave");
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_NE(saveButton, nullptr);
+    EXPECT_FALSE(QFileInfo::exists(profile)) << "редактор не создаёт файл при выборе модели";
+
+    // Центр холста: точка внутри слоя, где нет зоны, — там рисуется новая.
+    canvas->resize(800, 600);
+    canvas->fitView();
+    const QRectF layer = canvas->visibleLayerRect();
+    const QPoint empty = canvas->rect().center();
+    ASSERT_TRUE(layer.contains(QPointF(empty))) << "центр холста вне слоя";
+    ASSERT_EQ(canvas->itemAt(QPointF(empty)), harmony::app::ZoneCanvas::NO_ITEM);
+    canvas->setDrawMode(true);
+    const auto send = [canvas](QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, pos, pos, button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &event);
+    };
+    send(QEvent::MouseButtonPress, empty, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, empty + QPoint(40, 30), Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, empty + QPoint(40, 30), Qt::LeftButton, Qt::NoButton);
+    ASSERT_EQ(canvas->zones().size(), 1) << "правка без файла разрешена";
+
+    saveButton->click();
+    ASSERT_TRUE(QFileInfo::exists(profile)) << "первое сохранение создаёт файл";
+    const auto saved = harmony::app::remoteResources::readRemote(model, root).remote;
+    EXPECT_EQ(saved.value("id").toString(), model);
+    EXPECT_EQ(saved.value("hardware").toObject().value("zones").toArray().size(), 1)
+        << "в созданный файл попала нарисованная зона";
+    EXPECT_EQ(saved.value("capabilities").toObject().keys(), QStringList{QStringLiteral("touch")});
+}
+
+TEST(ZoneEditorDialog, EditorListsWholeCatalogAndCopiesProfileFromSample) {
+    const QString root = harmony::app::remoteResources::folder();
+    const QString sample = QStringLiteral("600");
+    const QString copyTarget = QStringLiteral("copytarget");
+    const QString stubTarget = QStringLiteral("stubtarget");
+    const WorkingProfile state(sample);
+    const auto restore = qScopeGuard([&] {
+        state.restore();
+        for (const QString& target : {copyTarget, stubTarget}) {
+            for (const QString& name : {harmony::app::remoteResources::kProfileFile, harmony::app::remoteResources::kPhotoFile})
+                QFile::remove(QDir(root).filePath(harmony::testpaths::modelKey(target, name)));
+            QDir().rmdir(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/") + target));
+        }
+    });
+    ASSERT_TRUE(state.installBundled());
+
+    // Папки целевых моделей есть, файлов профиля в них нет.
+    const QByteArray photoBytes = harmony::app::remoteResources::data(harmony::testpaths::builtinPhoto(sample));
+    ASSERT_FALSE(photoBytes.isEmpty());
+    for (const QString& target : {copyTarget, stubTarget}) {
+        ASSERT_TRUE(QDir().mkpath(QDir(root).filePath(harmony::testpaths::kRemotesDir + QStringLiteral("/") + target)));
+        QFile photo(QDir(root).filePath(harmony::testpaths::photoKey(target)));
+        ASSERT_TRUE(photo.open(QIODevice::WriteOnly));
+        ASSERT_EQ(photo.write(photoBytes), photoBytes.size());
+        photo.close();
+    }
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog(copyTarget);
+    auto* modelBox = dialog.findChild<QComboBox*>("zoneModel");
+    auto* sampleBox = dialog.findChild<QComboBox*>("zoneSampleSource");
+    // V4.1: действия «Создать оформление» нет — файл создаёт первое сохранение (решение владельца 02.12).
+    auto* createFromSample = dialog.findChild<QPushButton*>("zoneCreateFromSample");
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    ASSERT_NE(modelBox, nullptr);
+    ASSERT_NE(sampleBox, nullptr);
+    EXPECT_EQ(dialog.findChild<QPushButton*>("zoneCreateProfile"), nullptr)
+        << "файл создаёт первое сохранение, отдельного действия нет";
+    ASSERT_NE(createFromSample, nullptr);
+    ASSERT_NE(canvas, nullptr);
+
+    bool catalogOnly = false;
+    for (int index = 0; index < modelBox->count(); ++index)
+        catalogOnly = catalogOnly || modelBox->itemData(index).toString() == QStringLiteral("525");
+    EXPECT_TRUE(catalogOnly) << "модель каталога без папки оформления в списке редактора";
+
+    const QString copied = QDir(root).filePath(harmony::testpaths::profileKey(copyTarget));
+    EXPECT_FALSE(QFileInfo::exists(copied)) << "редактор не создаёт файл сам: его создаёт действие";
+    EXPECT_TRUE(canvas->zones().isEmpty()) << "модель без профиля показана пустой";
+
+    // «Создать по образцу…»: копируется папка выбранной модели, внутри меняется только id.
+    sampleBox->setCurrentIndex(sampleBox->findData(sample));
+    createFromSample->click();
+    ASSERT_TRUE(QFileInfo::exists(copied));
+    const auto copy = harmony::app::remoteResources::readRemote(copyTarget, root).remote;
+    EXPECT_EQ(copy.value("id").toString(), copyTarget);
+    EXPECT_EQ(copy.value("hardware").toObject().value("zones").toArray().size(),
+              QJsonDocument::fromJson(state.builtin()).object().value("hardware").toObject().value("zones").toArray().size())
+        << "зоны перенесены из образца";
+    EXPECT_FALSE(canvas->zones().isEmpty()) << "редактор показал скопированное оформление";
+    EXPECT_EQ(harmony::app::remoteResources::readRemote(sample, root).remote.value("id").toString(), sample)
+        << "образец не меняется";
+
+    // Модель с одной картинкой без профиля: редактор показывает её пустой, файл создаёт
+    // первое сохранение (проверяется в тесте ZonesWithoutProfileFileAreSavedByCreatingTheFile).
+    modelBox->setCurrentIndex(modelBox->findData(stubTarget));
+    const QString stub = QDir(root).filePath(harmony::testpaths::profileKey(stubTarget));
+    EXPECT_FALSE(QFileInfo::exists(stub)) << "редактор не пишет файл при выборе модели";
+}
+
 TEST(ZoneEditorDialog, LegacyFileIsAdoptedOnFirstSave) {
     // Рабочая папка живёт между прогонами: начинаем со встроенного профиля и сами
     // раскладываем его под старым именем — от прошлого состояния ничего не зависит.

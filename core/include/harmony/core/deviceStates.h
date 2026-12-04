@@ -27,6 +27,8 @@
  * Другие состояния устройства (InputType, TVInput…) редактор не трогает.
  */
 
+#include "harmony/core/model/remoteConfig.h"
+
 #include <string>
 #include <vector>
 
@@ -46,7 +48,7 @@ struct StateStep {
     int delayMs = 0;    ///< Delay: пауза, мс
     std::string state;  ///< SetValue: состояние
     std::string value;  ///< SetValue: значение
-    std::string raw;    ///< Other: XML действия
+    model::ActionStep modelStep; ///< Other: шаг как он хранится в модели (Target, операция, параметры)
 
     /// Шаг «нажать команду».
     static StateStep press(std::string name) {

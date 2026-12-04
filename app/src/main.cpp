@@ -8,6 +8,7 @@
 #include "i18n.h"
 #include "journal.h"
 #include "mainWindow.h"
+#include "remoteResources.h"
 #include "singleInstance.h"
 #include "theme.h"
 #include "widgets/disclaimerDialog.h"
@@ -155,6 +156,13 @@ int main(int argc, char* argv[]) {
         harmony::app::journal::info(QStringLiteral("Disclaimer declined, exiting"));
         return 0;
     }
+
+    // Папка пульта — рабочие файлы модели. Встроенные оформления выгружаются в неё один раз
+    // при запуске; существующие файлы не перезаписываются, удалённая во время работы папка
+    // не возвращается (S1). Reload читает папку, поэтому здесь — только ошибка папки или
+    // чтения встроенного файла.
+    if (const QString error = harmony::app::remoteResources::prepareFolder(); !error.isEmpty())
+        harmony::app::journal::error(QStringLiteral("Remote resources: %1").arg(error));
 
     harmony::app::MainWindow window;
     mainWindow = &window;

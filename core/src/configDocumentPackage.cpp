@@ -12,8 +12,9 @@
  */
 
 #include "configDocumentImpl.h"
-#include "xmlDom.h"
+#include "formats/rfSettings.h"
 #include "harmony/core/formats/container.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/remotePreferences.h"
 #include "harmony/core/writePolicy.h"
 #include "harmony/core/formats/binaryHid.h"
@@ -57,25 +58,6 @@ const std::array<PackedFile, 4>& packedFiles() {
 
 Bytes bytesOf(std::string_view text) {
     return {text.begin(), text.end()};
-}
-
-/// Исправляет старые имена типов в копии XML, которую получит пульт.
-Result<void> normalizeDeviceTypes(std::string& xml, const model::RemoteConfig& config) {
-    if (std::ranges::none_of(config.devices, [](const auto& device) {
-            return detail::firmwareDeviceType(device.type) != device.type;
-        })) {
-        return {};
-    }
-    pugi::xml_document document;
-    if (auto loaded = detail::loadDom(document, xml); !loaded) return loaded;
-    for (const auto& device : document.child("Root").children("Device")) {
-        auto type = device.child("Type").text();
-        const std::string_view old = type.get();
-        const auto canonical = detail::firmwareDeviceType(old);
-        if (canonical != old) type.set(canonical.data());
-    }
-    xml = detail::saveDom(document);
-    return {};
 }
 
 /**
@@ -196,8 +178,7 @@ Result<ConfigDocument> ConfigDocument::openBinaryHid(const formats::EzHex& conta
     if (!imported) return std::unexpected(imported.error());
     // Модель импорта не записывается свойством (B4): её решает targetRemote() по skin —
     // тот же путь, что у файла без свойства. Свойство остаётся выбором пользователя (M5).
-    auto document = ConfigDocument::fromXml(detail::importedModelXml(imported->model, detail::kBinaryHidSourceFormat),
-                                            std::move(name));
+    auto document = ConfigDocument::fromModel(std::move(imported->model), std::move(name));
     if (!document) return document;
     document->impl_->importReport = std::move(imported->report);
     auto archive = skeleton(0);
@@ -273,11 +254,21 @@ Result<ConfigDocument> ConfigDocument::fromEzHex(std::span<const std::uint8_t> e
     return makeError(ErrorCode::Format, "no reader accepts this container");
 }
 
+Result<std::vector<std::uint8_t>> ConfigDocument::exportForRemote(std::string_view grantedModel) const {
+    const auto capabilities = backend()->capabilities();
+    const bool writer = capabilities.nativeWriter && hasUserXmlWriter(targetModel().architecture);
+    if (!writer) {
+        return makeError(ErrorCode::Unsupported, canWriteTo(*this, grantedModel).reason);
+    }
+    return toEzHex(true, grantedModel);
+}
+
 Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
                                                            std::string_view grantedModel) const {
     // Право записи решает canWriteTo(): каталог (configWriteTested) и формат документа.
-    // Профиль оформления на решение не влияет (W3). Формат записан в XML (SourceFormat),
-    // поэтому сохранённый .EZHex откроется снова как хаб.
+    // Профиль оформления на решение не влияет (W3). Решение о формате — поле модели
+    // (`sourceFormat`), писатель файла восстанавливает из него свойство SourceFormat, поэтому
+    // сохранённый .EZHex откроется снова как хаб.
     if (forRemote && exportTargetRemote() != targetRemote()) {
         return makeError(ErrorCode::Unsupported, "export the project for its selected target first");
     }
@@ -311,7 +302,7 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
         return std::unexpected(std::move(files.error()));
     }
     if (forRemote) {
-        if (auto types = normalizeDeviceTypes(files->userConfiguration, model()); !types) {
+        if (auto types = formats::normalizeFirmwareDeviceTypes(files->userConfiguration); !types) {
             return std::unexpected(std::move(types.error()));
         }
     }
@@ -465,29 +456,16 @@ std::vector<std::string> ConfigDocument::devicesOutsideRf() const {
         return outside;
     }
     auto content = formats::entryContent(*entry);
-    pugi::xml_document rf;
-    if (!content || !rf.load_buffer(content->data(), content->size())) {
+    if (!content) {
         return outside;
     }
-    const pugi::xml_node info = rf.child("RemoteInfo");
-    // Бластер — любой излучатель, кроме переднего ИК пульта (Guid «0»).
-    bool blaster = false;
-    for (pugi::xml_node controller : info.child("Controllers").children("Controller")) {
-        if (std::string_view(controller.child("Guid").text().get()) != "0") {
-            blaster = true;
-        }
-    }
-    if (!blaster) {
+    const auto settings = formats::parseRfSettings(
+        std::span<const std::uint8_t>(content->data(), content->size()));
+    if (!settings || !settings->blaster) {
         return outside;
-    }
-    std::set<std::string> mapped;
-    for (pugi::xml_node controller : info.child("Controller2UserDeviceMap").children("Controller")) {
-        for (pugi::xml_node device : controller.children("Device")) {
-            mapped.insert(device.child("UserDeviceId").text().get());
-        }
     }
     for (const auto& device : impl_->model.devices) {
-        if (!device.notSent && !mapped.contains(device.id)) {
+        if (!device.notSent && !settings->mappedDevices.contains(device.id)) {
             outside.push_back(device.id);
         }
     }
@@ -552,16 +530,14 @@ Result<void> ConfigDocument::setRemotePreference(std::string_view key, const std
     // Формат часов хранится ещё и в XML — оба места меняются вместе.
     if (!preference->xmlProperty.empty() && !value.empty()) {
         const std::string property(preference->xmlProperty);
-        auto changed = detail::mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-            pugi::xml_node user = root.child("User");
-            if (!user) {
-                return {};
+        auto changed = detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+            auto& properties = config.user.properties;
+            const auto found = std::ranges::find(properties, property, &model::Property::first);
+            if (found == properties.end()) {
+                properties.emplace_back(property, value);
+            } else {
+                found->second = value;
             }
-            pugi::xml_node properties = user.child("Properties");
-            if (!properties) {
-                properties = user.prepend_child("Properties");
-            }
-            detail::setProperty(properties, property.c_str(), value);
             return {};
         });
         if (!changed) {

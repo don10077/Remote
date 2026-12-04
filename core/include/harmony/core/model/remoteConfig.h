@@ -11,10 +11,16 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace harmony::model {
+
+/// Значения поля `RemoteConfig::sourceFormat`. Формат UserXml себя не помечает: пустое значение —
+/// UserXml. Имена совпадают с именами значений ConfigFormat.
+inline constexpr std::string_view kHubSourceFormat = "Hub";
+inline constexpr std::string_view kBinaryHidSourceFormat = "BinaryHid";
 
 /**
  * @brief Как команда доставляется устройству.
@@ -38,6 +44,8 @@ enum class Transport {
 struct SequenceRef {
     int device = 0;   ///< Номер таблицы устройства в SsIr.bin
     int sequence = 0; ///< Номер последовательности в таблице
+
+    [[nodiscard]] bool operator==(const SequenceRef&) const = default;
 };
 
 /// Свойство «имя = значение» из раздела <Properties>.
@@ -138,6 +146,8 @@ struct Command {
     int controllerId = 0;             ///< <ControllerId> команды: контроллер, который её исполняет
     std::optional<SequenceRef> press; ///< Device Sequence: последовательность короткого нажатия
     std::optional<SequenceRef> hold;  ///< Device Sequence: последовательность удержания
+
+    [[nodiscard]] bool operator==(const Command&) const = default;
 };
 
 /**
@@ -149,6 +159,8 @@ struct Button {
     std::string icon;     ///< Имя значка (например, «teletext_off»), может быть пустым
     int position = 0;     ///< Позиция кнопки внутри группы
     std::string actionId; ///< Действие: «<id устройства>_<команда>_<модификатор>»
+
+    [[nodiscard]] bool operator==(const Button&) const = default;
 };
 
 /**
@@ -157,6 +169,8 @@ struct Button {
 struct ControlGroup {
     std::string name;            ///< Имя группы из файла (например, «Misc»)
     std::vector<Button> buttons; ///< Кнопки группы в порядке файла
+
+    [[nodiscard]] bool operator==(const ControlGroup&) const = default;
 };
 
 /**
@@ -180,6 +194,9 @@ struct Device {
     std::optional<NumericKeyboard> numeric; ///< Цифровая клавиатура (<Numeric>); пусто — блока нет
     bool powerControlled = false;    ///< Пульт знает, включено ли оно (есть состояние Power)
     bool notSent = false;            ///< «Не отправлять на пульт» (см. kNotSentMarker)
+    bool hasChannelList = false;     ///< В <Presentation> был пустой <ChannelList/> — факт элемента
+
+    [[nodiscard]] bool operator==(const Device&) const = default;
 
     /**
      * @brief Ищет команду по имени.
@@ -210,6 +227,9 @@ inline constexpr const char* kNotSentMarker = "harmony:not-sent";
 struct ActivityRole {
     std::string name;     ///< Имя роли («DEFAULT», «VOLUME», «DISPLAY», ...)
     std::string deviceId; ///< Устройство, выполняющее роль
+    bool presentation = false; ///< В файле был <Presentation/> (пустой) — факт элемента
+
+    [[nodiscard]] bool operator==(const ActivityRole&) const = default;
 };
 
 /**
@@ -228,6 +248,9 @@ struct Activity {
     std::vector<ActionStep> steps;      ///< Шаги запуска (<EnterActions><Action>) в порядке файла
     std::vector<Property> properties; ///< Свойства активности (<Properties>)
     bool notSent = false; ///< «Не отправлять на пульт» (см. kNotSentMarker)
+    bool hasChannelList = false; ///< В <Presentation> был пустой <ChannelList/> — факт элемента
+
+    [[nodiscard]] bool operator==(const Activity&) const = default;
 
     /**
      * @brief Устройство роли.
@@ -248,10 +271,52 @@ struct Activity {
 };
 
 /**
+ * @brief Пользователь файла (<User>): идентификатор, настройки и имя.
+ *
+ * В настоящем файле 900 блок есть всегда; если его нет, все поля пусты и писатель блок
+ * не создаёт. Пустой <User/> (без Id) модель от «блока не было» не отличает — такого
+ * файла среди измеренных нет.
+ */
+struct DocumentUser {
+    std::string id;                    ///< <User><Id>
+    std::vector<Property> properties;  ///< <User><Properties> (TrainingWheels, LocaleId, …)
+    std::string firstName;             ///< <User><Presentation><FirstName>
+    std::string lastName;              ///< <User><Presentation><LastName>
+    bool presentation = false;         ///< В файле был <Presentation> — даже с пустыми именами
+
+    [[nodiscard]] bool operator==(const DocumentUser&) const = default;
+};
+
+/**
+ * @brief Контроллер файла (<Controller>): устройство, исполняющее команды.
+ *
+ * На него ссылаются Device::controllerId и Command::controllerId. У 900 один контроллер
+ * «Protocol Code»; список нужен, чтобы ссылки не указывали на неописанный контроллер.
+ */
+struct DocumentController {
+    std::string id;                    ///< <Controller><Id>
+    std::string type;                  ///< <Controller><Type> («Protocol Code»)
+    std::string manufacturer;          ///< <Controller><Manufacturer>
+    std::string model;                 ///< <Controller><Model>
+    std::vector<Property> properties;  ///< <Controller><Properties>
+    std::string label;                 ///< <Controller><Presentation><Label>
+
+    [[nodiscard]] bool operator==(const DocumentController&) const = default;
+};
+
+/**
  * @brief Полная конфигурация пульта.
  */
 struct RemoteConfig {
     std::vector<Property> properties; ///< Служебные свойства файла (версия, хеш, дата)
+    DocumentUser user;                ///< Пользователь (<User>)
+    std::vector<DocumentController> controllers; ///< Контроллеры (<Controller>) в порядке файла
+    /// Хеш таблицы протоколов (<Protocols><Hash>). В файле он есть и свойством
+    /// ProtocolCacheHash; модель хранит значение один раз, писатель восстанавливает оба места.
+    std::optional<std::string> protocolsHash;
+    /// Формат, из которого документ открыт: «Hub», «BinaryHid»; пусто — UserXml.
+    /// Это решение читателя (I1), а не данные файла: свойство SourceFormat в модели не дублируется.
+    std::string sourceFormat;
     std::vector<Device> devices;      ///< Все устройства в порядке файла
     std::vector<Activity> activities; ///< Все активности в порядке файла
 
@@ -312,6 +377,9 @@ struct RemoteConfig {
      * @return Устройства в порядке файла; пусто — устройства активность не держат.
      */
     [[nodiscard]] std::vector<const Device*> notSentDevicesOf(const Activity& activity) const;
+
+    /// Модель сравнивается целиком — это нужно тесту круга (P1): файл → модель → файл → модель.
+    [[nodiscard]] bool operator==(const RemoteConfig&) const = default;
 };
 
 } // namespace harmony::model

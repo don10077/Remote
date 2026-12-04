@@ -11,7 +11,11 @@ add_executable(harmony_tests
     checkModelKeysTest.cpp
     checkModelMismatchTest.cpp
     configReadersTest.cpp
+    formatModelTest.cpp
+    projectSaveTest.cpp
+    remoteExportTest.cpp
     readerRequirementsTest.cpp
+    configDocumentModelTest.cpp
     configDocumentTest.cpp
     configHubDocumentTest.cpp
     buttonCopyTest.cpp
@@ -38,9 +42,11 @@ add_executable(harmony_tests
     formats/gspmScreensTest.cpp
     formats/hubConfigTest.cpp
     formats/irTablesTest.cpp
+    formats/projectJsonTest.cpp
     formats/remoteCaptureTest.cpp
     formats/ssirSequencesTest.cpp
     formats/userConfigurationTest.cpp
+    formats/userConfigurationWriterTest.cpp
     errorTest.cpp
     fixturesTest.cpp
     remoteCatalogTest.cpp
@@ -97,6 +103,7 @@ target_link_libraries(harmony_tests PRIVATE
     GTest::gtest_main
     nlohmann_json::nlohmann_json
     ZLIB::ZLIB # irdbFixture.h пишет .gz: усечённый источник должен распознаваться как ошибка
+    pugixml::pugixml # P1: сравнение деревьев XML без учёта порядка (тест писателя)
 )
 harmony_set_warnings(harmony_tests)
 

@@ -36,6 +36,8 @@ protected:
     QTemporaryDir root;
     void SetUp() override {
         ASSERT_TRUE(root.isValid());
+        // Запуск программы: встроенные оформления выгружаются один раз, существующие файлы пропускаются.
+        ASSERT_TRUE(resources::prepareFolder(root.path()).isEmpty());
         ASSERT_TRUE(resources::reload(root.path()).isEmpty());
     }
     void TearDown() override { resources::reload(root.path()); }

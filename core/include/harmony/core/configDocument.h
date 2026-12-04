@@ -122,14 +122,13 @@ public:
      * @param name Имя для показа.
      */
     [[nodiscard]] static Result<ConfigDocument> fromXml(std::string_view xml, std::string name);
-
     /**
      * @brief Документ из конфигурации Harmony Hub.
      *
-     * Внутри — UserConfiguration.xml, собранный из модели хаба, поэтому правки, отмена и
-     * сохранение (в папку и в .EZHex) работают как у 900. Формат хранится в самом XML
-     * (свойство SourceFormat = Hub) и сохраняется вместе с файлом: после повторного открытия
-     * документ остаётся документом хаба. На пульт такой документ не пишется:
+     * Читатель формата даёт модель, и документ хранит её напрямую: правки, отмена и сохранение
+     * (в папку и в .EZHex) работают как у других форматов. Решение о формате — поле модели
+     * (`sourceFormat`), которое писатель файла восстанавливает как свойство SourceFormat: после
+     * повторного открытия документ остаётся документом хаба. На пульт такой документ не пишется:
      * toEzHex(true) возвращает ErrorCode::Unsupported (backend()->canWriteToRemote() == false).
      * @param hub Разобранная конфигурация хаба.
      * @param name Имя для показа.
@@ -277,6 +276,15 @@ public:
      */
     [[nodiscard]] Result<std::vector<std::uint8_t>> toEzHex(bool forRemote,
                                                             std::string_view grantedModel = "") const;
+
+    /**
+     * @brief Конфигурация для записи на пульт: писатель выбирается по данным семейства
+     *        целевой модели (P7), право записи — по `canWriteTo()` (W1).
+     * @param grantedModel Модель, названная в разрешении на один экспериментальный прогон.
+     * @return Байты писателя формата; Unsupported — нет писателя или право записи отказано.
+     */
+    [[nodiscard]] Result<std::vector<std::uint8_t>> exportForRemote(
+        std::string_view grantedModel = "") const;
 
     /**
      * @brief Конфигурация для записи на пульт, в которой настройки RF-бластеров — с пульта.
@@ -924,6 +932,9 @@ public:
 
 private:
     explicit ConfigDocument(std::unique_ptr<Impl> impl);
+
+    /// Документ из модели читателя формата (без текста файла): тесты и форматы хаба и HID-образа.
+    static Result<ConfigDocument> fromModel(model::RemoteConfig model, std::string name);
 
     /// Читатели таблицы `configReaders()`: сборка документа трогает pimpl, поэтому они члены класса.
     static Result<ConfigDocument> openBinaryHid(const formats::EzHex&, std::span<const std::uint8_t>,

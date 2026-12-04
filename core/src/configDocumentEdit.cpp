@@ -8,6 +8,7 @@
 
 #include "configDocumentImpl.h"
 #include "harmony/core/activityDraft.h"
+#include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/remoteCatalog.h"
 #include "harmony/core/remoteFamily.h"
 #include "harmony/core/remoteProfile.h"
@@ -16,9 +17,6 @@
 #include <vector>
 
 namespace harmony {
-
-using detail::findById;
-using detail::mutate;
 
 namespace detail {
 
@@ -74,10 +72,10 @@ Result<void> ConfigDocument::checkIrEditing() const {
 Result<void> ConfigDocument::setTargetRemote(const std::string& id) {
     if (id.empty()) {
         // «Без модели» — свойства нет; поведение такое же, как у модели без профиля.
-        return mutate(*impl_, [](pugi::xml_node root) -> Result<void> {
-            auto properties = root.child("Properties");
-            if (auto property = properties.find_child_by_attribute("Property", "name", "HarmonyTargetRemote"))
-                properties.remove_child(property);
+        return detail::mutateModel(*impl_, [](model::RemoteConfig& config) -> Result<void> {
+            std::erase_if(config.properties, [](const model::Property& property) {
+                return property.first == "HarmonyTargetRemote";
+            });
             return {};
         });
     }
@@ -85,15 +83,14 @@ Result<void> ConfigDocument::setTargetRemote(const std::string& id) {
     // (папка remotes/<id>, реестр заполняет reload()).
     if (catalogModel(id) == nullptr && remoteProfile(id) == nullptr)
         return makeError(ErrorCode::Unsupported, "unknown target remote: %1", {id});
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto properties = root.child("Properties");
-        if (!properties) properties = root.prepend_child("Properties");
-        auto property = properties.find_child_by_attribute("Property", "name", "HarmonyTargetRemote");
-        if (!property) {
-            property = properties.append_child("Property");
-            property.append_attribute("name") = "HarmonyTargetRemote";
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        auto property = std::ranges::find(config.properties, "HarmonyTargetRemote",
+                                          &model::Property::first);
+        if (property == config.properties.end()) {
+            config.properties.emplace_back("HarmonyTargetRemote", id);
+        } else {
+            property->second = id;
         }
-        property.text() = id.c_str();
         return {};
     });
 }
@@ -102,18 +99,18 @@ Result<void> ConfigDocument::setDeviceLabel(const std::string& deviceId, const s
     if (label.empty()) {
         return makeError(ErrorCode::Format, "the device name cannot be empty");
     }
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node device = findById(root, "Device", deviceId);
-        if (!device) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        model::Device* device = config.findDevice(deviceId);
+        if (device == nullptr) {
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-        detail::setLabel(device, label);
+        device->label = label;
         return {};
     });
 }
 
 Result<void> ConfigDocument::setDeviceDetails(const std::string& deviceId, const DeviceDraft& draft) {
-    const auto* original = model().findDevice(deviceId);
+    const model::Device* original = model().findDevice(deviceId);
     if (!original) return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
     if (draft.label != original->label && draft.label.empty()) {
         return makeError(ErrorCode::Format, "the device name cannot be empty");
@@ -121,25 +118,21 @@ Result<void> ConfigDocument::setDeviceDetails(const std::string& deviceId, const
     if (draft.type != original->type && draft.type.empty()) {
         return makeError(ErrorCode::Format, "the device type cannot be empty");
     }
-    const auto type = backend()->capabilities().deviceTypesFromUserXml
-        ? detail::firmwareDeviceType(draft.type) : std::string_view(draft.type);
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        auto device = findById(root, "Device", deviceId);
-        if (!device) {
+    const std::string type = backend()->capabilities().deviceTypesFromUserXml
+        ? std::string(formats::firmwareDeviceType(draft.type)) : draft.type;
+    const std::string oldLabel = original->label;
+    const std::string oldType = original->type;
+    const std::string oldManufacturer = original->manufacturer;
+    const std::string oldModel = original->model;
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        model::Device* device = config.findDevice(deviceId);
+        if (device == nullptr) {
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-        const auto setField = [device](const char* tag, std::string_view value) {
-            auto field = device.child(tag);
-            if (field) {
-                field.text().set(value.data(), value.size());
-            } else {
-                detail::appendText(device, tag, value);
-            }
-        };
-        if (draft.label != original->label) detail::setLabel(device, draft.label);
-        if (draft.type != original->type) setField("Type", type);
-        if (draft.manufacturer != original->manufacturer) setField("Manufacturer", draft.manufacturer);
-        if (draft.model != original->model) setField("Model", draft.model);
+        if (draft.label != oldLabel) device->label = draft.label;
+        if (draft.type != oldType) device->type = type;
+        if (draft.manufacturer != oldManufacturer) device->manufacturer = draft.manufacturer;
+        if (draft.model != oldModel) device->model = draft.model;
         return {};
     });
 }
@@ -148,77 +141,60 @@ Result<void> ConfigDocument::setActivityLabel(const std::string& activityId, con
     if (label.empty()) {
         return makeError(ErrorCode::Format, "the activity name cannot be empty");
     }
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = findById(root, "Activity", activityId);
-        if (!activity) {
-            return makeError(ErrorCode::NotFound, "no activity %1", {activityId});
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        for (auto& activity : config.activities) {
+            if (activity.id == activityId) {
+                activity.label = label;
+                return {};
+            }
         }
-        detail::setLabel(activity, label);
-        return {};
+        return makeError(ErrorCode::NotFound, "no activity %1", {activityId});
     });
 }
 
 Result<void> ConfigDocument::moveActivity(const std::string& activityId, std::size_t index) {
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = findById(root, "Activity", activityId);
-        if (!activity) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        auto& activities = config.activities;
+        const auto activity = std::ranges::find(activities, activityId, &model::Activity::id);
+        if (activity == activities.end()) {
             return makeError(ErrorCode::NotFound, "no activity %1", {activityId});
         }
-        // Остальные активности по порядку — без переставляемой.
-        std::vector<pugi::xml_node> others;
-        for (pugi::xml_node node : root.children("Activity")) {
-            if (node != activity) {
-                others.push_back(node);
-            }
-        }
-        if (others.empty()) {
-            return {};
-        }
-        if (index < others.size()) {
-            root.insert_move_before(activity, others[index]);
-        } else {
-            root.insert_move_after(activity, others.back());
-        }
+        model::Activity moved = std::move(*activity);
+        activities.erase(activity);
+        // Остальные активности по порядку; место за пределом списка — в конец.
+        activities.insert(activities.begin() + static_cast<std::ptrdiff_t>(std::min(index, activities.size())),
+                          std::move(moved));
         return {};
     });
 }
 
 Result<void> ConfigDocument::moveDevice(const std::string& deviceId, std::size_t index) {
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node device = findById(root, "Device", deviceId);
-        if (!device) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        auto& devices = config.devices;
+        const auto device = std::ranges::find(devices, deviceId, &model::Device::id);
+        if (device == devices.end()) {
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-        // Остальные устройства по порядку — без переставляемого.
-        std::vector<pugi::xml_node> others;
-        for (pugi::xml_node node : root.children("Device")) {
-            if (node != device) {
-                others.push_back(node);
-            }
-        }
-        if (others.empty()) {
-            return {};
-        }
-        if (index < others.size()) {
-            root.insert_move_before(device, others[index]);
-        } else {
-            root.insert_move_after(device, others.back());
-        }
+        model::Device moved = std::move(*device);
+        devices.erase(device);
+        // Остальные устройства по порядку; место за пределом списка — в конец.
+        devices.insert(devices.begin() + static_cast<std::ptrdiff_t>(std::min(index, devices.size())),
+                       std::move(moved));
         return {};
     });
 }
 
 Result<void> ConfigDocument::removeActivity(const std::string& activityId) {
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node activity = findById(root, "Activity", activityId);
-        if (!activity) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        const auto activity = std::ranges::find(config.activities, activityId, &model::Activity::id);
+        if (activity == config.activities.end()) {
             return makeError(ErrorCode::NotFound, "no activity %1", {activityId});
         }
-        if (std::string_view(activity.child("Type").text().get()) == "PowerOff") {
+        if (activity->isPowerOff()) {
             return makeError(ErrorCode::Unsupported,
                              "the service activity “turn everything off” cannot be deleted");
         }
-        root.remove_child(activity);
+        config.activities.erase(activity);
         return {};
     });
 }
@@ -251,34 +227,23 @@ Result<void> ConfigDocument::removeDevice(const std::string& deviceId) {
 
     // Протоколы устройства остаются в IrProto.bin: другие устройства могут ссылаться на них же,
     // а лишняя запись пульту не мешает. Действия его кнопок уйдут из ActionLists.xml при сохранении.
-    return mutate(*impl_, [&](pugi::xml_node root) -> Result<void> {
-        pugi::xml_node device = findById(root, "Device", deviceId);
-        if (!device) {
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& config) -> Result<void> {
+        if (config.findDevice(deviceId) == nullptr) {
             return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
         }
-        for (pugi::xml_node activity : root.children("Activity")) {
+        for (auto& activity : config.activities) {
             // Выключение устройства при запуске активности.
-            pugi::xml_node power = activity.child("Power");
-            for (pugi::xml_node off = power.child("Off"); off;) {
-                pugi::xml_node next = off.next_sibling("Off");
-                if (deviceId == off.text().get()) {
-                    power.remove_child(off);
-                }
-                off = next;
-            }
+            std::erase(activity.powerOff, deviceId);
             // Действия при входе, адресованные устройству (например, «выключить» в PowerOff).
-            pugi::xml_node enter = activity.child("EnterActions");
-            for (pugi::xml_node action = enter.child("Action"); action;) {
-                pugi::xml_node next = action.next_sibling("Action");
-                const pugi::xml_node target = action.child("Operation").find_child_by_attribute(
-                    "Parameter", "name", "DeviceId");
-                if (target && deviceId == target.text().get()) {
-                    enter.remove_child(action);
-                }
-                action = next;
-            }
+            std::erase_if(activity.steps, [&](const model::ActionStep& step) {
+                return std::ranges::any_of(step.parameters, [&](const model::Property& parameter) {
+                    return parameter.first == "DeviceId" && parameter.second == deviceId;
+                });
+            });
         }
-        root.remove_child(device);
+        std::erase_if(config.devices, [&](const model::Device& device) {
+            return device.id == deviceId;
+        });
         return {};
     });
 }

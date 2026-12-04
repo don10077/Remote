@@ -59,15 +59,23 @@ TEST(ConfigEdit, RenamesDevice) {
 
 TEST(ConfigEdit, RenameChangesOnlyLabel) {
     ConfigDocument document = openConfig();
-    const std::string before = document.toXml();
+    const harmony::model::RemoteConfig before = document.model();
 
     ASSERT_TRUE(document.setActivityLabel(kActivityId, "Телевизор"));
 
-    // Весь остальной файл — байт в байт прежний.
-    std::string expected = before;
-    const std::string from = "<Label>Смотреть ТВ</Label>";
-    expected.replace(expected.find(from), from.size(), "<Label>Телевизор</Label>");
-    EXPECT_EQ(document.toXml(), expected);
+    // Изменилась только подпись активности; остальная модель — как была.
+    auto expected = before;
+    for (auto& activity : expected.activities) {
+        if (activity.id == kActivityId) {
+            activity.label = "Телевизор";
+        }
+    }
+    EXPECT_EQ(document.model(), expected);
+
+    // Текст собирается из модели и снова читается в ту же модель.
+    const auto reopened = ConfigDocument::fromXml(document.toXml(), "x");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->model(), expected);
 }
 
 TEST(ConfigEdit, RejectsEmptyLabelAndUnknownIds) {
@@ -80,14 +88,10 @@ TEST(ConfigEdit, RejectsEmptyLabelAndUnknownIds) {
     EXPECT_EQ(document.toXml(), before);  // при ошибке документ не меняется
 }
 
-TEST(ConfigEdit, ChangingDeviceTypeChangesOnlyItsXmlFieldAndSupportsUndo) {
+TEST(ConfigEdit, ChangingDeviceTypeChangesOnlyItsModelFieldAndSupportsUndo) {
     auto document = openConfig();
-    const auto before = document.toXml();
-    auto expected = before;
-    const std::string oldType = "<Type>Receiver</Type>";
-    const auto offset = expected.find(oldType);
-    ASSERT_NE(offset, std::string::npos);
-    expected.replace(offset, oldType.size(), "<Type>MediaCenterPC</Type>");
+    const harmony::model::RemoteConfig before = document.model();
+    const std::string beforeText = document.toXml();
 
     harmony::undo::UndoStack history;
     auto edit = harmony::undo::editDocument(document, "Change type", [&](ConfigDocument& doc) {
@@ -97,11 +101,26 @@ TEST(ConfigEdit, ChangingDeviceTypeChangesOnlyItsXmlFieldAndSupportsUndo) {
     });
     ASSERT_TRUE(edit) << edit.error().message;
     history.push(std::move(*edit));
-    EXPECT_EQ(document.toXml(), expected);
+
+    auto expected = before;
+    for (auto& device : expected.devices) {
+        if (device.id == kReceiverId) {
+            device.type = "MediaCenterPC";
+        }
+    }
+    // Изменился только тип устройства; текст из модели читается обратно в ту же модель.
+    EXPECT_EQ(document.model(), expected);
+    const std::string edited = document.toXml();
+    auto reopened = ConfigDocument::fromXml(edited, "x");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->model(), expected);
+
     ASSERT_TRUE(history.undo());
-    EXPECT_EQ(document.toXml(), before);
+    EXPECT_EQ(document.toXml(), beforeText); // отмена возвращает исходный текст
+    EXPECT_EQ(document.model(), before);
     ASSERT_TRUE(history.redo());
-    EXPECT_EQ(document.toXml(), expected);
+    EXPECT_EQ(document.toXml(), edited);
+    EXPECT_EQ(document.model(), expected);
 }
 
 TEST(ConfigEdit, MovesActivity) {
@@ -239,7 +258,7 @@ TEST(ConfigEdit, ListsActivitiesUsingDevice) {
 
 TEST(ConfigEdit, MovesDeviceWithoutChangingCommandsOrActivities) {
     ConfigDocument document = openConfig();
-    const std::string before = document.toXml();
+    const harmony::model::RemoteConfig before = document.model();
     const std::size_t count = document.model().devices.size();
     const std::size_t commands = document.model().findDevice(kPlayerId)->commands.size();
 
@@ -249,9 +268,14 @@ TEST(ConfigEdit, MovesDeviceWithoutChangingCommandsOrActivities) {
 
     ASSERT_TRUE(document.moveDevice(kPlayerId, static_cast<int>(count)));
     EXPECT_EQ(document.model().devices.back().id, kPlayerId);
-    EXPECT_EQ(document.toXml(), before);
+    // Порядок вернулся — и модель, и текст из неё совпадают с исходными.
+    EXPECT_EQ(document.model(), before);
+    const auto reopened = ConfigDocument::fromXml(document.toXml(), "x");
+    ASSERT_TRUE(reopened) << reopened.error().message;
+    EXPECT_EQ(reopened->model(), before);
 
+    const std::string afterMoves = document.toXml();
     const auto moved = document.moveDevice("missing", 0);
     ASSERT_FALSE(moved);
-    EXPECT_EQ(document.toXml(), before);
+    EXPECT_EQ(document.toXml(), afterMoves);
 }

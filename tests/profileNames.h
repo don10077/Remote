@@ -36,4 +36,10 @@ inline QString photoKey(const QString& modelId) { return modelKey(modelId, kPhot
 inline QString builtinProfile(const QString& modelId) { return kResourcePrefix + profileKey(modelId); }
 /// Встроенное фото модели: `:/res/remotes/<id>/photo.png`.
 inline QString builtinPhoto(const QString& modelId) { return kResourcePrefix + photoKey(modelId); }
+
+/// Запуск программы: выгрузка встроенных оформлений в рабочую папку (S1). Существующие файлы
+/// пропускаются; повторная загрузка папку не восстанавливает, поэтому тест делает это один раз.
+inline QString startup(const QString& root = app::remoteResources::folder()) {
+    return app::remoteResources::prepareFolder(root);
+}
 }

@@ -64,6 +64,9 @@ bool ZoneEditorDialog::save() {
         return false;
     }
     if (!isDirty()) return true;
+    // Решением владельца (02.12) файла профиля может не быть: первое сохранение создаёт его
+    // по структуре заготовки, и в него пишутся зоны и правки.
+    if (!ensureProfileFile()) return false;
     for (const Layer& l : layers_) {
         if (l.draft || l.current == l.original) continue;
         for (const auto& issue : issuesOf(l)) {
@@ -206,6 +209,45 @@ void ZoneEditorDialog::refreshRemote() {
         : tr("Tiles are pictures on these screens, so the tile colour and border are not visible there: %1.")
               .arg(pictured.join(QStringLiteral(", "))));
     tilesHint_->setVisible(!pictured.isEmpty());
+
+    refreshProfileActions();
+}
+
+// Решением владельца (02.12) редактор при выборе модели ничего не пишет: файл создаёт
+// первое сохранение — по структуре заготовки, поверх неё пишутся зоны и правки.
+// Существующий файл при этом не перезаписывается.
+bool ZoneEditorDialog::ensureProfileFile() {
+    if (!files_.value(profileSource_).isEmpty()) return true;
+    if (const QString error = remoteResources::createStub(model_); !error.isEmpty()) {
+        QMessageBox::warning(this, windowTitle(), error);
+        return false;
+    }
+    const QString path = remotePath();
+    QFile file(QDir(remoteResources::folder()).filePath(path));
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, windowTitle(), tr("Could not read %1.").arg(path));
+        return false;
+    }
+    // Файл создали мы, поэтому ниже он не считается изменённым извне.
+    files_.insert(profileSource_, file.readAll());
+    return true;
+}
+
+void ZoneEditorDialog::createProfileFromSample() {
+    const QString sample = sampleBox_->currentData().toString();
+    if (sample.isEmpty() || sample == model_) {
+        note(tr("Choose the model to copy the profile from."));
+        return;
+    }
+    const QString error = remoteResources::createProfileFromSample(model_, sample);
+    if (!error.isEmpty()) { note(error); return; }
+    reloadModel(hasLayer() ? layer().key : QString(), false);
+    note(tr("Profile copied from %1.").arg(sample));
+}
+
+void ZoneEditorDialog::refreshProfileActions() {
+    const QDir dir(QDir(remoteResources::folder()).filePath(remoteResources::kRemotesDir + QLatin1Char('/') + model_));
+    createFromSampleButton_->setEnabled(!QFileInfo::exists(remoteResources::profileFilePath(dir)));
 }
 
 // ── Запись полей profile.json ──────────────────────────────────────────────────
@@ -239,6 +281,7 @@ bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bo
     const auto unlock = qScopeGuard([this] { writing_ = false; });
     if (!confirmDiscard()) return false;
     // V0: точечная правка тоже пишет профиль только как profile.json.
+    if (!ensureProfileFile()) return false;
     if (!adoptProfileFile()) return false;
     const QString path = remotePath();
     QByteArray disk;
