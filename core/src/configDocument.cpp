@@ -45,10 +45,6 @@ std::string pathToUtf8(const std::filesystem::path& path) {
     return {utf8.begin(), utf8.end()};
 }
 
-Result<void> readOnlyError() {
-    return makeError(ErrorCode::Unsupported, "this configuration cannot be written to the remote");
-}
-
 std::string xmlText(const ConfigDocument::Impl& impl) {
     // Модель — единственное внутреннее представление. Писатель не ошибается: всё, что он
     // не умеет, он просто не пишет (см. writeUserConfiguration()).

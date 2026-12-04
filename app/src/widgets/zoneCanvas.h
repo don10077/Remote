@@ -73,7 +73,6 @@ public:
     [[nodiscard]] const QJsonArray& zones() const { return zones_; }
     [[nodiscard]] const std::optional<QRectF>& screen() const { return screen_; }
     [[nodiscard]] QRectF itemRect(int item) const { return rectIn(zones_, screen_, item); }
-    [[nodiscard]] QSizeF layerSize() const { return ref_; }
     /// Видимая в окне часть слоя, в единицах слоя.
     [[nodiscard]] QRectF visibleLayerRect() const;
     /// Можно ли выводить элемент за пределы слоя: кромки экрана (`role: band`) и уже вышедшие зоны.
@@ -82,7 +81,6 @@ public:
     [[nodiscard]] int itemAt(const QPointF& pos) const;
 
     void setDrawMode(bool on);
-    [[nodiscard]] bool drawMode() const { return drawMode_; }
     void setSnapping(bool on) { snapping_ = on; }
     void setShowIds(bool on);
     /// Подпись рамки (элемент SCREEN_ITEM): «Область экрана» на корпусе, «Зона плиток» на экране.

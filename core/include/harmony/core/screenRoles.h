@@ -27,14 +27,15 @@ struct ScreenCell {
 
 struct ScreenRole {
     std::string_view role;
-    std::string_view id;
-    std::string_view display;
 };
 
 inline constexpr std::array<ScreenRole, 6> kScreenRoleTable{{
-    {"activity", "activities", "Activity"},   {"favorites", "favorites", "Favorites"},
-    {"devices", "devices", "Devices"},         {"command", "command", "Command"},
-    {"transport", "transport", "Transport"},   {"keypad", "keypad", "Keypad"},
+    {"activity"},
+    {"favorites"},
+    {"devices"},
+    {"command"},
+    {"transport"},
+    {"keypad"},
 }};
 
 inline const ScreenRole* screenRole(std::string_view role) {
@@ -46,21 +47,8 @@ inline const ScreenRole* screenRole(std::string_view role) {
     return nullptr;
 }
 
-inline const ScreenRole* screenRoleById(std::string_view id) {
-    for (const auto& entry : kScreenRoleTable) {
-        if (entry.id == id) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
 inline bool isScreenRole(std::string_view role) {
     return screenRole(role) != nullptr;
-}
-
-inline bool isFixedScreenRole(std::string_view role) {
-    return role == "transport" || role == "keypad";
 }
 
 inline int screenRoleIndex(std::string_view role) {

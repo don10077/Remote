@@ -46,12 +46,6 @@ inline constexpr std::string_view kEmptyText = "\xEE\x80\x80";
 /// Записывает дерево в текст в формате пульта (объявление, затем XML одной строкой; метки пустого текста убираются).
 [[nodiscard]] std::string saveDom(const pugi::xml_document& document);
 
-/// Элемент верхнего уровня (<Device>, <Activity>) по тексту дочернего <Id>.
-[[nodiscard]] pugi::xml_node findById(pugi::xml_node root, const char* tag, const std::string& id);
-
-/// Задаёт подпись <Presentation><Label>, создавая элементы при необходимости.
-void setLabel(pugi::xml_node owner, const std::string& label);
-
 /**
  * @brief Добавляет текстовый элемент; пустой пишется парой тегов, как у пульта: <Label></Label>
  *        (через метку kEmptyText).

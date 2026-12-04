@@ -99,8 +99,6 @@ struct KeyAlias {
 /// @brief Вид зоны по имени (`"Key"` → `PhysicalKind::Key`).
 /// @return nullopt — имени вида нет.
 [[nodiscard]] std::optional<PhysicalKind> physicalKind(std::string_view kind);
-/// @return Имя вида — то же, что пишется в `hardware.zones[].kind`.
-[[nodiscard]] std::string_view physicalKindName(PhysicalKind kind);
 
 /// @brief Имя — временное: `Auto`, `Auto12`, `Zone`, `Zone3`, `ScanNN`, `Play_copy`.
 [[nodiscard]] bool isTemporaryZoneName(std::string_view name);

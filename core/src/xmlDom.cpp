@@ -118,27 +118,6 @@ std::string_view textOf(pugi::xml_node node) {
     return text == kEmptyText ? std::string_view() : text;
 }
 
-pugi::xml_node findById(pugi::xml_node root, const char* tag, const std::string& id) {
-    for (pugi::xml_node node : root.children(tag)) {
-        if (id == node.child("Id").text().get()) {
-            return node;
-        }
-    }
-    return {};
-}
-
-void setLabel(pugi::xml_node owner, const std::string& label) {
-    pugi::xml_node presentation = owner.child("Presentation");
-    if (!presentation) {
-        presentation = owner.append_child("Presentation");
-    }
-    pugi::xml_node node = presentation.child("Label");
-    if (!node) {
-        node = presentation.prepend_child("Label");
-    }
-    node.text() = label.c_str();
-}
-
 pugi::xml_node appendText(pugi::xml_node parent, const char* name, std::string_view text) {
     pugi::xml_node node = parent.append_child(name);
     node.append_child(pugi::node_pcdata).set_value(std::string(text.empty() ? kEmptyText : text).c_str());

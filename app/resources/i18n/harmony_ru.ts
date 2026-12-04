@@ -9975,11 +9975,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Код подобран из базы ИК-кодов по модели устройства и имени команды, а не прочитан с хаба. Код на самом хабе может отличаться.</translation>
     </message>
     <message>
-      <location filename="../../../core/src/configDocument.cpp" />
-      <source>this configuration cannot be written to the remote</source>
-      <translation>эту конфигурацию нельзя записать на пульт</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
       <source>This configuration has no devices.</source>
       <translation>В этой конфигурации нет устройств.</translation>

@@ -74,11 +74,4 @@ struct GspmFont {
                                                             std::uint32_t base, std::size_t begin,
                                                             std::size_t end);
 
-/**
- * @brief Читает все шрифты образа.
- * @return Шрифты; ErrorCode::Format — секции 7 нет, число глифов не выводится, указатель вне образа.
- */
-[[nodiscard]] Result<std::vector<GspmFont>> readGspmFonts(std::span<const std::uint8_t> payload,
-                                                          const GspmImage& image);
-
 } // namespace harmony::formats

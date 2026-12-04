@@ -182,12 +182,4 @@ Result<std::vector<GspmFont>> readGspmFontsAt(std::span<const std::uint8_t> d, s
     return fonts;
 }
 
-Result<std::vector<GspmFont>> readGspmFonts(std::span<const std::uint8_t> payload, const GspmImage& image) {
-    const auto range = gspmSectionRange(image, 7);
-    if (!range) {
-        return bad("GSPM fonts: section 7 is missing");
-    }
-    return readGspmFontsAt(payload, image.base, range->begin, range->end);
-}
-
 } // namespace harmony::formats

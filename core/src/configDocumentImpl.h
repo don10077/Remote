@@ -136,9 +136,6 @@ inline bool isMigrationDraft(const model::RemoteConfig& config) {
 /// .EZHex для пульта без помеченного «не отправлять на пульт» (configDocumentNotSent.cpp).
 [[nodiscard]] Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document, std::string_view grantedModel);
 
-/// Ошибка «формат только для чтения» (ErrorCode::Unsupported).
-[[nodiscard]] Result<void> readOnlyError();
-
 /**
  * @brief Текст UserConfiguration.xml для записи и показа.
  *

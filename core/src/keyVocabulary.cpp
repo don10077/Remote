@@ -256,13 +256,6 @@ bool isScanMark(std::string_view rest) {
     return std::nullopt;
 }
 
-[[nodiscard]] std::string_view physicalKindName(PhysicalKind kind) {
-    for (const auto& [name, value] : kKinds)
-        if (value == kind)
-            return name;
-    return {};
-}
-
 [[nodiscard]] bool isTemporaryZoneName(std::string_view name) {
     if (name.empty())
         return false;
