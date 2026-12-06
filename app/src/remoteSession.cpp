@@ -184,7 +184,7 @@ void RemoteSession::readCapture() {
         journal::info(tr("Reading %1: model %2, architecture %3, protocol %4, skin %5, transport %6")
             .arg(QString::fromStdString(info->remote.model), QString::fromStdString(info->modelId))
             .arg(info->remote.identity.architecture).arg(info->protocol).arg(info->remote.identity.skin)
-            .arg(info->network ? QStringLiteral("USB network") : QStringLiteral("USB HID")));
+            .arg(info->network ? tr("USB network") : tr("USB HID")));
         auto data = session.read(progressHandler());
         if (!data) { reportFailure(data.error()); return; }
         const auto capture = transport::makeCapture(*info, std::move(*data));

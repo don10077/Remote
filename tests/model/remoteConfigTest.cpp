@@ -25,8 +25,8 @@ RemoteConfig makeConfig() {
     tv.manufacturer = "Samsung";
     tv.model = "UE55";
     tv.label = "Телевизор";
-    tv.commands = {{.name = "PowerOn", .protocol = 1, .code = "0x01", .protocolName = {}, .native = {}, .press = {}, .hold = {}},
-                   {.name = "VolumeUp", .protocol = 1, .code = "0x02", .protocolName = {}, .native = {}, .press = {}, .hold = {}}};
+    tv.commands = {{.name = "PowerOn", .protocol = 1, .code = "0x01", .protocolName = {}, .native = {}, .press = {}, .hold = {}, .disabledFor = {}},
+                   {.name = "VolumeUp", .protocol = 1, .code = "0x02", .protocolName = {}, .native = {}, .press = {}, .hold = {}, .disabledFor = {}}};
     config.devices.push_back(tv);
 
     Device receiver; // без подписи — имя берётся из производителя и модели

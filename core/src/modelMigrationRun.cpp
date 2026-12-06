@@ -258,14 +258,14 @@ Result<MigrationRun> runModelMigration(const MigrationInput& input) {
         auto commands = mapIrCommands(entry->commands);
         remapCommandReferences(commands, static_cast<int>(index), 0);
 
-        // В родном SsIr.bin сначала идут нажатия, затем удержания в том же порядке.
+        // Порядок таблицы — чередование: нажатие и удержание каждой команды подряд
+        // (см. remapCommandReferences). Родной порядок «сначала все нажатия, затем
+        // удержания» сажает hold большого устройства за предел проигрывания прошивки.
         run.table.devices.push_back({});
         for (auto& command : commands) {
             if (command.press) {
                 run.table.devices.back().push_back(std::move(command.sequence));
             }
-        }
-        for (auto& command : commands) {
             if (command.hold) {
                 run.table.devices.back().push_back(std::move(command.holdSequence));
             }
@@ -420,6 +420,10 @@ Result<MigrationRun> prepareRemoteExport(const MigrationInput& input) {
     }
     auto active = input.source.activeConfiguration();
     if (!active) return std::unexpected(active.error());
+    // Команды сверх предела целевой модели в пакет не кладутся: на пульте они
+    // молчат, а предпросмотр записи должен показывать то, что действительно уйдёт.
+    if (auto trimmed = active->trimCommandsFor(input.targetModel); !trimmed)
+        return std::unexpected(std::move(trimmed.error()));
     // При экспорте на исходную модель сохраняем её родные назначения и команды.
     if (input.targetModel == active->targetRemote()) {
         MigrationRun run;

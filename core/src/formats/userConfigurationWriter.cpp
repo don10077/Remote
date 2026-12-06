@@ -242,6 +242,17 @@ void appendDevice(pugi::xml_node root, const model::Device& device) {
             if (command.fromDatabase) {
                 appendText(item, "CodeSource", "Database");
             }
+            if (!command.disabledFor.empty()) {
+                // Модели, для которых команда выключена: через запятую.
+                std::string models;
+                for (const auto& remoteId : command.disabledFor) {
+                    if (!models.empty()) {
+                        models += ',';
+                    }
+                    models += remoteId;
+                }
+                appendText(item, "DisabledFor", models);
+            }
         }
     }
 }

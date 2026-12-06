@@ -247,6 +247,9 @@ Json commandJson(const Command& command) {
     if (command.hold) {
         json["hold"] = sequenceJson(*command.hold);
     }
+    if (!command.disabledFor.empty()) {
+        json["disabledFor"] = command.disabledFor;
+    }
     return json;
 }
 
@@ -265,6 +268,14 @@ Command commandOf(const Json& json) {
     }
     if (const Json* hold = member(json, "hold"); hold != nullptr && hold->is_object()) {
         command.hold = sequenceOf(*hold);
+    }
+    if (const Json* disabled = member(json, "disabledFor");
+        disabled != nullptr && disabled->is_array()) {
+        for (const Json& item : *disabled) {
+            if (item.is_string()) {
+                command.disabledFor.push_back(item.get<std::string>());
+            }
+        }
     }
     return command;
 }

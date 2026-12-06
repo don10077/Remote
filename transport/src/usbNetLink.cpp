@@ -84,12 +84,33 @@ UsbNetLink::UsbNetLink(ChannelFactory factory, LinkTimings timings)
 UsbNetLink::~UsbNetLink() = default;
 
 Result<void> UsbNetLink::openChannel() {
-    auto channel = factory_ ? factory_() : connectTcp(endpoint_.host, endpoint_.port, timings_.connect);
+    if (factory_) {
+        auto channel = factory_();
+        if (!channel) {
+            return wrapError(ErrorCode::Io, channel.error(),
+                             "no connection to the remote — connect it via USB and wait a few "
+                             "seconds (on Windows the Logitech USBLAN driver, or WinUSB with libusb, is required)");
+        }
+        channel_ = std::move(*channel);
+        return {};
+    }
+
+#ifdef HARMONY_HAVE_USBNET_LINK
+    // Сначала прямой USB (libusb): он работает, когда пульт привязан к WinUSB. Если пульт на
+    // драйвере Logitech USBLAN, libusb его не захватит и откажет быстро — тогда обычный TCP.
+    // Порядок именно такой: TCP к 169.254.1.2 без сетевого адаптера висит секунды до таймаута.
+    if (auto usb = connectWinUsb(endpoint_.port)) {
+        channel_ = std::move(*usb);
+        return {};
+    }
+#endif
+
+    auto channel = connectTcp(endpoint_.host, endpoint_.port, timings_.connect);
     if (!channel) {
         return wrapError(ErrorCode::Io, channel.error(),
-                         "no connection to the remote — connect it via USB and wait a few "
-                         "seconds (on Windows the driver from Logitech Harmony Remote Software "
-                         "is required)");
+                         "no connection to the remote at %1:%2 — connect it via USB and wait a few "
+                         "seconds (on Windows the Logitech USBLAN driver, or WinUSB with libusb, is required)",
+                         {endpoint_.host, std::to_string(endpoint_.port)});
     }
     channel_ = std::move(*channel);
     return {};

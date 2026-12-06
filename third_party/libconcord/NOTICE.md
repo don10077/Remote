@@ -27,3 +27,8 @@ Additional Harmony patches:
 - Validate Z-HID UDP/TCP report bounds and identity parameters before accessing
   them; reject unrelated replies, skip standalone TCP ACKs, and preserve
   identity error codes instead of reporting an unspecified failure.
+- Add the newer upstream `usbnet_link.cpp`/`usbnet_link.h` (a user-space
+  Ethernet/ARP/DHCP/TCP link over libusb) and a `debug_packet` macro, so the
+  usbnet remotes (900/1000/1100) can be reached directly over USB when bound to
+  the generic WinUSB driver instead of Logitech's USBLAN network driver. Built
+  only when libusb-1.0 is found; otherwise the TCP/USBLAN path is unchanged.

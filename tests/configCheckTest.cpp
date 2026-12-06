@@ -69,6 +69,19 @@ std::string devicesXml(const std::string& model, int count) {
     return xml + "</Root>";
 }
 
+/// Одно устройство с @p commands командами, целевая модель — @p model.
+std::string deviceWithCommandsXml(const std::string& model, int commands) {
+    std::string xml = "<Root><Properties><Property name=\"HarmonyTargetRemote\">" + model +
+                      "</Property></Properties>";
+    xml += "<Device><Id>100</Id><Type>Receiver</Type><Manufacturer>Denon</Manufacturer>"
+           "<Model>AVR-X4000</Model><Presentation><Label>Ресивер</Label></Presentation><Commands>";
+    for (int i = 0; i < commands; ++i) {
+        xml += "<Command><Name>Cmd" + std::to_string(i) + "</Name>"
+               "<Data><Protocol>4</Protocol><Code>0x0400F40101</Code></Data></Command>";
+    }
+    return xml + "</Commands></Device></Root>";
+}
+
 /// Места экранных кнопок активности.
 std::vector<int> softPositions(const ConfigDocument& document, const std::string& activity) {
     std::vector<int> out;
@@ -456,6 +469,52 @@ TEST(ConfigCheck, ModelWithoutADeviceNumberIsNotChecked) {
         return p.what.format == "%1 devices, the remote supports %2";
     });
     EXPECT_EQ(reported, problems.end()) << "у строки каталога числа нет: проверять нечем";
+}
+
+// Предел команд на устройство берётся из строки каталога целевой модели (замер 06.12 на 1100:
+// press-индекс 172 играет / 174 молчит ≈ 87 команд). Источник «measured on remote» — предупреждение
+// говорит «работать не будут»; «not verified on this model» — «не проверен». Модель без числа
+// (900) не проверяется.
+TEST(ConfigCheck, CommandLimitComesFromTheCatalogModel) {
+    // 1100 — замерено: 88 команд → «работать не будут».
+    const auto measured = ConfigDocument::fromXml(deviceWithCommandsXml("1100", 88), "check");
+    ASSERT_TRUE(measured) << measured.error().message;
+    const auto measuredProblems = measured->check();
+    const auto reported = std::ranges::find_if(measuredProblems, [](const Problem& p) {
+        return p.what.format ==
+               "%1 commands, the remote plays only the first %2, the rest will not work";
+    });
+    ASSERT_NE(reported, measuredProblems.end()) << "1100 — предел 87, фикстура 88 команд";
+    EXPECT_EQ(reported->severity, Problem::Severity::Warning);
+    EXPECT_EQ(reported->what.args, (std::vector<std::string>{"88", "87"}));
+
+    // 87 команд — ровно предел, предупреждения нет.
+    const auto atLimit = ConfigDocument::fromXml(deviceWithCommandsXml("1100", 87), "check");
+    ASSERT_TRUE(atLimit) << atLimit.error().message;
+    EXPECT_FALSE(has(atLimit->check(),
+                     "%1 commands, the remote plays only the first %2, the rest will not work"));
+
+    // 1000 — не проверено: предупреждение говорит «не проверен».
+    const auto unverified = ConfigDocument::fromXml(deviceWithCommandsXml("1000", 88), "check");
+    ASSERT_TRUE(unverified) << unverified.error().message;
+    const auto unverifiedProblems = unverified->check();
+    const auto reportedUn = std::ranges::find_if(unverifiedProblems, [](const Problem& p) {
+        return p.what.format == "%1 commands, the remote may play only the first %2 — the limit is "
+                                "not verified for this model, the rest may not work";
+    });
+    ASSERT_NE(reportedUn, unverifiedProblems.end()) << "1000 — предел не проверен, предупреждение должно это говорить";
+    EXPECT_EQ(reportedUn->severity, Problem::Severity::Warning);
+
+    // 900 — предела команд нет: проверки нет.
+    const auto noLimit = ConfigDocument::fromXml(deviceWithCommandsXml("900", 200), "check");
+    ASSERT_TRUE(noLimit) << noLimit.error().message;
+    const auto noLimitProblems = noLimit->check();
+    EXPECT_FALSE(has(noLimitProblems,
+                     "%1 commands, the remote plays only the first %2, the rest will not work"));
+    EXPECT_FALSE(
+        has(noLimitProblems,
+            "%1 commands, the remote may play only the first %2 — the limit is not verified for this "
+            "model, the rest may not work"));
 }
 
 // Страницы активности проверяются по схеме целевого семейства: 1100 включает каждую

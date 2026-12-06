@@ -16,8 +16,10 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -133,8 +135,18 @@ inline bool isMigrationDraft(const model::RemoteConfig& config) {
 /// Вид ConfigBackend на документ (xmlConfigBackend.cpp).
 [[nodiscard]] std::unique_ptr<const ConfigBackend> makeBackend(const ConfigDocument::Impl& impl);
 
-/// .EZHex для пульта без помеченного «не отправлять на пульт» (configDocumentNotSent.cpp).
-[[nodiscard]] Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document, std::string_view grantedModel);
+/// Имена команд каждого устройства, которые целевая модель не воспроизведёт: сверх
+/// предела каталога `maxCommandsPerDevice`. Устройства «не отправлять на пульт» не
+/// участвуют — они убираются из пакета целиком. Пусто — исключать нечего.
+[[nodiscard]] std::map<std::string, std::set<std::string>> commandsExcludedFor(
+    const model::RemoteConfig& config, std::string_view targetModel);
+
+/// Убирает исключённые команды и все ссылки на них из модели документа: кнопки
+/// устройств и активностей, шаги состояний и активностей, цифровую клавиатуру,
+/// шаги макросов (мёртвые макросы теряют кнопки). Только для копии — исходный
+/// документ не меняется (configDocumentTrim.cpp).
+[[nodiscard]] Result<void> removeExcludedCommands(
+    ConfigDocument::Impl& impl, const std::map<std::string, std::set<std::string>>& excluded);
 
 /**
  * @brief Текст UserConfiguration.xml для записи и показа.

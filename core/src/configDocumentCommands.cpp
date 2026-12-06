@@ -21,7 +21,9 @@
 #include "harmony/core/ir/nativeProtocol.h"
 #include <nlohmann/json.hpp>
 #include "harmony/core/macro.h"
+#include "harmony/core/remoteCatalog.h"
 #include "harmony/core/remoteFamily.h"
+#include "harmony/core/remoteProfile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -432,6 +434,34 @@ Result<void> ConfigDocument::removeCommand(const std::string& deviceId, const st
             return makeError(ErrorCode::NotFound, "no command “%1”", {name});
         }
         device->commands.erase(found);
+        return {};
+    });
+}
+
+Result<void> ConfigDocument::setCommandDisabled(const std::string& deviceId, const std::string& name,
+                                                std::string_view targetModel, bool disabled) {
+    if (targetModel.empty() ||
+        (catalogModel(targetModel) == nullptr && remoteProfile(targetModel) == nullptr)) {
+        return makeError(ErrorCode::Unsupported, "unknown target remote: %1", {std::string(targetModel)});
+    }
+    const std::string model(targetModel);
+    return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
+        model::Device* device = updated.findDevice(deviceId);
+        if (device == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1", {deviceId});
+        }
+        auto found = std::ranges::find_if(device->commands,
+                                          [&](const model::Command& command) { return command.name == name; });
+        if (found == device->commands.end()) {
+            return makeError(ErrorCode::NotFound, "no command “%1”", {name});
+        }
+        if (disabled) {
+            if (std::ranges::find(found->disabledFor, model) == found->disabledFor.end()) {
+                found->disabledFor.push_back(model);
+            }
+        } else {
+            std::erase(found->disabledFor, model);
+        }
         return {};
     });
 }

@@ -58,7 +58,8 @@ void addHeading(QTableWidget* table, const QString& text) {
 PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity,
                                    const std::string& id, QWidget* parent) : QWidget(parent) {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(10);
     auto* hint = new QLabel(tr("The remote changes its behaviour by these settings. Hover a name to see what "
                                "it does. “Not set” removes the setting from the file: the remote then uses "
                                "its own default."),
@@ -86,11 +87,17 @@ PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity
 PropertiesDialog::PropertiesDialog(const ConfigDocument& document, const std::string& id,
                                    const QString& title, QWidget* parent) : QDialog(parent) {
     setWindowTitle(tr("Properties — %1").arg(title));
+    setObjectName("propertiesDialog");
     resize(640, 600);
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(20, 18, 20, 16);
+    layout->setSpacing(12);
     auto* tabs = new QTabWidget(this);
+    tabs->setObjectName("propertiesTabs");
     auto* general = new QWidget(tabs);
     auto* form = new QFormLayout(general);
+    form->setContentsMargins(16, 16, 16, 16);
+    form->setVerticalSpacing(10);
     const auto* device = document.model().findDevice(id);
     if (device) original_ = {device->label, device->type, device->manufacturer, device->model};
     name_ = new QLineEdit(qs(original_.label), general);

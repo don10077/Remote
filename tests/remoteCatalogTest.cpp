@@ -249,6 +249,33 @@ TEST(RemoteCatalog, DeviceNumbersNameTheirSource) {
     EXPECT_EQ(catalogModel("harman-kardon-tc-30")->maxDevices, 0);
 }
 
+// Предел команд на устройство тоже обязана называть строка каталога (правило 9). Число 87
+// замерено на 1100 (press-индекс 172 играет / 174 молчит, 06.12); 1100i — тот же аппарат без
+// радиомодуля, ИК-подсистема идентична. 1000/1000i — другая архитектура и не замерялись: предел
+// перенесён с 1100 решением владельца, источник «not verified on this model». Модель без числа
+// не проверяется.
+TEST(RemoteCatalog, CommandLimitNumbersNameTheirSource) {
+    for (const auto& model : remoteCatalog()) {
+        if (model.maxCommandsPerDevice == 0) {
+            EXPECT_TRUE(model.maxCommandsPerDeviceSource.empty()) << model.id;
+            continue;
+        }
+        EXPECT_TRUE(std::ranges::find(kMaxDevicesSources, model.maxCommandsPerDeviceSource)
+                    != kMaxDevicesSources.end()) << model.id;
+    }
+
+    EXPECT_EQ(catalogModel("1100")->maxCommandsPerDevice, 87);
+    EXPECT_EQ(catalogModel("1100")->maxCommandsPerDeviceSource, kMeasuredOnRemoteSource);
+    EXPECT_EQ(catalogModel("1100i")->maxCommandsPerDevice, 87);
+    EXPECT_EQ(catalogModel("1100i")->maxCommandsPerDeviceSource, kMeasuredOnRemoteSource)
+        << "1100i — тот же 1100 без радиомодуля: ИК-подсистема идентична";
+    EXPECT_EQ(catalogModel("1000")->maxCommandsPerDevice, 87);
+    EXPECT_EQ(catalogModel("1000")->maxCommandsPerDeviceSource, kNotVerifiedSource)
+        << "1000 — arch 15, не замерялся: предел перенесён с 1100";
+    // 900 — не 1000-я серия: предела команд нет.
+    EXPECT_EQ(catalogModel("900")->maxCommandsPerDevice, 0);
+}
+
 // Шаг `V6e` (решение владельца 28.11): интерфейс плитки одинаков у моделей одной группы вида,
 // отличаются только палитра. Ответ — поле строки каталога: в коде нет ни списка моделей, ни
 // условия по id модели.

@@ -114,7 +114,10 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
             // При экспериментальном прогоне точка возврата не нужна: во время проверки
             // конфигурация пульта заведомо не рабочая.
             noBackup = true;
-            if (i + 1 < args.size()) returnPoint = path(args[++i]);
+            // Необязательное значение: следующий ключ (`--yes`, `--experimental`) — не путь.
+            if (i + 1 < args.size() && !std::string_view(args[i + 1]).starts_with("--")) {
+                returnPoint = path(args[++i]);
+            }
         } else if (option == "--yes") {
             yes = true;
         } else if (option == "--experimental") {
@@ -160,8 +163,9 @@ int runMigrationCommand(std::span<char*> args, const std::string& host) {
                   << ", screen cells " << cells.size()
                   << " (places from profile.position when present, otherwise file order).\n";
     } else {
-        std::cout << "No profile file: names come from the configuration, and every screen "
-                     "button gets the first free position.\n";
+        std::cout << "No profile file: names come from the configuration, so physical keys are "
+                     "not recognised and every button gets a screen position. Use --profile "
+                     "app/resources/remotes/<model>/profile.json for a device its profile knows.\n";
     }
 
     const auto baseBytes = readBytes(base);

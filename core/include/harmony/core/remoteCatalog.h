@@ -45,17 +45,26 @@ struct RemoteModel {
     bool hubDefault = false;        ///< Строка называет конфигурацию хаба: файл хаба не несёт аппаратного id (I5).
     int maxDevices = 0;             ///< 0 — числа нет: модель не проверяется.
     std::string_view maxDevicesSource; ///< Вид источника (kMaxDevicesSources); пусто — числа нет.
+    /// Предел команд устройства, которые пульт воспроизводит: сверх числа команды не играют.
+    /// 0 — числа нет: модель не проверяется. Замер 06.12 на Harmony 1100 (arch 11): press-индекс
+    /// 172 играет / 174 молчит ≈ 87 команд press+hold на устройство (support/remote-limits.md).
+    int maxCommandsPerDevice = 0;
+    std::string_view maxCommandsPerDeviceSource; ///< Вид источника (kMaxDevicesSources); пусто — числа нет.
     std::string_view viewGroup;     ///< имя группы вида (ViewGroup); пусто — модели нет в таблице групп.
 };
 
 /// Виды источника чисел каталога: заявка страницы Logitech, измерение на пульте, решение
 /// программы. Строка каталога обязана называть источник (правило 9): число без источника
 /// не используется, и модель без числа не проверяется.
-inline constexpr std::array<std::string_view, 3> kMaxDevicesSources = {
-    "product table", "measured on remote", "program decision"};
+inline constexpr std::array<std::string_view, 4> kMaxDevicesSources = {
+    "product table", "measured on remote", "program decision", "not verified on this model"};
 inline constexpr std::string_view kProductTableSource = "product table";
 inline constexpr std::string_view kMeasuredOnRemoteSource = "measured on remote";
 inline constexpr std::string_view kProgramDecisionSource = "program decision";
+/// Число перенесено на эту модель из замеров другой (родственной), но на самой модели не
+/// проверено. Проверка по такому числу работает, но предупреждение должно говорить, что
+/// предел на этой модели не проверен (решение владельца 06.12: лимит 1100 перенесён на серию).
+inline constexpr std::string_view kNotVerifiedSource = "not verified on this model";
 
 /**
  * @brief Группа вида пульта (решение владельца 28.11): оформление плитки одинаково у моделей

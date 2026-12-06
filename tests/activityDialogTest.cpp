@@ -1,6 +1,9 @@
 #include "configFixtures.h"
 
 #include "../app/src/widgets/activityDialog.h"
+#include "../app/src/widgets/startStepsEditor.h"
+
+#include "harmony/core/macro.h"
 
 #include <QComboBox>
 #include <QLineEdit>
@@ -16,11 +19,12 @@ TEST(ActivityDialog, ChangingParametersDoesNotChangeComposition) {
 
     const auto* tabs = dialog.findChild<QTabWidget*>();
     ASSERT_NE(tabs, nullptr);
-    ASSERT_EQ(tabs->count(), 2);
+    ASSERT_EQ(tabs->count(), 3);
+    EXPECT_EQ(tabs->tabText(1), QString("Start actions"));
     EXPECT_FALSE(dialog.compositionChanged());
     EXPECT_TRUE(dialog.propertyChanges().empty());
 
-    auto* table = tabs->widget(1)->findChild<QTableWidget*>();
+    auto* table = tabs->widget(2)->findChild<QTableWidget*>();
     ASSERT_NE(table, nullptr);
     QComboBox* choice = nullptr;
     for (int row = 0; row < table->rowCount(); ++row) {
@@ -39,6 +43,27 @@ TEST(ActivityDialog, ChangingParametersDoesNotChangeComposition) {
     EXPECT_EQ(changes.front().name, "PowerOffUnusedDevices");
     dialog.accept();
     EXPECT_EQ(dialog.result(), QDialog::Accepted);
+}
+
+TEST(ActivityDialog, ShowsStartStepsOfExistingActivity) {
+    harmony::ConfigDocument document = harmony::test::configFixture();
+    harmony::ActivityDraft draft =
+        harmony::draftOf(*document.model().findActivity(harmony::test::kActivityId));
+    const harmony::Macro extra{
+        {harmony::test::kTvId, harmony::StateStep::press("Home")},
+        {harmony::test::kTvId, harmony::StateStep::pause(500)},
+    };
+    draft.startSteps = extra;
+    ASSERT_TRUE(document.updateActivity(harmony::test::kActivityId, draft, false));
+
+    const auto* activity = document.model().findActivity(harmony::test::kActivityId);
+    ASSERT_NE(activity, nullptr);
+    harmony::app::ActivityDialog dialog(document, activity);
+
+    const auto* steps = dialog.findChild<harmony::app::StartStepsEditor*>();
+    ASSERT_NE(steps, nullptr);
+    EXPECT_EQ(steps->steps(), extra) << "шаги не должны теряться при открытии окна";
+    EXPECT_FALSE(steps->changed());
 }
 
 TEST(DeviceProperties, EditsIdentitySeparatelyFromParameters) {

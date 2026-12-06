@@ -312,6 +312,23 @@ Result<Device> parseDevice(const pugi::xml_node& node) {
         command.protocolName = childText(commandNode, "ProtocolName");
         command.native = childText(commandNode, "Native");
         command.fromDatabase = childText(commandNode, "CodeSource") == "Database";
+        // Модели, для которых команда выключена владельцем: список через запятую.
+        const std::string disabledFor = childText(commandNode, "DisabledFor");
+        for (std::size_t pos = 0;;) {
+            const std::size_t comma = disabledFor.find(',', pos);
+            std::string item = disabledFor.substr(pos, comma == std::string::npos
+                                                       ? std::string::npos
+                                                       : comma - pos);
+            const auto first = item.find_first_not_of(" \t");
+            if (first != std::string::npos) {
+                command.disabledFor.push_back(
+                    item.substr(first, item.find_last_not_of(" \t") - first + 1));
+            }
+            if (comma == std::string::npos) {
+                break;
+            }
+            pos = comma + 1;
+        }
 
         // Device Sequence: команда ссылается на записанные последовательности SsIr.bin.
         const std::string controllerText = childText(data, "ControllerId");

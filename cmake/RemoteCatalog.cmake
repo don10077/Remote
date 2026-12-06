@@ -57,6 +57,20 @@ foreach(i RANGE ${last})
         message(FATAL_ERROR "remoteCatalog.json: model ${id} has a device number without a source")
     endif()
 
+    # Предел команд устройства, которые пульт воспроизводит: нет ключа — 0, то есть проверки нет.
+    # Источник обязателен, когда число есть (правило 9): строка каталога называет, откуда оно взято.
+    string(JSON maxCommandsPerDevice ERROR_VARIABLE maxCommandsError GET "${catalog}" ${i} maxCommandsPerDevice)
+    if(maxCommandsError OR maxCommandsPerDevice STREQUAL "")
+        set(maxCommandsPerDevice 0)
+    endif()
+    string(JSON maxCommandsPerDeviceSource ERROR_VARIABLE commandsSourceError GET "${catalog}" ${i} maxCommandsPerDeviceSource)
+    if(commandsSourceError)
+        set(maxCommandsPerDeviceSource "")
+    endif()
+    if(NOT maxCommandsPerDevice STREQUAL "0" AND maxCommandsPerDeviceSource STREQUAL "")
+        message(FATAL_ERROR "remoteCatalog.json: model ${id} has a command limit without a source")
+    endif()
+
     # Группа вида (решение владельца 28.11): нет ключа — пусто, то есть модели нет в таблице
     # групп, и работает встроенный дефолт схемы.
     string(JSON viewGroup ERROR_VARIABLE viewGroupError GET "${catalog}" ${i} viewGroup)
@@ -72,6 +86,8 @@ foreach(i RANGE ${last})
     string(APPEND entries " .supportsExtender = ${supportsExtender}, .hubDefault = ${hubDefault},")
     string(APPEND entries " .maxDevices = ${maxDevices},")
     string(APPEND entries " .maxDevicesSource = \"${maxDevicesSource}\",")
+    string(APPEND entries " .maxCommandsPerDevice = ${maxCommandsPerDevice},")
+    string(APPEND entries " .maxCommandsPerDeviceSource = \"${maxCommandsPerDeviceSource}\",")
     string(APPEND entries " .viewGroup = \"${viewGroup}\"},\n")
 endforeach()
 file(WRITE "${PROJECT_BINARY_DIR}/core/generated/harmony/core/remoteCatalog.inc" "${entries}")

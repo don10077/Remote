@@ -38,6 +38,7 @@ StateStep stateStepOf(const model::ActionStep& step) {
     if (name == "SendCommand") {
         out.kind = StateStep::Kind::Command;
         out.command = modelParameter(step, "Command");
+        out.hold = modelParameter(step, "Modifier") == "Hold";
         out.durationMs = number(modelParameter(step, "Duration"));
     } else if (name == "SendDelay") {
         out.kind = StateStep::Kind::Delay;
@@ -69,7 +70,9 @@ model::ActionStep stepToModel(const StateStep& step, const std::string& deviceId
     switch (step.kind) {
     case StateStep::Kind::Command:
         out.operation = "SendCommand";
-        out.parameters = {{"DeviceId", deviceId}, {"Command", step.command}, {"Modifier", "Press"}};
+        out.parameters = {{"DeviceId", deviceId},
+                          {"Command", step.command},
+                          {"Modifier", step.hold ? "Hold" : "Press"}};
         if (step.durationMs > 0) {
             out.parameters.emplace_back("Duration", std::to_string(step.durationMs));
         }

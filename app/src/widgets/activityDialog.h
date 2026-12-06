@@ -28,6 +28,8 @@ class QPushButton;
 
 namespace harmony::app {
 
+class StartStepsEditor;
+
 /// Сборка новой активности или правка состава существующей.
 class ActivityDialog final : public QDialog {
     Q_OBJECT
@@ -86,6 +88,7 @@ private:
     const model::Activity* existing_ = nullptr; ///< Правка; nullptr — новая активность
     std::optional<ActivityDraft> initialDraft_;
     PropertiesEditor* parameters_ = nullptr;
+    StartStepsEditor* steps_ = nullptr; ///< Вкладка «Действия при запуске»
     bool nameEdited_ = false; ///< Имя ввёл пользователь — больше не подставляем по типу
 
     QLineEdit* name_ = nullptr;

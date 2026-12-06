@@ -17,6 +17,7 @@
 #include "widgets/propertiesDialog.h"
 #include "widgets/protocolCommandDialog.h"
 #include "journal.h"
+#include "harmony/core/remoteCatalog.h"
 
 #include <QInputDialog>
 #include <QKeySequence>
@@ -28,7 +29,10 @@
 #include <algorithm>
 #include <map>
 #include <optional>
+#include <ranges>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace harmony::app {
 
@@ -466,6 +470,85 @@ void MainWindow::removeCommand(const QString& deviceId, const QString& command) 
         configView_->select(ConfigView::Item::Device, device);
         statusBar()->showMessage(
             tr("Deleted command “%1”. Undo — %2").arg(command, labels::shortcut(QKeySequence::Undo)), 6000);
+    }
+}
+
+void MainWindow::setCommandDisabled(const QString& deviceId, const QString& command, bool disabled) {
+    if (!document_) {
+        return;
+    }
+    const std::string target = document_->exportTargetRemote();
+    if (target.empty()) {
+        QMessageBox::warning(this, tr("Command"),
+                             tr("The configuration has no target remote: choose it first."));
+        return;
+    }
+    const QString remote = QString::fromStdString(harmony::modelDisplayName(target));
+    // Отдельные фразы на каждое действие: в русском «выключить/включена» в одном шаблоне
+    // не согласуются.
+    if (applyEdit(disabled ? tr("Disable command “%1” for remote %2").arg(command, remote)
+                           : tr("Enable command “%1” for remote %2").arg(command, remote),
+                  [&](ConfigDocument& document) -> Result<void> {
+                      return document.setCommandDisabled(deviceId.toStdString(),
+                                                         command.toStdString(), target, disabled);
+                  })) {
+        configView_->select(ConfigView::Item::Device, deviceId.toStdString());
+        const QString shortcut = labels::shortcut(QKeySequence::Undo);
+        statusBar()->showMessage(
+            disabled ? tr("Command “%1” disabled for remote %2. Undo — %3")
+                        .arg(command, remote, shortcut)
+                    : tr("Command “%1” enabled for remote %2. Undo — %3")
+                        .arg(command, remote, shortcut),
+            6000);
+    }
+}
+
+void MainWindow::enableDisabledCommands(const QString& deviceId) {
+    if (!document_) {
+        return;
+    }
+    const std::string target = document_->exportTargetRemote();
+    if (target.empty()) {
+        QMessageBox::warning(this, tr("Command"),
+                             tr("The configuration has no target remote: choose it first."));
+        return;
+    }
+    const std::string wanted = harmony::normalizedModelId(target);
+    const auto* device = document_->model().findDevice(deviceId.toStdString());
+    if (device == nullptr) {
+        return;
+    }
+    std::vector<std::string> names;
+    for (const auto& command : device->commands) {
+        if (std::ranges::any_of(command.disabledFor, [&](const std::string& id) {
+                return harmony::normalizedModelId(id) == wanted;
+            })) {
+            names.push_back(command.name);
+        }
+    }
+    if (names.empty()) {
+        return;
+    }
+    const QString remote = QString::fromStdString(harmony::modelDisplayName(target));
+    if (applyEdit(tr("Enable %n disabled command(s) for remote %1", nullptr,
+                     static_cast<int>(names.size()))
+                      .arg(remote),
+                  [&](ConfigDocument& document) -> Result<void> {
+                      for (const auto& name : names) {
+                          if (auto restored = document.setCommandDisabled(deviceId.toStdString(), name,
+                                                                          target, false);
+                              !restored) {
+                              return restored;
+                          }
+                      }
+                      return {};
+                  })) {
+        configView_->select(ConfigView::Item::Device, deviceId.toStdString());
+        statusBar()->showMessage(
+            tr("Enabled %n disabled command(s) for remote %1. Undo — %2", nullptr,
+               static_cast<int>(names.size()))
+                .arg(remote, labels::shortcut(QKeySequence::Undo)),
+            6000);
     }
 }
 

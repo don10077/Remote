@@ -1175,6 +1175,19 @@ void ConfigView::showDevice(int index) {
     }
     const auto& device = config_->devices[static_cast<std::size_t>(index)];
 
+    // Пульт записи: команды, выключенные для него, в пакет не кладутся
+    // (setCommandDisabled); здесь они показаны выключенными и включаются обратно.
+    const std::string writeTarget = document_ ? document_->exportTargetRemote() : std::string();
+    const std::string wantedTarget = writeTarget.empty() ? std::string() : normalizedModelId(writeTarget);
+    const auto disabledForTarget = [&](const model::Command& command) {
+        return !wantedTarget.empty() &&
+               std::ranges::any_of(command.disabledFor, [&](const std::string& id) {
+                   return normalizedModelId(id) == wantedTarget;
+               });
+    };
+    const QString writeTargetName =
+        writeTarget.empty() ? QString() : QString::fromStdString(modelDisplayName(writeTarget));
+
     // В каких активностях участвует устройство (включает, роль или кнопки) — те же, что держат удаление.
     std::vector<const model::Activity*> usedIn;
     for (const auto& activity : config_->activities) {
@@ -1261,6 +1274,20 @@ void ConfigView::showDevice(int index) {
         if (!details && commandErrorLookup_) {
             commands->item(row, 1)->setToolTip(commandErrorLookup_(device.id, command.name));
         }
+        if (disabledForTarget(command)) {
+            // Команда выключена для пульта записи: серым с зачёркиванием — в пакет она не уйдёт.
+            for (int column = 0; column < commands->columnCount(); ++column) {
+                if (QTableWidgetItem* cell = commands->item(row, column)) {
+                    cell->setBackground(QColor(238, 238, 238));
+                    cell->setForeground(QColor(130, 130, 130));
+                }
+            }
+            QFont struck = commands->item(row, 0)->font();
+            struck.setStrikeOut(true);
+            commands->item(row, 0)->setFont(struck);
+            commands->item(row, 0)->setToolTip(
+                tr("Disabled for remote %1: this command will not be written to it.").arg(writeTargetName));
+        }
     }
     finishTable(commands);
 
@@ -1290,7 +1317,15 @@ void ConfigView::showDevice(int index) {
     auto* removeCommand = new QPushButton(tr("Delete"));
     removeCommand->setToolTip(tr("Delete the selected command (if no button or activity uses it)"));
     removeCommand->setEnabled(false);
-    for (QPushButton* button : {learn, manual, power, inputs, detailsButton, removeCommand}) {
+    // Выключить/включить выбранную команду для пульта записи: выключенная в пакет не кладётся.
+    auto* disableToggle = new QPushButton(tr("Disable"));
+    disableToggle->setToolTip(writeTarget.empty()
+                                  ? tr("Disable the selected command: it will not be written to the remote")
+                                  : tr("Disable or enable the selected command for remote %1: disabled "
+                                       "commands are not written to it")
+                                          .arg(writeTargetName));
+    disableToggle->setEnabled(false);
+    for (QPushButton* button : {learn, manual, power, inputs, detailsButton, removeCommand, disableToggle}) {
         button->setCursor(Qt::PointingHandCursor);
     }
     // Тонкий разделитель между группами «команды» и «питание и входы».
@@ -1310,6 +1345,7 @@ void ConfigView::showDevice(int index) {
     commandsToolbar->addStretch(1);
     commandsToolbar->addWidget(detailsButton);
     commandsToolbar->addWidget(removeCommand);
+    commandsToolbar->addWidget(disableToggle);
     commandsLayout->addLayout(commandsToolbar);
     if (document_) {
         if (const auto editable = document_->checkIrEditing(); !editable) {
@@ -1377,11 +1413,34 @@ void ConfigView::showDevice(int index) {
     });
     connect(power, &QPushButton::clicked, this, [this, deviceId] { emit devicePowerRequested(deviceId); });
     connect(inputs, &QPushButton::clicked, this, [this, deviceId] { emit deviceInputsRequested(deviceId); });
+    // Состояние выбранной команды для пульта записи: выключена она или нет.
+    const auto disabledOfSelected = [this, deviceId, writeTarget](const QTableWidget* table) {
+        const QTableWidgetItem* item = table->item(table->currentRow(), 0);
+        if (item == nullptr) {
+            return false;
+        }
+        const auto* found = config_->findDevice(deviceId.toStdString());
+        if (found == nullptr) {
+            return false;
+        }
+        const auto* command = found->findCommand(item->text().toStdString());
+        if (command == nullptr) {
+            return false;
+        }
+        const std::string wanted = normalizedModelId(writeTarget);
+        return std::ranges::any_of(command->disabledFor, [&](const std::string& id) {
+            return normalizedModelId(id) == wanted;
+        });
+    };
     connect(commands, &QTableWidget::itemSelectionChanged, removeCommand,
-            [commands, removeCommand, detailsButton] {
+            [commands, removeCommand, detailsButton, disableToggle, disabledOfSelected, writeTarget] {
                 const QTableWidgetItem* item = commands->item(commands->currentRow(), 0);
                 removeCommand->setEnabled(item != nullptr);
                 detailsButton->setEnabled(item != nullptr);
+                const bool selected = item != nullptr && !writeTarget.empty();
+                disableToggle->setEnabled(selected);
+                disableToggle->setText(selected && disabledOfSelected(commands) ? tr("Enable")
+                                                                                : tr("Disable"));
             });
     connect(commands, &QTableWidget::currentCellChanged, this, [this, commands, deviceId](int row) {
         const auto* item = commands->item(row, 0);
@@ -1399,6 +1458,39 @@ void ConfigView::showDevice(int index) {
             emit commandRemoveRequested(deviceId, item->text());
         }
     });
+    connect(disableToggle, &QPushButton::clicked, this,
+            [this, commands, deviceId, disabledOfSelected] {
+                const QTableWidgetItem* item = commands->item(commands->currentRow(), 0);
+                if (item == nullptr) {
+                    return;
+                }
+                emit commandDisabledToggled(deviceId, item->text(), !disabledOfSelected(commands));
+            });
+
+    // Предупреждение: часть команд выключена для пульта записи — и кнопка вернуть их.
+    int disabledCount = 0;
+    for (const auto& command : device.commands) {
+        disabledCount += disabledForTarget(command) ? 1 : 0;
+    }
+    if (disabledCount > 0) {
+        auto* noticeRow = new QHBoxLayout;
+        noticeRow->setSpacing(8);
+        auto* notice = new QLabel(
+            tr("%n command(s) are disabled for remote %1 and will not be written to it", nullptr,
+               disabledCount)
+                .arg(writeTargetName));
+        notice->setObjectName("pageMeta");
+        notice->setWordWrap(true);
+        auto* enableDisabled = new QPushButton(tr("Enable disabled"));
+        enableDisabled->setToolTip(tr("Write all disabled commands of this device back to the remote"));
+        enableDisabled->setCursor(Qt::PointingHandCursor);
+        connect(enableDisabled, &QPushButton::clicked, this, [this, deviceId] {
+            emit enableDisabledCommandsRequested(deviceId);
+        });
+        noticeRow->addWidget(notice, 1);
+        noticeRow->addWidget(enableDisabled);
+        commandsLayout->addLayout(noticeRow);
+    }
 
     resetPending(Item::Device, device.id);
     QWidget* buttonTable = makeButtonsPage(ButtonOwner::device(device.id), device.controlGroups,

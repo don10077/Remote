@@ -27,6 +27,8 @@ const RemoteModel* catalogModel(std::string_view id) {
                                        .configWriteTested = false,
                                        .maxDevices = 0,
                                        .maxDevicesSource = "",
+                                       .maxCommandsPerDevice = 0,
+                                       .maxCommandsPerDeviceSource = "",
                                         .viewGroup = ""};
     if (id == "auto") return &automatic;
     for (const auto& model : remoteCatalog())

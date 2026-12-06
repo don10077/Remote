@@ -234,6 +234,17 @@ private:
     /// Удаляет команду устройства; если она на кнопках или в запуске активностей — предлагает убрать её оттуда.
     void removeCommand(const QString& deviceId, const QString& command);
 
+    /**
+     * @brief Включает или выключает команду для пульта записи (export target).
+     *
+     * Выключенная команда в пакет для пульта не кладётся (вместе со ссылками на неё);
+     * для другого пульта та же конфигурация её получает.
+     */
+    void setCommandDisabled(const QString& deviceId, const QString& command, bool disabled);
+
+    /// Возвращает все выключенные для пульта записи команды устройства (один шаг отмены).
+    void enableDisabledCommands(const QString& deviceId);
+
     /// Собирает новую активность (окно выбора устройств и ролей).
     void addActivity();
 

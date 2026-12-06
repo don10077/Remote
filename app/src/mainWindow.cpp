@@ -162,6 +162,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     connect(configView_, &ConfigView::learnRequested, this, &MainWindow::learnCommands);
     connect(configView_, &ConfigView::protocolCommandRequested, this, &MainWindow::protocolCommand);
     connect(configView_, &ConfigView::commandRemoveRequested, this, &MainWindow::removeCommand);
+    connect(configView_, &ConfigView::commandDisabledToggled, this, &MainWindow::setCommandDisabled);
+    connect(configView_, &ConfigView::enableDisabledCommandsRequested, this,
+            &MainWindow::enableDisabledCommands);
     connect(configView_, &ConfigView::addRequested, this, [this](ConfigView::Item item) {
         if (item == ConfigView::Item::Activity) {
             addActivity();

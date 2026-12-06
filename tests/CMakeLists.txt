@@ -5,9 +5,11 @@ include(GoogleTest)
 add_executable(harmony_tests
     transport/concordTransferTest.cpp
     activityUpdateTest.cpp
+    activityStartStepsTest.cpp
     configAddTest.cpp
     configButtonsTest.cpp
     configCheckTest.cpp
+    configTrimTest.cpp
     checkModelKeysTest.cpp
     checkModelMismatchTest.cpp
     configReadersTest.cpp
@@ -147,6 +149,8 @@ if(HARMONY_BUILD_APP)
         activityDialogTest.cpp
         ../app/src/widgets/activityDialog.cpp
         ../app/src/widgets/activityDialog.h
+        ../app/src/widgets/startStepsEditor.cpp
+        ../app/src/widgets/startStepsEditor.h
         ../app/src/widgets/propertiesDialog.cpp
         ../app/src/widgets/propertiesDialog.h
         remoteModelChangeTest.cpp

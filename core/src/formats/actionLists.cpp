@@ -175,6 +175,7 @@ MacroStep readStep(pugi::xml_node action) {
     if (name == "SendCommand") {
         step.kind = StateStep::Kind::Command;
         step.command = parameter(operation, "Command");
+        step.hold = parameter(operation, "Modifier") == "Hold";
         step.durationMs = number(parameter(operation, "Duration"));
     } else if (name == "SendDelay") {
         step.kind = StateStep::Kind::Delay;
@@ -219,7 +220,7 @@ void writeStep(pugi::xml_node list, const MacroStep& item) {
         appendText(operation, "Name", "SendCommand");
         param("DeviceId", item.deviceId);
         param("Command", step.command);
-        param("Modifier", "Press");
+        param("Modifier", step.hold ? "Hold" : "Press");
         if (step.durationMs > 0) {
             param("Duration", std::to_string(step.durationMs));
         }

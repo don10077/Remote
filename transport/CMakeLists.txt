@@ -9,6 +9,7 @@ add_library(harmony_transport
     src/linkFactory.cpp
     src/remoteServices.cpp
     src/tcpChannel.cpp
+    src/winUsbChannel.cpp
     src/usbnet.cpp
     src/harmonyHidReader.cpp
     src/hidChannel.cpp
@@ -27,6 +28,17 @@ target_link_libraries(harmony_transport PRIVATE harmony_concord harmony_zip pugi
 target_link_libraries(harmony_transport PRIVATE nlohmann_json::nlohmann_json)
 if(WIN32)
     target_link_libraries(harmony_transport PRIVATE ws2_32)
+endif()
+
+# Прямой USB-канал (libusb) — необязательный: нужен, когда на Windows пульт привязан к
+# WinUSB и сетевого драйвера USBLAN нет. Без libusb собирается только TCP-путь.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(TRANSPORT_LIBUSB IMPORTED_TARGET libusb-1.0)
+endif()
+if(TRANSPORT_LIBUSB_FOUND)
+    target_compile_definitions(harmony_transport PRIVATE HARMONY_HAVE_USBNET_LINK=1)
+    target_link_libraries(harmony_transport PRIVATE PkgConfig::TRANSPORT_LIBUSB)
 endif()
 
 target_compile_features(harmony_transport PUBLIC cxx_std_23)

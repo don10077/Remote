@@ -45,6 +45,8 @@
     "supportsExtender": true,
     "maxDevices": 15,
     "maxDevicesSource": "product table",
+    "maxCommandsPerDevice": 87,
+    "maxCommandsPerDeviceSource": "not verified on this model",
     "viewGroup": "1000"
   },
   {
@@ -60,6 +62,8 @@
     "configWriteTested": false,
     "maxDevices": 15,
     "maxDevicesSource": "product table",
+    "maxCommandsPerDevice": 87,
+    "maxCommandsPerDeviceSource": "not verified on this model",
     "viewGroup": "1000"
   },
   {
@@ -77,6 +81,8 @@
     "supportsExtender": true,
     "maxDevices": 15,
     "maxDevicesSource": "product table",
+    "maxCommandsPerDevice": 87,
+    "maxCommandsPerDeviceSource": "measured on remote",
     "viewGroup": "1000"
   },
   {
@@ -92,6 +98,8 @@
     "configWriteTested": false,
     "maxDevices": 15,
     "maxDevicesSource": "product table",
+    "maxCommandsPerDevice": 87,
+    "maxCommandsPerDeviceSource": "measured on remote",
     "viewGroup": "1000"
   },
   {

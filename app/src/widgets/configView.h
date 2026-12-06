@@ -225,6 +225,18 @@ signals:
     /// Нажали «Удалить команду».
     void commandRemoveRequested(const QString& deviceId, const QString& command);
 
+    /**
+     * @brief Включили или выключили команду для пульта записи.
+     * @param deviceId Устройство.
+     * @param command Имя команды.
+     * @param disabled true — выключить (в пакет для пульта не класть).
+     */
+    void commandDisabledToggled(const QString& deviceId, const QString& command, bool disabled);
+
+    /// Нажали «Включить выключенные» у устройства: вернуть все его команды,
+    /// выключенные для пульта записи.
+    void enableDisabledCommandsRequested(const QString& deviceId);
+
 protected:
     /**
      * @brief Delete в таблице кнопок или команд удаляет выделенную строку.

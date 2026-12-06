@@ -70,6 +70,8 @@ qt_add_executable(harmony_app
     src/widgets/appHeader.cpp
     src/widgets/activityDialog.cpp
     src/widgets/activityDialog.h
+    src/widgets/startStepsEditor.cpp
+    src/widgets/startStepsEditor.h
     src/widgets/addDeviceDialog.cpp
     src/widgets/addDeviceDialog.h
     src/versionStore.cpp

@@ -11,8 +11,10 @@
  * VolumeUp у устройства громкости и т. д.).
  */
 
+#include "harmony/core/macro.h"
 #include "harmony/core/model/remoteConfig.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +31,13 @@ struct ActivityDraft {
     std::string displayDevice;              ///< Изображение (DISPLAY); пусто — нет
     /// Входы, которые переключить при запуске: устройство → вход (из Device::inputs).
     std::vector<std::pair<std::string, std::string>> inputs;
+    /**
+     * @brief Явные действия после входов: команды, паузы, переводы состояний.
+     *
+     * nullopt — поле не трогали, шаги активности сохраняются как есть. Пустой вектор —
+     * у активности больше нет своих шагов, кроме выбранных входов.
+     */
+    std::optional<std::vector<MacroStep>> startSteps;
 
     bool operator==(const ActivityDraft&) const = default;
 };

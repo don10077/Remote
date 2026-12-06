@@ -111,6 +111,8 @@ public:
 
     std::vector<Problem> run() {
         checkDeviceLimit();
+        checkCommandsPerDeviceLimit();
+        checkDisabledCommands();
         checkDuplicateIds();
         checkDeviceNames();
         checkActivityNames();
@@ -184,6 +186,71 @@ private:
             const std::string limit = std::to_string(target->maxDevices);
             error(Problem::Where::Config, {}, say("The whole configuration"),
                   say("%1 devices, the remote supports %2", {count, limit}));
+        }
+    }
+
+    /// Команд устройства больше, чем пульт воспроизводит. Число — из строки каталога целевой
+    /// модели, и только там, где строка называет источник (правило 9). Замер 06.12 на 1100:
+    /// press-индекс 172 играет / 174 молчит ≈ 87 команд press+hold на устройство. Устройства с
+    /// пометкой «не отправлять на пульт» пропускаются: они и так не попадают в пакет. Если
+    /// источник не «measured on remote», предупреждение говорит, что предел на этой модели не
+    /// проверен (число перенесено с родственной — решение владельца 06.12).
+    void checkCommandsPerDeviceLimit() {
+        const RemoteModel* target = catalogModel(document_.targetModel().id);
+        if (target == nullptr || target->maxCommandsPerDevice == 0) {
+            return;
+        }
+        const bool verified = target->maxCommandsPerDeviceSource == kMeasuredOnRemoteSource;
+        const std::string limit = std::to_string(target->maxCommandsPerDevice);
+        for (const auto& device : config_.devices) {
+            if (device.notSent) {
+                continue;
+            }
+            const std::size_t count = device.commands.size();
+            if (count <= static_cast<std::size_t>(target->maxCommandsPerDevice)) {
+                continue;
+            }
+            const std::string countStr = std::to_string(count);
+            if (verified) {
+                warning(Problem::Where::Device, device.id, say(device.displayName()),
+                        say("%1 commands, the remote plays only the first %2, the rest will not work",
+                            {countStr, limit}));
+            } else {
+                warning(Problem::Where::Device, device.id, say(device.displayName()),
+                        say("%1 commands, the remote may play only the first %2 — the limit is not "
+                            "verified for this model, the rest may not work",
+                            {countStr, limit}));
+            }
+        }
+    }
+
+    /// Команды, выключенные владельцем для этой модели: в пакет для пульта они не
+    /// кладутся (вместе со ссылками). Предупреждение — что их N и как их включают.
+    void checkDisabledCommands() {
+        const std::string target = document_.targetModel().id;
+        if (target.empty()) {
+            return;
+        }
+        const std::string wanted = normalizedModelId(target);
+        for (const auto& device : config_.devices) {
+            if (device.notSent) {
+                continue;
+            }
+            std::size_t count = 0;
+            for (const auto& command : device.commands) {
+                if (std::ranges::any_of(command.disabledFor,
+                                        [&](const std::string& id) {
+                                            return normalizedModelId(id) == wanted;
+                                        })) {
+                    ++count;
+                }
+            }
+            if (count == 0) {
+                continue;
+            }
+            warning(Problem::Where::Device, device.id, say(device.displayName()),
+                    say("%1 commands are disabled for this remote: they will not be written to it",
+                        {std::to_string(count)}));
         }
     }
 

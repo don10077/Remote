@@ -617,6 +617,19 @@ public:
     [[nodiscard]] Result<void> removeCommand(const std::string& deviceId, const std::string& name);
 
     /**
+     * @brief Включает или выключает команду для модели пульта @p targetModel.
+     *
+     * Выключенная команда не кладётся в пакет для этой модели (вместе со ссылками на
+     * неё); для других моделей пакет её получает. Одна конфигурация на два пульта:
+     * выключение для одного не ломает другой.
+     * @return ErrorCode::NotFound — нет устройства или команды; ErrorCode::Unsupported —
+     *         модель не в каталоге. При ошибке документ не меняется.
+     */
+    [[nodiscard]] Result<void> setCommandDisabled(const std::string& deviceId,
+                                                  const std::string& name,
+                                                  std::string_view targetModel, bool disabled);
+
+    /**
      * @brief Убирает команду с кнопок и из запуска активностей, чтобы её можно было удалить.
      *
      * Удаляются кнопки устройства и активностей, которые шлют эту команду, и шаги запуска
@@ -862,6 +875,18 @@ public:
 
     /// @return true, если хоть что-то не отправляется на пульт.
     [[nodiscard]] bool hasNotSent() const;
+
+    /**
+     * @brief Убирает команды, которые модель @p targetModel не воспроизведёт
+     *        (сверх предела каталога `maxCommandsPerDevice`), и все ссылки на них.
+     *
+     * Для копии конфигурации перед записью на пульт или перед переносом: исходная
+     * конфигурация не должна меняться. toEzHex(true) применяет это сам; метод нужен
+     * там, где пакет собирается отдельно (перенос), чтобы предпросмотр записи показывал
+     * то, что уйдёт на пульт.
+     * @return ErrorCode::Format — текст ActionLists.xml не разбирается.
+     */
+    [[nodiscard]] Result<void> trimCommandsFor(std::string_view targetModel);
 
     // --- Замена устройства --------------------------------------------------------
 

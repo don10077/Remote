@@ -279,9 +279,27 @@ Result<std::vector<std::uint8_t>> ConfigDocument::toEzHex(bool forRemote,
             return makeError(ErrorCode::Unsupported, decision.reason);
         }
     }
-    // На пульт — без помеченного «не отправлять».
-    if (forRemote && hasNotSent()) {
-        return detail::remoteEzHex(*this, grantedModel);
+    // На пульт — без помеченного «не отправлять» и без команд, которые пульт не
+    // воспроизведёт (сверх предела целевой модели). И то и другое живёт только в
+    // копии: исходная конфигурация не меняется.
+    if (forRemote) {
+        const std::string target = targetRemote();
+        const auto excluded = detail::commandsExcludedFor(impl_->model, target);
+        if (hasNotSent() || !excluded.empty()) {
+            auto copy = activeConfiguration();
+            if (!copy) {
+                return std::unexpected(copy.error());
+            }
+            if (auto removed = detail::removeExcludedCommands(*copy->impl_, excluded); !removed) {
+                return std::unexpected(std::move(removed.error()));
+            }
+            // Копия теряет свойство цели в activeConfiguration(): вернуть, иначе
+            // рекурсивный вызов соберёт пакет для модели по identity, а не для этой.
+            if (auto chosen = copy->setTargetRemote(target); !chosen) {
+                return std::unexpected(std::move(chosen.error()));
+            }
+            return copy->toEzHex(true, grantedModel);
+        }
     }
     if (forRemote) {
         for (const auto& device : model().devices) {

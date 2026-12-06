@@ -37,6 +37,20 @@ struct MacroStep {
 /// Шаги макроса по порядку.
 using Macro = std::vector<MacroStep>;
 
+/**
+ * @brief Действия (<Action>) → шаги с устройством.
+ *
+ * Обратное к actionStepsOf(): команда, пауза и перевод состояния разбираются в
+ * StateStep, незнакомая операция сохраняется целиком. Так читаются шаги запуска
+ * активности, которые в файле лежат прямо в <EnterActions>.
+ */
+[[nodiscard]] Macro macroOf(const std::vector<model::ActionStep>& steps);
+
+/**
+ * @brief Шаги с устройством → действия (<Action>) в порядке, в котором их пишет конфигурация.
+ */
+[[nodiscard]] std::vector<model::ActionStep> actionStepsOf(const Macro& steps);
+
 /// @return true, если действие кнопки — макрос этой программы («<id>_macro_<N>»).
 [[nodiscard]] bool isMacroAction(std::string_view actionId);
 

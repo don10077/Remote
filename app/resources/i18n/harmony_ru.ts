@@ -12,11 +12,18 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source> (held %1 ms)</source>
       <translation> (удержание %1 мс)</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source> (hold)</source>
+      <translation> (удержание)</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source> ms</source>
       <translation> мс</translation>
     </message>
@@ -35,6 +42,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/widgets/startDialog.cpp" />
       <source> · updated %1</source>
       <translation> · обновлена %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source> ×</source>
+      <translation> ×</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowImport.cpp" />
@@ -106,9 +118,24 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>%1 и %2. Ошибки — кнопки или шаги, которые на пульте не сработают. Предупреждения — работает, но, скорее всего, не так, как задумано.</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCheck.cpp" />
+      <source>%1 commands are disabled for this remote: they will not be written to it</source>
+      <translation>Команд для этого пульта отключено: %1 — в пакет они не попадут</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowImport.cpp" />
       <source>%1 commands got IR codes picked from the database by device model and command name (highlighted in the command list). The stock hub does not report its codes, so the real ones may differ.</source>
       <translation>Для команд (%1) ИК-коды подобраны из базы по модели устройства и имени команды (выделены цветом в списке команд). Стоковый хаб не сообщает свои коды, поэтому настоящие могут отличаться.</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCheck.cpp" />
+      <source>%1 commands, the remote may play only the first %2 — the limit is not verified for this model, the rest may not work</source>
+      <translation>команд: %1, пульт, возможно, воспроизведёт только первые %2 — предел на этой модели не проверен, остальные могут не работать</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentCheck.cpp" />
+      <source>%1 commands, the remote plays only the first %2, the rest will not work</source>
+      <translation>команд: %1, пульт воспроизведёт только первые %2, остальные работать не будут</translation>
     </message>
     <message>
       <location filename="../../../app/src/remoteSession.cpp" />
@@ -476,6 +503,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/zoneEditing.cpp" />
       <source>%1: width and height must be positive</source>
       <translation>%1: ширина и высота должны быть положительными</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>%n command(s) are disabled for remote %1 and will not be written to it</source>
+      <translation>Отключено команд для пульта %1: %n — в пакет они не попадут</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -1007,6 +1039,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Добавить команду</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Add command…</source>
+      <translation>Добавить команду…</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowImport.cpp" />
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
       <source>Add device</source>
@@ -1025,8 +1062,14 @@ The configuration from %1 will be copied into this archive.</source>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Add pause</source>
       <translation>Добавить паузу</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Add pause…</source>
+      <translation>Добавить паузу…</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -1037,6 +1080,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/widgets/zoneEditorZones.cpp" />
       <source>Add screen area</source>
       <translation>Добавить область экрана</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Add start step</source>
+      <translation>Действие при запуске</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -1079,6 +1127,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>Adding a device</source>
       <translation>Добавление устройства</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/activityDialog.cpp" />
+      <source>ADDITIONAL STEPS</source>
+      <translation>ДОПОЛНИТЕЛЬНЫЕ ШАГИ</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -1528,6 +1581,11 @@ Add a device?</source>
       <translation>Как в системе</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>as learned</source>
+      <translation>как выучено</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>As on the remote</source>
       <translation>Как на пульте</translation>
@@ -1899,6 +1957,7 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/newDeviceDialog.cpp" />
       <location filename="../../../app/src/widgets/replaceDeviceDialog.cpp" />
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <location filename="../../../app/src/widgets/writePreviewDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Cancel</source>
@@ -2394,6 +2453,16 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Command “%1” disabled for remote %2. Undo — %3</source>
+      <translation>Команда «%1» выключена для пульта %2. Отменить — %3</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Command “%1” enabled for remote %2. Undo — %3</source>
+      <translation>Команда «%1» включена для пульта %2. Отменить — %3</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>Command “%1” entered manually</source>
       <translation>Команда «%1» вручную</translation>
     </message>
@@ -2431,6 +2500,7 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <location filename="../../../app/src/widgets/commandDialog.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Command:</source>
       <translation>Команда:</translation>
     </message>
@@ -2753,6 +2823,16 @@ Add a device?</source>
       <location filename="../../../transport/src/tcpChannel.cpp" />
       <source>connection to the remote lost (sending)</source>
       <translation>связь с пультом потеряна (отправка)</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>connection to the remote lost over USB (receiving)</source>
+      <translation>связь с пультом потеряна по USB (приём)</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>connection to the remote lost over USB (sending)</source>
+      <translation>связь с пультом потеряна по USB (отправка)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -3325,6 +3405,7 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Delete step</source>
       <translation>Удалить шаг</translation>
     </message>
@@ -3509,6 +3590,7 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Device:</source>
       <translation>Устройство:</translation>
     </message>
@@ -3583,6 +3665,31 @@ Copy saved: %2</source>
       <translation>Diode</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Disable</source>
+      <translation>Выключить</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Disable command “%1” for remote %2</source>
+      <translation>Выключить команду «%1» для пульта %2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Disable or enable the selected command for remote %1: disabled commands are not written to it</source>
+      <translation>Выключить или включить выбранную команду для пульта %1: выключенные команды в пакет не попадают</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Disable the selected command: it will not be written to the remote</source>
+      <translation>Выключить выбранную команду: в пакет для пульта она не попадёт</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Disabled for remote %1: this command will not be written to it.</source>
+      <translation>Для пульта %1 команда выключена: в пакет для пульта она не попадёт.</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Disc slots</source>
       <translation>Мест для дисков</translation>
@@ -3631,6 +3738,7 @@ Copy saved: %2</source>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Down</source>
       <translation>Вниз</translation>
     </message>
@@ -3786,9 +3894,34 @@ Copy saved: %2</source>
       <translation>пусто — имя команды</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Enable</source>
+      <translation>Включить</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Enable %n disabled command(s) for remote %1</source>
+      <translation>Включить отключённые команды для пульта %1: %n</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Enable command “%1” for remote %2</source>
+      <translation>Включить команду «%1» для пульта %2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Enable disabled</source>
+      <translation>Включить выключенные</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Enable or restart only the Harmony USB network adapter. Windows will request administrator permission.</source>
       <translation>Включить или перезапустить только сетевой USB-адаптер Harmony. Windows запросит права администратора.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>Enabled %n disabled command(s) for remote %1. Undo — %2</source>
+      <translation>Включено команд для пульта %1: %n. Отменить — %2</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentProject.cpp" />
@@ -4024,6 +4157,7 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Find command…</source>
       <translation>Поиск команды…</translation>
     </message>
@@ -4561,6 +4695,11 @@ Copy saved: %2</source>
       <translation>удержание</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Hold (long press)</source>
+      <translation>Удержание (долгое нажатие)</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCommands.cpp" />
       <source>hold of command “%1” names device %2, but SsIr.bin has %3 device tables</source>
       <translation>удержание команды «%1» называет устройство %2, но в SsIr.bin %3 таблиц устройств</translation>
@@ -4579,6 +4718,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/labels.cpp" />
       <source>Home appliance</source>
       <translation>Бытовая техника</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>How long the remote holds the command. Logitech's own configurations use 1–3 seconds for power commands.</source>
+      <translation>Сколько пульт удерживает команду. В собственных конфигурациях Logitech для команд питания стоит 1–3 секунды.</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -4883,7 +5027,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../core/src/formats/projectJson.cpp" />
       <source>invalid project config: %1</source>
-      <translation type="unfinished" />
+      <translation>некорректная конфигурация проекта: %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentProject.cpp" />
@@ -5712,8 +5856,13 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../transport/src/usbNetLink.cpp" />
-      <source>no connection to the remote — connect it via USB and wait a few seconds (on Windows the driver from Logitech Harmony Remote Software is required)</source>
-      <translation>нет связи с пультом — подключите его по USB и подождите несколько секунд (на Windows нужен драйвер из Logitech Harmony Remote Software)</translation>
+      <source>no connection to the remote at %1:%2 — connect it via USB and wait a few seconds (on Windows the Logitech USBLAN driver, or WinUSB with libusb, is required)</source>
+      <translation>нет связи с пультом %1:%2 — подключите его по USB и подождите несколько секунд (в Windows нужен драйвер Logitech USBLAN или WinUSB с libusb)</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/usbNetLink.cpp" />
+      <source>no connection to the remote — connect it via USB and wait a few seconds (on Windows the Logitech USBLAN driver, or WinUSB with libusb, is required)</source>
+      <translation>нет связи с пультом — подключите его по USB и подождите несколько секунд (в Windows нужен драйвер Logitech USBLAN или WinUSB с libusb)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -5734,6 +5883,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../core/src/irdb/irDatabase.cpp" />
       <source>no device %1</source>
       <translation>нет устройства %1</translation>
+    </message>
+    <message>
+      <location filename="../../../core/src/configDocumentAdd.cpp" />
+      <source>no device %1 in a start step</source>
+      <translation>в действии при запуске нет устройства %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
@@ -6069,6 +6223,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>OK</source>
       <translation>OK</translation>
     </message>
@@ -6317,6 +6472,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Other step (kept as is)</source>
       <translation>Другой шаг (сохраняется как есть)</translation>
     </message>
@@ -6446,6 +6602,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Pause %1 ms</source>
       <translation>Пауза %1 мс</translation>
     </message>
@@ -6453,6 +6610,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
       <source>pause %1 s</source>
       <translation>пауза %1 с</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Pause after:</source>
+      <translation>Пауза после:</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -6468,6 +6630,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Pause between different keys, ms</source>
       <translation>Пауза между разными кнопками, мс</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Pause, milliseconds:</source>
+      <translation>Пауза, миллисекунд:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/findByRemoteDialog.cpp" />
@@ -6668,6 +6835,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Нажмите другую кнопку (уже %1)</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Press duration:</source>
+      <translation>Длительность нажатия:</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/findByRemoteDialog.cpp" />
       <source>Press more buttons or type the manufacturer to narrow the list; models with the same codes work the same.</source>
       <translation>Нажмите ещё кнопки или введите производителя, чтобы сузить список; модели с одинаковыми кодами работают одинаково.</translation>
@@ -6696,6 +6868,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <source>Press the same button once more to check (%1 s left)</source>
       <translation>Нажмите ту же кнопку ещё раз для проверки (осталось %1 с)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Press:</source>
+      <translation>Нажатие:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -6777,7 +6954,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../core/src/configDocumentProject.cpp" />
       <source>project config must be an object</source>
-      <translation type="unfinished" />
+      <translation>конфигурация проекта должна быть объектом JSON</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
@@ -7493,6 +7670,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <source>Repeat</source>
       <translation>Повторить</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>Repeat:</source>
+      <translation>Повторить:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -8335,6 +8517,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Начать</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/activityDialog.cpp" />
+      <source>Start actions</source>
+      <translation>Действия при запуске</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>start of activity “%1”</source>
       <translation>запуск активности «%1»</translation>
@@ -8740,7 +8927,12 @@ Checked: %1
     <message>
       <location filename="../../../core/src/configDocument.cpp" />
       <source>the configuration has no project file yet — use “Save as” and choose a JSON project</source>
-      <translation type="unfinished" />
+      <translation>у конфигурации пока нет файла проекта — выберите «Сохранить как» и сохраните её как «Проект Harmony» (*.harmony.json)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowEdit.cpp" />
+      <source>The configuration has no target remote: choose it first.</source>
+      <translation>В конфигурации нет пульта записи: сначала выберите его.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
@@ -9332,12 +9524,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the project config cannot be written</source>
-      <translation type="unfinished" />
+      <translation>не удалось записать конфигурацию проекта</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/projectJson.cpp" />
       <source>the project config is not a JSON object</source>
-      <translation type="unfinished" />
+      <translation>конфигурация проекта не является объектом JSON</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
@@ -9433,7 +9625,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture data is too large</source>
-      <translation type="unfinished" />
+      <translation>данные снятия с пульта превышают допустимый размер</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
@@ -9448,12 +9640,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture has neither data nor a project</source>
-      <translation type="unfinished" />
+      <translation>в снятии с пульта нет ни данных, ни проекта</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture has no data or project</source>
-      <translation type="unfinished" />
+      <translation>в снятии с пульта нет ни данных, ни проекта</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
@@ -9468,12 +9660,12 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture project is invalid</source>
-      <translation type="unfinished" />
+      <translation>проект в снятии с пульта некорректен</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the remote capture project is not a JSON object</source>
-      <translation type="unfinished" />
+      <translation>проект в снятии с пульта не является объектом JSON</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
@@ -9484,6 +9676,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>The remote chooses its built-in icon from the device type.</source>
       <translation>Пульт выбирает встроенный значок по типу устройства.</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>the remote closed the USB connection (receiving)</source>
+      <translation>пульт закрыл USB-соединение (приём)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/welcomePage.cpp" />
@@ -9504,6 +9701,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../transport/src/remoteServices.cpp" />
       <source>the remote console refused the login</source>
       <translation>консоль пульта не приняла вход</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>the remote did not accept a USB connection (direct USB)</source>
+      <translation>пульт не принял USB-соединение (прямой USB)</translation>
     </message>
     <message>
       <location filename="../../../transport/src/tcpChannel.cpp" />
@@ -9576,6 +9778,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>пульт не подключён</translation>
     </message>
     <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>the remote is not reachable over direct USB (WinUSB/libusb)</source>
+      <translation>пульт недоступен по прямому USB (WinUSB/libusb)</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>The remote is restarting and installing the configuration — do not disconnect it…</source>
       <translation>Пульт перезапускается и устанавливает конфигурацию — не отключайте его…</translation>
@@ -9624,6 +9831,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../transport/src/usbNetLink.cpp" />
       <source>the remote reported an implausible configuration size: %1 bytes</source>
       <translation>пульт сообщил неправдоподобный размер конфигурации: %1 байт</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>The remote sends the learned hold variant of the command.</source>
+      <translation>Пульт отправит выученный вариант команды для удержания.</translation>
     </message>
     <message>
       <location filename="../../../transport/src/usbNetLink.cpp" />
@@ -9791,6 +10003,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>в конфигурации-источнике нет файла %1</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentAdd.cpp" />
+      <source>the start step uses the command “%1”, which “%2” does not have</source>
+      <translation>действие при запуске использует команду «%1», которой нет у «%2»</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the state has both step-by-step and direct actions: the remote uses only the step-by-step ones, direct selection is ignored</source>
       <translation>в состоянии есть и перебор, и прямой выбор: пульт использует только перебор, прямой выбор не работает</translation>
@@ -9866,6 +10083,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Настройка связи по USB убрана.</translation>
     </message>
     <message>
+      <location filename="../../../transport/src/winUsbChannel.cpp" />
+      <source>the USB connection to the remote is closed (sending)</source>
+      <translation>USB-соединение с пультом закрыто (отправка)</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/windowsUsbConnection.cpp" />
       <source>The USB recovery script is missing.</source>
       <translation>Не найден сценарий восстановления USB-подключения.</translation>
@@ -9916,6 +10138,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Вкладка «Устройства» показывает, как включается каждое устройство и какая у него роль; вкладка «Кнопки» — что делают кнопки в этой активности (см. %1).</translation>
     </message>
     <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>The “Start actions” tab shows the input switches and the steps after them: a command, its hold variant, a pause, or several repeats. Use it when a device needs, for example, three “next input” presses.</source>
+      <translation>На вкладке «Действия при запуске» видны переключения входов и шаги после них: команда, её вариант удержания, пауза или несколько повторов. Это нужно, например, когда устройству требуются три нажатия «следующий вход».</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentButtons.cpp" />
       <source>the “turn everything off” activity has no buttons</source>
       <translation>у активности «выключить всё» нет кнопок</translation>
@@ -9963,6 +10190,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>These files changed outside the editor.</source>
       <translation>Эти файлы изменены вне редактора.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
+      <source>These steps run after the inputs, in order. A repeated command is added as several steps.</source>
+      <translation>Эти шаги выполняются после входов, по порядку. Повтор команды добавляется несколькими шагами.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/writePreviewDialog.cpp" />
@@ -10429,6 +10661,7 @@ They will not be sent to the remote either. When the device is made active again
       <translation>неизвестная настройка пульта %1</translation>
     </message>
     <message>
+      <location filename="../../../core/src/configDocumentCommands.cpp" />
       <location filename="../../../core/src/configDocumentEdit.cpp" />
       <location filename="../../../core/src/configDocumentProject.cpp" />
       <source>unknown target remote: %1</source>
@@ -10473,6 +10706,7 @@ They will not be sent to the remote either. When the device is made active again
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
+      <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Up</source>
       <translation>Вверх</translation>
     </message>
@@ -10517,6 +10751,7 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Настройка связи по USB убрана</translation>
     </message>
     <message>
+      <location filename="../../../app/src/remoteSession.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>USB HID</source>
       <translation>USB HID</translation>
@@ -10532,6 +10767,7 @@ They will not be sent to the remote either. When the device is made active again
       <translation>USB HID · подключите и прочитайте</translation>
     </message>
     <message>
+      <location filename="../../../app/src/remoteSession.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>USB network</source>
       <translation>USB-сеть</translation>
@@ -10543,8 +10779,8 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
-      <source>Use “Edit → Add activity…” to create an activity. To change its devices, inputs and roles, open “Properties” and select the “Composition” tab.</source>
-      <translation>Чтобы создать активность, выберите «Правка → Добавить активность…». Устройства, входы и роли можно изменить на вкладке «Состав» в окне «Свойства».</translation>
+      <source>Use “Edit → Add activity…” to create an activity. To change its devices and roles, open “Properties” and select the “Composition” tab.</source>
+      <translation>Чтобы создать активность, выберите «Правка → Добавить активность…». Устройства и роли можно изменить на вкладке «Состав» в окне «Свойства».</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10809,6 +11045,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/ir/irSignal.cpp" />
       <source>word count mismatch in a raw IR code entry</source>
       <translation>в записи сырого ИК-кода не сходится число слов</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/configView.cpp" />
+      <source>Write all disabled commands of this device back to the remote</source>
+      <translation>Вернуть все выключенные команды этого устройства для пульта</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />

@@ -1,5 +1,13 @@
 # Pinned local Concordance snapshot, compiled into Harmony; no external executable.
 add_library(harmony_zip INTERFACE)
+
+# Необязательный пользовательский USB-канал (libusb) для usbnet-пультов (900/1000/1100):
+# нужен, когда на Windows пульт привязан к WinUSB, а не к драйверу Logitech USBLAN.
+# Без libusb проект собирается как раньше — только TCP-путь.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(CONCORD_LIBUSB IMPORTED_TARGET libusb-1.0)
+endif()
 if(APPLE)
     # Build both slices for the universal application; Homebrew libraries are native-only.
     function(harmony_build_zip)
@@ -47,6 +55,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 target_include_directories(harmony_concord SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(harmony_concord PRIVATE hidapi::hidapi harmony_zip)
+if(CONCORD_LIBUSB_FOUND)
+    target_sources(harmony_concord PRIVATE usbnet_link.cpp)
+    target_link_libraries(harmony_concord PRIVATE PkgConfig::CONCORD_LIBUSB)
+endif()
 if(WIN32)
     target_link_libraries(harmony_concord PRIVATE wsock32)
 endif()

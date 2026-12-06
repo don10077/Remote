@@ -165,8 +165,11 @@ QString HelpText::activities() {
     return para(tr("An activity is what you do: “Watch TV”, “Listen to music”. When it starts, the remote "
                    "turns on the ticked devices, turns off the others and switches their inputs.")) +
            heading(tr("Setting up")) +
-           para(tr("Use “Edit → Add activity…” to create an activity. To change its devices, inputs and "
-                   "roles, open “Properties” and select the “Composition” tab.")) +
+           para(tr("Use “Edit → Add activity…” to create an activity. To change its devices and roles, "
+                   "open “Properties” and select the “Composition” tab.")) +
+           para(tr("The “Start actions” tab shows the input switches and the steps after them: a command, "
+                   "its hold variant, a pause, or several repeats. Use it when a device needs, for "
+                   "example, three “next input” presses.")) +
            para(tr("The “Devices” tab shows how each device is powered and which role it has; the "
                    "“Buttons” tab — what the buttons do in this activity (see %1).")
                     .arg(ref(Topic::Buttons))) +

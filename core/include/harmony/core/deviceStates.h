@@ -22,8 +22,8 @@
  *   </State>
  * @endcode
  * Действие — последовательность шагов: команда (SendCommand, бывает с длительностью
- * нажатия), пауза (SendDelay), перевод другого состояния (SetValue — так Logitech
- * описывает, например, вход через вспомогательное состояние InputType).
+ * нажатия и с вариантом Hold), пауза (SendDelay), перевод другого состояния
+ * (SetValue — так Logitech описывает, например, вход через вспомогательное состояние InputType).
  * Другие состояния устройства (InputType, TVInput…) редактор не трогает.
  */
 
@@ -44,6 +44,7 @@ struct StateStep {
     };
     Kind kind = Kind::Command;
     std::string command; ///< Command: имя команды
+    bool hold = false;   ///< Command: длинное нажатие (Modifier=Hold)
     int durationMs = 0; ///< Command: длительность нажатия (0 — обычное)
     int delayMs = 0;    ///< Delay: пауза, мс
     std::string state;  ///< SetValue: состояние
@@ -54,6 +55,14 @@ struct StateStep {
     static StateStep press(std::string name) {
         StateStep step;
         step.command = std::move(name);
+        return step;
+    }
+
+    /// Шаг «нажать и удерживать команду» (вариант Hold).
+    static StateStep held(std::string name) {
+        StateStep step;
+        step.command = std::move(name);
+        step.hold = true;
         return step;
     }
 

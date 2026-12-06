@@ -30,6 +30,21 @@ formats::SsirSequence ownSequence(formats::SsirSequence sequence) {
     return sequence;
 }
 
+/// Наименьшая часть, которая повторяется в сигнале целиком (кадр, повторённый N раз).
+///
+/// Так устроен сгенерированный по протоколу сигнал, у которого повтор — тот же кадр
+/// (Denon/Kaseikyo): читатель не назвал точку повтора, но кадр внутри сигнала виден.
+/// Возвращает весь сигнал, если он не делится на одинаковые части.
+std::span<const std::uint16_t> repeatUnit(std::span<const std::uint16_t> words) {
+    for (std::size_t part = 2; part <= words.size() / 2; ++part) {
+        if (words.size() % part != 0) continue;
+        if (std::equal(words.begin() + part, words.end(), words.begin())) {
+            return words.first(part);
+        }
+    }
+    return words;
+}
+
 /// Сегмент 1100: задержка перед первым импульсом, сигнал и признак конца.
 formats::SsirVariant segment(std::span<const std::uint16_t> words, int preSilenceMs) {
     formats::SsirVariant variant;
@@ -62,10 +77,15 @@ void appendVariants(MigratedCommand& command, const SourceCommand& source,
     }
     command.sequence.variants.push_back(segment(frame, source.pressPreSilenceMs));
     auto hold = segment(frame, source.holdPreSilenceMs);
-    if (!repeat.empty()) {
+    // У 1100 точка повтора есть у каждой холд-последовательности (замер по родному
+    // файлу: 228 из 228), а у нажатия — ни у одной. Без неё прошивка молчит на кнопке
+    // `_Hold`. Когда читатель точку не назвал, повторяем кадр сами.
+    auto repeated = repeat;
+    if (repeated.empty()) repeated = repeatUnit(frame);
+    if (!repeated.empty()) {
         hold.repeatAt = hold.words.size();
-        hold.words.insert(hold.words.end(), repeat.begin(), repeat.end());
-        if (repeat.size() < 2 || repeat[repeat.size() - 2] != 0x0001 || repeat.back() != 0) {
+        hold.words.insert(hold.words.end(), repeated.begin(), repeated.end());
+        if (repeated.size() < 2 || repeated[repeated.size() - 2] != 0x0001 || repeated.back() != 0) {
             hold.words.insert(hold.words.end(), {0x0001, 0x0000});
         }
     }
@@ -237,19 +257,23 @@ Result<ir::NativeCommand> protocolFromSequences(const SourceCommand& command) {
 
 void remapCommandReferences(std::span<MigratedCommand> commands, int targetDevice,
                             int firstSequence) {
-    int nextPress = firstSequence;
-    int nextHold = firstSequence + static_cast<int>(std::ranges::count_if(
-        commands, [](const MigratedCommand& command) { return !command.sequence.variants.empty(); }));
+    // Чередование press/hold на каждую команду (press=2i, hold=2i+1), а не родной
+    // порядок «сначала все нажатия, затем удержания»: прошивка 1100 молчит на
+    // последовательностях с большим локальным номером (замер на ресивере: 144 играет,
+    // 205 молчит), и на устройстве с 215 командами все hold при родном порядке
+    // ложились на 215+ — громкость молчала на удержании. Чередование держит удержания
+    // первых команд в рабочей зоне; какие команды первыми — решает порядок в документе.
+    int next = firstSequence;
     for (MigratedCommand& command : commands) {
         if (command.sequence.variants.empty()) {
             command.press.reset();
             command.hold.reset();
             continue;
         }
-        command.press = model::SequenceRef{targetDevice, nextPress++};
+        command.press = model::SequenceRef{targetDevice, next++};
         command.hold.reset();
         if (!command.holdSequence.variants.empty()) {
-            command.hold = model::SequenceRef{targetDevice, nextHold++};
+            command.hold = model::SequenceRef{targetDevice, next++};
         }
     }
 }

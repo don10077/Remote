@@ -212,10 +212,11 @@ TEST(ModelMigrationIr, RawSignalCarriedAsIsWithWarning) {
     EXPECT_EQ(result[0].sequence.variants.size(), 1U);
 }
 
-// Ссылки Press/Hold получают новые номера цели. По форме файла 1100
-// (docs/harmony_pk/ssir-sequences.md) устройство с n командами нумерует нажатия 0..n-1 и
-// удержания n..2n-1 в порядке команд, поэтому удержания идут после всех нажатий. Номера
-// источника не переиспользуются; команда без сигнала ссылок не получает.
+// Ссылки Press/Hold получают новые номера цели. Нумерация чередует нажатие и удержание
+// одной команды (10/11, 12/13): прошивка 1100 молчит на последовательностях с большим
+// локальным номером (замер: 144 играет, 205 молчит), а родной порядок «сначала все
+// нажатия, затем удержания» сажает hold за этот предел. Номера источника не
+// переиспользуются; команда без сигнала ссылок не получает.
 TEST(ModelMigrationIr, RemapsCommandReferences) {
     harmony::SourceCommand first;
     first.name = "PowerToggle";
@@ -238,19 +239,19 @@ TEST(ModelMigrationIr, RemapsCommandReferences) {
     EXPECT_EQ(result[0].press->device, 3);
     EXPECT_EQ(result[0].press->sequence, 10);
     EXPECT_EQ(result[0].hold->device, 3);
-    EXPECT_EQ(result[0].hold->sequence, 12) << "удержания нумеруются после всех нажатий";
+    EXPECT_EQ(result[0].hold->sequence, 11) << "удержание идёт сразу после нажатия той же команды";
     ASSERT_TRUE(result[1].press);
     ASSERT_TRUE(result[1].hold);
-    EXPECT_EQ(result[1].press->sequence, 11) << "номер берётся из раскладки цели, а не источника";
+    EXPECT_EQ(result[1].press->sequence, 12) << "номер берётся из раскладки цели, а не источника";
     EXPECT_EQ(result[1].hold->sequence, 13);
     EXPECT_FALSE(result[2].press) << "команде без сигнала ссылать не на что";
     EXPECT_FALSE(result[2].hold);
 }
 
-// Точка повтора ставится только из данных протокола; её не выдумывают. Нажатие не повторяется,
-// поэтому точка стоит в записи удержания — в начале сегмента повтора, сразу после признака
-// конца сегмента кадра (docs/harmony_pk/ssir-sequences.md).
-TEST(ModelMigrationIr, RepeatPointComesOnlyFromProtocolInfo) {
+// У 1100 точка повтора есть у каждой холд-последовательности и ни у одной записи нажатия
+// (замер по родному файлу: 228 из 228 холдов). Если протокол повтора не назвал, повторяем
+// сам кадр: без точки прошивка молчит на кнопке `_Hold`. Нажатие по-прежнему не повторяется.
+TEST(ModelMigrationIr, HoldAlwaysCarriesARepeatPoint) {
     harmony::SourceCommand known;
     known.name = "RC6Key";
     known.signal = harmony::ir::IrSignal{38000, {8800, -4400, 1000, -1000}};
@@ -267,8 +268,40 @@ TEST(ModelMigrationIr, RepeatPointComesOnlyFromProtocolInfo) {
     EXPECT_EQ(result[0].holdSequence.variants.front().repeatAt, std::optional<std::size_t>(2 + 2))
         << "два слова кадра плюс признак конца сегмента";
     EXPECT_EQ(result[1].sequence.variants.front().repeatAt, std::nullopt);
-    EXPECT_EQ(result[1].holdSequence.variants.front().repeatAt, std::nullopt)
-        << "протокол не назвал повтор — точки нет";
+    const auto rawWords = harmony::formats::variantFromSignal(unknown.signal).words;
+    EXPECT_EQ(result[1].holdSequence.variants.front().repeatAt,
+              std::optional<std::size_t>(rawWords.size() + 2))
+        << "протокол не назвал повтор — кадр повторяется сам, точка стоит после первого сегмента";
+    EXPECT_EQ(result[1].holdSequence.variants.front().words.size(), 2 * (rawWords.size() + 2))
+        << "сегмент кадра и сегмент повтора";
+}
+
+// Сгенерированный сигнал протокола, у которого повтор — тот же кадр (Denon/Kaseikyo), уже
+// содержит кадр несколько раз. Без названной точки повторяем один кадр, а не весь сигнал:
+// так запись удержания остаётся короткой, как у родных файлов.
+TEST(ModelMigrationIr, RepeatOfARepeatedFrameIsOneFrame) {
+    harmony::SourceCommand command;
+    command.name = "PowerOn";
+    command.signal = harmony::ir::IrSignal{38000, {9000, -4500, 1000, -1000,
+                                                   9000, -4500, 1000, -1000,
+                                                   9000, -4500, 1000, -1000}};
+
+    const auto result = harmony::mapIrCommands(std::vector<harmony::SourceCommand>{command});
+    ASSERT_EQ(result.size(), 1U);
+    const auto words = harmony::formats::variantFromSignal(command.signal).words;
+    ASSERT_EQ(words.size(), 12U);
+    const std::vector<std::uint16_t> frame(words.begin(), words.begin() + 4);
+
+    const auto& press = result[0].sequence.variants.front();
+    EXPECT_EQ(press.words.size(), words.size() + 2)
+        << "нажатие остаётся полным сигналом: поведение кнопки не меняется";
+    EXPECT_EQ(press.repeatAt, std::nullopt);
+
+    const auto& hold = result[0].holdSequence.variants.front();
+    ASSERT_TRUE(hold.repeatAt) << "у холда точки повтора нет только тогда, когда нет кадра";
+    EXPECT_EQ(hold.repeatAt, std::optional<std::size_t>(words.size() + 2));
+    EXPECT_EQ(hold.words.size(), words.size() + 2 + frame.size() + 2)
+        << "сегмент кадра и один кадр повтора, а не весь сигнал";
 }
 
 // Сегмент начинается с задержки из свойств устройства: PressPreSilence перед нажатием,

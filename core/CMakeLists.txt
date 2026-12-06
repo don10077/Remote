@@ -31,6 +31,7 @@ add_library(harmony_core
     src/configDocumentNotSent.cpp
     src/configDocumentReplace.cpp
     src/configDocumentStates.cpp
+    src/configDocumentTrim.cpp
     src/configDiff.cpp
     src/formats/actionLists.cpp
     src/formats/digest.cpp
@@ -64,6 +65,7 @@ add_library(harmony_core
     src/keyScans.cpp
     src/keyVocabulary.cpp
     src/keyMapping.cpp
+    src/macro.cpp
     src/modelMigration.cpp
     src/modelMigrationIr.cpp
     src/modelMigrationPackage.cpp

@@ -277,6 +277,29 @@ void fillPower(model::Activity& activity, const model::RemoteConfig& config, con
 }
 
 /**
+ * @brief Проверяет явные шаги запуска и переводит их в действия.
+ *
+ * Устройство должно быть в конфигурации, а команда — у этого устройства: шаг с опечаткой
+ * пульт выполнить не сможет, поэтому такой черновик не сохраняется.
+ */
+Result<std::vector<model::ActionStep>> startStepsOf(const model::RemoteConfig& config,
+                                                    const std::vector<MacroStep>& steps) {
+    for (const MacroStep& item : steps) {
+        const model::Device* device = config.findDevice(item.deviceId);
+        if (device == nullptr) {
+            return makeError(ErrorCode::NotFound, "no device %1 in a start step", {item.deviceId});
+        }
+        if (item.step.kind == StateStep::Kind::Command &&
+            device->findCommand(item.step.command) == nullptr) {
+            return makeError(ErrorCode::NotFound,
+                             "the start step uses the command “%1”, which “%2” does not have",
+                             {item.step.command, device->displayName()});
+        }
+    }
+    return actionStepsOf(steps);
+}
+
+/**
  * @brief Проверяет черновик активности и дополняет его: управление по умолчанию — первое устройство.
  * @param config Конфигурация (устройства и их команды).
  * @param draft Черновик.
@@ -440,6 +463,13 @@ Result<std::string> ConfigDocument::addActivity(const ActivityDraft& request) {
         for (const auto& [deviceId, input] : draft.inputs) {
             activity.steps.push_back(setValueStep(deviceId, "Input", input));
         }
+        if (draft.startSteps) {
+            auto extra = startStepsOf(updated, *draft.startSteps);
+            if (!extra) {
+                return std::unexpected(std::move(extra.error()));
+            }
+            activity.steps.insert(activity.steps.end(), extra->begin(), extra->end());
+        }
         fillRoles(activity, draft);
         fillPower(activity, updated, draft);
         syncActivityInputs(activity);
@@ -468,6 +498,22 @@ Result<void> ConfigDocument::updateActivity(const std::string& activityId, const
     }
     const ActivityDraft& draft = *checked;
     const auto plan = planHardButtons(config, draft);
+
+    // Явные шаги запуска: шаги убранных устройств пропадают вместе с устройством.
+    std::optional<std::vector<model::ActionStep>> explicitSteps;
+    if (draft.startSteps) {
+        std::vector<MacroStep> keptSteps;
+        for (const auto& item : *draft.startSteps) {
+            if (item.deviceId.empty() || contains(draft.devices, item.deviceId)) {
+                keptSteps.push_back(item);
+            }
+        }
+        auto checkedSteps = startStepsOf(config, keptSteps);
+        if (!checkedSteps) {
+            return std::unexpected(std::move(checkedSteps.error()));
+        }
+        explicitSteps = std::move(*checkedSteps);
+    }
 
     return detail::mutateModel(*impl_, [&](model::RemoteConfig& updated) -> Result<void> {
         model::Activity* activity = nullptr;
@@ -506,17 +552,21 @@ Result<void> ConfigDocument::updateActivity(const std::string& activityId, const
             fillHardButtons(*activity, plan);
         }
 
-        // Действия при запуске: входы — по черновику и первыми; остальные сохраняются,
-        // кроме адресованных убранным устройствам.
+        // Действия при запуске: входы — по черновику и первыми; дальше явные шаги, если
+        // пользователь их правил, иначе — прежние, кроме адресованных убранным устройствам.
         std::vector<model::ActionStep> kept;
-        for (const auto& step : activity->steps) {
-            const bool input = step.operation == "SetValue" && modelParameter(step, "State") == "Input";
-            if (input) {
-                continue;
-            }
-            const std::string deviceId = modelParameter(step, "DeviceId");
-            if (deviceId.empty() || contains(draft.devices, deviceId)) {
-                kept.push_back(step);
+        if (explicitSteps) {
+            kept = *explicitSteps;
+        } else {
+            for (const auto& step : activity->steps) {
+                const bool input = step.operation == "SetValue" && modelParameter(step, "State") == "Input";
+                if (input) {
+                    continue;
+                }
+                const std::string deviceId = modelParameter(step, "DeviceId");
+                if (deviceId.empty() || contains(draft.devices, deviceId)) {
+                    kept.push_back(step);
+                }
             }
         }
         activity->steps.clear();

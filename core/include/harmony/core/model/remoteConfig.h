@@ -146,6 +146,10 @@ struct Command {
     int controllerId = 0;             ///< <ControllerId> команды: контроллер, который её исполняет
     std::optional<SequenceRef> press; ///< Device Sequence: последовательность короткого нажатия
     std::optional<SequenceRef> hold;  ///< Device Sequence: последовательность удержания
+    /// Модели пультов, для которых команда выключена владельцем: в пакет для этой
+    /// модели она не кладётся (вместе со ссылками на неё), в пакет для других —
+    /// кладётся. Одна конфигурация на два пульта: выключение не должно ломать другой.
+    std::vector<std::string> disabledFor;
 
     [[nodiscard]] bool operator==(const Command&) const = default;
 };

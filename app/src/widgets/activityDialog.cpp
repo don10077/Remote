@@ -13,6 +13,7 @@
 #include "../modern/activityIcon.h"
 #include "../modern/remotePanel.h"
 #include "../modern/remoteView.h"
+#include "startStepsEditor.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -74,6 +75,7 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
         ? tr("Properties — %1").arg(QString::fromStdString(existing_->label))
         : tr("Add activity");
     setWindowTitle(caption);
+    setObjectName("propertiesDialog");
     setMinimumSize(720, 560);
 
     auto* title = new QLabel(caption, this);
@@ -97,6 +99,8 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
     }
     name_->setText(type_->currentText());
     auto* general = new QFormLayout;
+    general->setContentsMargins(0, 0, 0, 0);
+    general->setVerticalSpacing(10);
     general->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     general->addRow(tr("Name:"), name_);
     nameProblem_ = new QLabel(tr("Another activity already has this name: the remote shows only names."), this);
@@ -126,6 +130,8 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
     volume_ = new QComboBox(this);
     display_ = new QComboBox(this);
     auto* roles = new QFormLayout;
+    roles->setContentsMargins(0, 0, 0, 0);
+    roles->setVerticalSpacing(10);
     roles->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     roles->addRow(tr("Control:"), control_);
     roles->addRow(tr("Volume:"), volume_);
@@ -136,6 +142,8 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
 
     // --- Входы ---
     inputsForm_ = new QFormLayout;
+    inputsForm_->setContentsMargins(0, 0, 0, 0);
+    inputsForm_->setVerticalSpacing(10);
     inputsForm_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     inputsHint_ = new QLabel(tr("The ticked devices have no switchable inputs."), this);
     inputsHint_->setObjectName("pageMeta");
@@ -168,10 +176,6 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
     auto* right = new QVBoxLayout;
     right->addWidget(sectionLabel(tr("ROLES"), this));
     right->addLayout(roles);
-    right->addSpacing(6);
-    right->addWidget(sectionLabel(tr("INPUTS AT START"), this));
-    right->addLayout(inputsForm_);
-    right->addWidget(inputsHint_);
     right->addStretch(1);
     auto* columns = new QHBoxLayout;
     columns->setSpacing(20);
@@ -179,13 +183,13 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
     columns->addLayout(right, 1);
 
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 20, 24, 18);
-    layout->setSpacing(8);
+    layout->setContentsMargins(20, 18, 20, 16);
+    layout->setSpacing(12);
     layout->addWidget(title);
     auto* composition = new QWidget(this);
     auto* compositionLayout = new QVBoxLayout(composition);
-    compositionLayout->setContentsMargins(0, 0, 0, 0);
-    compositionLayout->setSpacing(8);
+    compositionLayout->setContentsMargins(16, 16, 16, 16);
+    compositionLayout->setSpacing(10);
     compositionLayout->addWidget(hint);
     compositionLayout->addSpacing(6);
     compositionLayout->addLayout(columns, 1);
@@ -193,15 +197,31 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
         compositionLayout->addWidget(reassign_);
     }
     compositionLayout->addWidget(preview_);
+    auto* tabs = new QTabWidget(this);
+    tabs->setObjectName("propertiesTabs");
+    tabs->addTab(composition, tr("Composition"));
+    // Шаги запуска: сначала переключение входов, затем остальные действия — всё на одной вкладке.
+    Macro existingSteps = existing_ != nullptr ? macroOf(existing_->steps) : Macro{};
+    std::erase_if(existingSteps, [](const MacroStep& item) {
+        return item.step.kind == StateStep::Kind::SetValue && item.step.state == "Input";
+    });
+    steps_ = new StartStepsEditor(config_, tabs);
+    auto* startPage = new QWidget(tabs);
+    auto* startLayout = new QVBoxLayout(startPage);
+    startLayout->setContentsMargins(16, 16, 16, 16);
+    startLayout->setSpacing(10);
+    startLayout->addWidget(sectionLabel(tr("INPUTS AT START"), startPage));
+    startLayout->addLayout(inputsForm_);
+    startLayout->addWidget(inputsHint_);
+    startLayout->addSpacing(6);
+    startLayout->addWidget(sectionLabel(tr("ADDITIONAL STEPS"), startPage));
+    startLayout->addWidget(steps_, 1);
+    tabs->addTab(startPage, tr("Start actions"));
     if (existing_) {
-        auto* tabs = new QTabWidget(this);
-        tabs->addTab(composition, tr("Composition"));
         parameters_ = new PropertiesEditor(document, true, existing_->id, tabs);
         tabs->addTab(parameters_, tr("Parameters"));
-        layout->addWidget(tabs, 1);
-    } else {
-        layout->addWidget(composition, 1);
     }
+    layout->addWidget(tabs, 1);
     layout->addLayout(buttons);
 
     connect(name_, &QLineEdit::textEdited, this, [this] { nameEdited_ = true; });
@@ -225,10 +245,17 @@ ActivityDialog::ActivityDialog(const ConfigDocument& document,
     }
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(create_, &QPushButton::clicked, this, &QDialog::accept);
+    connect(steps_, &StartStepsEditor::edited, this, &ActivityDialog::updatePreview);
 
     devicesChanged();
     if (existing_ != nullptr) {
         prefill(draftOf(*existing_));
+    }
+    // Шаги заполняются после того, как отмечены устройства: первый devicesChanged() ещё
+    // не знает состава активности и иначе выбросил бы все шаги.
+    steps_->setSteps(std::move(existingSteps));
+    steps_->setDevices(checkedDevices());
+    if (existing_ != nullptr) {
         initialDraft_ = draft();
         updatePreview();
     }
@@ -364,6 +391,9 @@ void ActivityDialog::devicesChanged() {
         inputs_[id] = combo;
     }
     inputsHint_->setVisible(inputs_.empty() && !ids.empty());
+    if (steps_ != nullptr) {
+        steps_->setDevices(ids);
+    }
     updatePreview();
 }
 
@@ -380,6 +410,9 @@ ActivityDraft ActivityDialog::draft() const {
         if (found != inputs_.end() && !found->second->currentData().toString().isEmpty()) {
             draft.inputs.emplace_back(id, found->second->currentData().toString().toStdString());
         }
+    }
+    if (steps_ != nullptr && steps_->changed()) {
+        draft.startSteps = steps_->steps();
     }
     return draft;
 }

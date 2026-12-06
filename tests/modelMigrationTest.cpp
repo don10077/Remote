@@ -53,7 +53,8 @@ Command sourceCommand(std::string name, int protocol, std::string code) {
                    .fromDatabase = false,
                    .controllerId = 0,
                    .press = std::nullopt,
-                   .hold = std::nullopt};
+                   .hold = std::nullopt,
+                   .disabledFor = {}};
 }
 
 /// Результат X2: ссылки цели или предупреждение, если перенести было нечего.

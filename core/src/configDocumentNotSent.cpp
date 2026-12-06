@@ -69,15 +69,4 @@ bool ConfigDocument::hasNotSent() const {
            std::ranges::any_of(config.activities, &model::Activity::notSent);
 }
 
-namespace detail {
-
-Result<std::vector<std::uint8_t>> remoteEzHex(const ConfigDocument& document,
-                                           std::string_view grantedModel) {
-    auto copy = document.activeConfiguration();
-    if (!copy) return std::unexpected(copy.error());
-    return copy->exportForRemote(grantedModel);
-}
-
-} // namespace detail
-
 } // namespace harmony

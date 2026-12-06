@@ -325,8 +325,12 @@ TEST(ModelMigrationRun, SaveReopenKeepsTargetAndBehaviour) {
     EXPECT_TRUE(carried[0].press.has_value());
     EXPECT_EQ(carried[0].press->device, 0);
     EXPECT_EQ(carried[0].press->sequence, 0);
+    EXPECT_TRUE(carried[0].hold.has_value());
+    EXPECT_EQ(carried[0].hold->sequence, 1) << "удержание идёт сразу после нажатия той же команды";
     EXPECT_TRUE(carried[1].press.has_value());
-    EXPECT_EQ(carried[1].press->sequence, 1);
+    EXPECT_EQ(carried[1].press->sequence, 2) << "чередование press/hold: 0/1, 2/3";
+    EXPECT_TRUE(carried[1].hold.has_value());
+    EXPECT_EQ(carried[1].hold->sequence, 3);
 
     for (const auto& problem : reopened->check()) {
         if (problem.severity == Problem::Severity::Error) {
