@@ -79,6 +79,8 @@ public:
     [[nodiscard]] bool mayLeave(int item) const;
     /// Элемент под координатой окна (NO_ITEM, если зоны нет) — для подсказок и тестов.
     [[nodiscard]] int itemAt(const QPointF& pos) const;
+    /// Позиция линии шапки (`1`) или подвала (`2`) фона в пикселях окна — для тестов.
+    [[nodiscard]] qreal bandLineY(int band) const;
 
     void setDrawMode(bool on);
     void setSnapping(bool on) { snapping_ = on; }

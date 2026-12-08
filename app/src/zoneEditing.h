@@ -44,6 +44,39 @@ const QStringList& screenKinds();
 /// По зоне экрана этого вида можно нажать (учитывается при поиске пересечений).
 bool isClickableScreenKind(const QString& kind);
 
+/// Тип кнопки корпуса в списке «Вид» (решение владельца 08.12): набор видов файла.
+enum class BodyType {
+    Assignable, ///< «Назначаемая кнопка»: вид `Key`
+    System,     ///< «Служебная кнопка»: виды `System`, `PagePrev`, `PageNext`
+    Screen,     ///< «Экранная кнопка»: виды `ScreenActs`, `ScreenSoft`
+};
+
+/// @return Типы кнопки корпуса в порядке показа.
+const QList<BodyType>& bodyTypes();
+/// Виды файла, которые покрывает тип; первый — главный (пишется, когда имя не подошло).
+const QStringList& bodyTypeKinds(BodyType type);
+/// @brief Тип, которому соответствует вид файла.
+/// @return nullopt — вид неизвестен (чужой файл): в списке он показывается как «Как в файле: X».
+std::optional<BodyType> typeOf(const QString& kind);
+/**
+ * @brief Вид файла по типу и имени кнопки (правило Р3а).
+ *
+ * Имя приводится к канонической форме (алиасы вроде `PageUp` → `UpArrow` находятся). Если
+ * маска видов имени пересекается с видами типа — пишется первый подходящий вид типа; если
+ * пересечение пустое или имени в словаре нет — главный вид типа. Имя сохраняется каким есть.
+ * @param type Тип, выбранный пользователем.
+ * @param name Идентификатор кнопки.
+ * @param current Текущий вид зоны: возвращается как есть, если у типа нет видов.
+ */
+QString kindFor(BodyType type, const QString& name, const QString& current);
+/// Имена словаря для подсказки `id`: имена всех видов типа, без повторов, в порядке словаря.
+QStringList typeKeyNames(BodyType type);
+/// Данные элемента списка «Вид» для типа: отличимы от видов файла.
+QString bodyTypeData(BodyType type);
+/// @brief Тип из данных элемента списка «Вид».
+/// @return nullopt — данные не тип («Как в файле: X» или вид экрана).
+std::optional<BodyType> bodyTypeFromData(const QString& data);
+
 /// Замечание проверки.
 struct Issue {
     enum class Level { Error, Warning };

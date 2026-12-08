@@ -8,21 +8,34 @@
 
 #include "../zoneEditing.h"
 
+#include "zoneEditorDialog.h"
+
 #include "harmony/core/screenRoles.h"
 
+#include <QCheckBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QSignalBlocker>
+#include <QStyle>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMouseEvent>
 #include <QList>
 #include <QRectF>
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <QUndoCommand>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace harmony::app::zoneEditorDetail {
 
@@ -35,6 +48,32 @@ inline const std::array<ScreenRole, 6>& screenRoles() {
 inline QString roleText(std::string_view value) {
     return QString::fromUtf8(QByteArray::fromStdString(std::string(value)));
 }
+
+/**
+ * @brief Команда истории для регионов profile.json (UI6 п. 5).
+ *
+ * `StateCommand` хранит только зоны слоя, а правки `display.regions` / `screen.regions`
+ * (включая перенос v1-полосы и снятие флажка «свой») отменяются этой командой: она применяет
+ * набор точечных правок одной записью файла — redo пишет `after`, undo возвращает `before`.
+ * Запись немедленная, как у других полей экрана (`modifyRemote`).
+ */
+class RegionCommand final : public QUndoCommand {
+public:
+    RegionCommand(ZoneEditorDialog* dialog, QString screenId, QList<ZoneEditorDialog::RegionChange> before,
+                  QList<ZoneEditorDialog::RegionChange> after, const QString& text)
+        : dialog_(dialog), screenId_(std::move(screenId)), before_(std::move(before)), after_(std::move(after)) {
+        setText(text);
+    }
+
+    void undo() override { dialog_->applyRegionChanges(screenId_, before_, QString()); }
+    void redo() override { dialog_->applyRegionChanges(screenId_, after_, QString()); }
+
+private:
+    ZoneEditorDialog* dialog_;
+    QString screenId_;
+    QList<ZoneEditorDialog::RegionChange> before_;
+    QList<ZoneEditorDialog::RegionChange> after_;
+};
 
 /// Служебный элемент экрана: ячейка `ScreenLabel` с одним из этих id; первый id — для новой ячейки.
 struct ServiceItem {
@@ -53,6 +92,133 @@ inline const QList<ServiceItem>& serviceItems() {
     return items;
 }
 
+/**
+ * @brief Сворачиваемая группа («аккордеон», решение владельца 08.12.2026).
+ *
+ * Карточка QGroupBox со своей строкой заголовка: стрелка (▼ открыта, ▶ закрыта) и подпись,
+ * справа — слот для дополнительных контролов (`setHeaderWidget`): галочки «своя шапка/подвал»
+ * и флажки служебных надписей доступны без раскрытия группы (решение владельца 08.12.2026:
+ * раскрывать список ради галочки нельзя). Щелчок по заголовку сворачивает и разворачивает;
+ * щелчок по контролам заголовка группе не достаётся.
+ *
+ * Свёрнутая группа показывает только заголовок: рамка карточки снимается свойством
+ * `collapsed` (правила в modern.qss), поэтому под подписью не висит пустая рамка.
+ */
+class AccordionGroup : public QGroupBox {
+    Q_OBJECT
+public:
+    explicit AccordionGroup(const QString& title, QWidget* parent = nullptr)
+        : QGroupBox(parent), baseTitle_(title) {
+        setProperty("accordion", true);
+        auto* outer = new QVBoxLayout(this);
+        outer->setContentsMargins(10, 4, 10, 8);
+        outer->setSpacing(0);
+        header_ = new QWidget(this);
+        // Фон строки заголовка чуть темнее страницы (владелец 08.12.2026: «у заголовков
+        // фон темнее»). WA_StyledBackground — без него QWidget игнорирует background из QSS.
+        header_->setObjectName(QStringLiteral("accordionHeader"));
+        header_->setAttribute(Qt::WA_StyledBackground, true);
+        headerRow_ = new QHBoxLayout(header_);
+        headerRow_->setContentsMargins(0, 0, 0, 0);
+        headerRow_->setSpacing(6);
+        // Чекбокса раскрытия нет (решение владельца 08.12.2026): чекбоксы в заголовке —
+        // только для настроек («своя шапка», служебные надписи); раскрытие — щелчком
+        // по строке заголовка.
+        toggle_ = new QLabel(header_);
+        // Политика Preferred (не Ignored): Ignored сжимает подпись до нулевой ширины и
+        // заголовок группы становится невидимым (проверено снапшотом 08.12.2026).
+        toggle_->setCursor(Qt::PointingHandCursor);
+        toggle_->setText(baseTitle_);
+        // Заголовок раздела чуть темнее и жирнее остального текста (владелец 08.12.2026).
+        QFont titleFont = toggle_->font();
+        titleFont.setBold(true);
+        toggle_->setFont(titleFont);
+        // Группа не растягивается по высоте вкладки: свёрнутая — только строка заголовка,
+        // раскрытая — высота полей (иначе чекбоксы заголовка плывут по пустой панели).
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        headerRow_->addWidget(toggle_);
+        headerRow_->addStretch(1);
+        headerSlot_ = new QWidget(header_);
+        auto* slotRow = new QHBoxLayout(headerSlot_);
+        slotRow->setContentsMargins(0, 0, 0, 0);
+        slotRow->setSpacing(8);
+        headerRow_->addWidget(headerSlot_);
+        outer->addWidget(header_);
+        content_ = new QWidget(this);
+        form_ = new QFormLayout(content_);
+        form_->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+        form_->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        form_->setHorizontalSpacing(8);
+        form_->setVerticalSpacing(6);
+        form_->setContentsMargins(0, 4, 0, 0);
+        outer->addWidget(content_);
+        setExpanded(false);
+    }
+
+    /// Форма внутри группы: поля добавляются в неё, как в обычный QGroupBox.
+    [[nodiscard]] QFormLayout* form() const { return form_; }
+
+    /// Дополнительные контролы заголовка (галочки): видны и работают без раскрытия группы.
+    void setHeaderWidget(QWidget* widget) {
+        static_cast<QHBoxLayout*>(headerSlot_->layout())->addWidget(widget);
+    }
+
+    /// Убрать подпись группы из заголовка (решение владельца 08.12.2026: для «Шапки»/«Подвала»
+    /// одна надпись — текст чекбокса «Своя шапка/подвал на этом экране», без дубля).
+    /// Чекбоксы при этом встают слева, где раньше была подпись (вопрос владельца 08.12.2026).
+    void setShowTitle(bool on) {
+        toggle_->setVisible(on);
+        if (!on) {
+            const int idx = headerRow_->indexOf(headerSlot_);
+            if (idx != 0) {
+                headerRow_->removeWidget(headerSlot_);
+                headerRow_->insertWidget(0, headerSlot_);
+            }
+        }
+    }
+
+    /// Щелчок по строке заголовка сворачивает/разворачивает группу; для групп, которые
+    /// открывает только свой чекбокс, выключается (иначе щелчок открыл бы пустую карточку).
+    void setClickExpands(bool on) {
+        clickExpands_ = on;
+    }
+
+    void setExpanded(bool on) {
+        expanded_ = on;
+        content_->setVisible(on);
+        // Стиль карточки снимается в свёрнутом виде: свойство требует повторной отрисовки.
+        setProperty("collapsed", !on);
+        style()->unpolish(this);
+        style()->polish(this);
+    }
+
+    [[nodiscard]] bool isExpanded() const { return expanded_; }
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override {
+        // Сворачивает только строка заголовка; клики по её контролам до группы не доходят
+        // (контролы — дети и сами получают mouse-события).
+        if (clickExpands_ && event->button() == Qt::LeftButton &&
+            event->position().y() <= header_->y() + header_->height()) {
+            setExpanded(!expanded_);
+            event->accept();
+            return;
+        }
+        QGroupBox::mousePressEvent(event);
+    }
+
+private:
+    QString baseTitle_;
+    bool clickExpands_ = true;
+    QHBoxLayout* headerRow_ = nullptr;
+    QWidget* header_ = nullptr;
+    QLabel* toggle_ = nullptr;
+    QWidget* headerSlot_ = nullptr;
+    QWidget* content_ = nullptr;
+    QFormLayout* form_ = nullptr;
+    bool expanded_ = false;
+};
+
 /// Значение по пути ключей; Undefined — ключа нет.
 inline QJsonValue valueAt(const QJsonObject& object, const QStringList& keys) {
     QJsonValue value = object;
@@ -60,8 +226,32 @@ inline QJsonValue valueAt(const QJsonObject& object, const QStringList& keys) {
     return value;
 }
 
+/// Записать значение по пути ключей; Undefined — удалить ключ, опустевшие объекты на пути тоже.
+inline void setValueAt(QJsonObject& object, const QStringList& keys, const QJsonValue& value) {
+    if (keys.isEmpty()) return;
+    if (keys.size() == 1) {
+        if (value.isUndefined()) object.remove(keys.first());
+        else object.insert(keys.first(), value);
+        return;
+    }
+    QJsonObject child = object.value(keys.first()).toObject();
+    setValueAt(child, keys.mid(1), value);
+    if (child.isEmpty()) object.remove(keys.first());
+    else object.insert(keys.first(), child);
+}
+
 /// Значение из списка констант ядра как QString.
 inline QString fromView(std::string_view value) { return QString::fromLatin1(value.data(), static_cast<qsizetype>(value.size())); }
+
+/// Прежнее имя поля «Плитки» слоя «Зоны» (UI7): имена сохранены, чтобы тесты и снимки
+/// UI3–UI5 не потеряли поля; для новых ключей — пусто.
+inline QString tileFieldName(const QString& key) {
+    if (key == QLatin1String("color")) return QStringLiteral("zoneColor");
+    if (key == QLatin1String("border")) return QStringLiteral("zoneBorder");
+    if (key == QLatin1String("textColor")) return QStringLiteral("zoneTextColor");
+    if (key == QLatin1String("image")) return QStringLiteral("zoneCellImage");
+    return QString();
+}
 
 /// Зона — плитка экрана (а не заголовок, боковая кнопка или панель).
 inline bool isSlot(const QJsonObject& zone) {

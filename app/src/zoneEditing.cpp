@@ -294,6 +294,76 @@ bool isClickableScreenKind(const QString& kind) {
     return kind == "ScreenSlot" || kind == "ScreenKey" || kind == "ScreenSide";
 }
 
+const QList<BodyType>& bodyTypes() {
+    static const QList<BodyType> types{BodyType::Assignable, BodyType::System, BodyType::Screen};
+    return types;
+}
+
+const QStringList& bodyTypeKinds(BodyType type) {
+    // Видов файла больше, чем типов в интерфейсе (шесть видов — три типа, решение 08.12);
+    // главный вид — первый: пишется, когда имя кнопки не подошло ни к одному виду типа.
+    static const QStringList assignable{"Key"};
+    static const QStringList system{"System", "PagePrev", "PageNext"};
+    static const QStringList screen{"ScreenActs", "ScreenSoft"};
+    switch (type) {
+        case BodyType::Assignable: return assignable;
+        case BodyType::System: return system;
+        case BodyType::Screen: return screen;
+    }
+    return assignable;
+}
+
+std::optional<BodyType> typeOf(const QString& kind) {
+    for (const auto type : bodyTypes())
+        if (bodyTypeKinds(type).contains(kind)) return type;
+    return std::nullopt;
+}
+
+QString kindFor(BodyType type, const QString& name, const QString& current) {
+    const QStringList& kinds = bodyTypeKinds(type);
+    if (kinds.isEmpty()) return current;
+    // Алиасы (`PageUp` → `UpArrow`) приводятся к канону: `keyInfo()` их не находит.
+    // Строка живёт до конца функции: `canonicalKeyName()` для канонического имени
+    // возвращает view именно в неё.
+    const std::string nameUtf8 = name.toStdString();
+    const auto canonical = harmony::canonicalKeyName(nameUtf8);
+    if (canonical) {
+        const auto* info = harmony::keyInfo(*canonical);
+        for (const QString& kind : kinds) {
+            const auto physical = harmony::physicalKind(kind.toStdString());
+            if (physical && (info->kinds & static_cast<unsigned>(*physical))) return kind;
+        }
+    }
+    return kinds.first();
+}
+
+QStringList typeKeyNames(BodyType type) {
+    QStringList names;
+    for (const QString& kind : bodyTypeKinds(type)) {
+        const auto physical = harmony::physicalKind(kind.toStdString());
+        if (!physical) continue;
+        for (const auto name : harmony::keyNamesForKind(*physical))
+            names.append(QString::fromUtf8(name.data(), static_cast<int>(name.size())));
+    }
+    names.removeDuplicates();
+    return names;
+}
+
+QString bodyTypeData(BodyType type) {
+    switch (type) {
+        case BodyType::Assignable: return QStringLiteral("type:assignable");
+        case BodyType::System: return QStringLiteral("type:system");
+        case BodyType::Screen: return QStringLiteral("type:screen");
+    }
+    return QStringLiteral("type:assignable");
+}
+
+std::optional<BodyType> bodyTypeFromData(const QString& data) {
+    for (const auto type : bodyTypes())
+        if (bodyTypeData(type) == data) return type;
+    return std::nullopt;
+}
+
 qreal round2(qreal value) { return std::round(value * 100.0) / 100.0; }
 
 QRectF rectOf(const QJsonObject& zone) {

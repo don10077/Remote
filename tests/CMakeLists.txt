@@ -222,6 +222,7 @@ if(HARMONY_BUILD_APP)
     )
     file(GLOB guiActivityIcons CONFIGURE_DEPENDS
          "${PROJECT_SOURCE_DIR}/app/resources/activity_icons/*.png"
+         "${PROJECT_SOURCE_DIR}/app/resources/device_icons/*.png"
          "${PROJECT_SOURCE_DIR}/app/resources/theme/*")
     qt_add_resources(harmony_gui_tests "remote_test_resources"
         PREFIX "/res"

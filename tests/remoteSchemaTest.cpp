@@ -182,6 +182,22 @@ TEST(RemoteSchema, TextAlignIsTakenFromTheFirstLevelAndDefaultsToCenter) {
               Qt::AlignHCenter | Qt::AlignVCenter);
 }
 
+TEST(RemoteSchema, GroupTextStylesYieldToCenterAndWrapForTilesWithoutIcon) {
+    // Группа 900 записана для плиток «значок+текст»: влево и одна строка.
+    const auto remote = QJsonObject{{"id", "900"}};
+    const auto withIcon = resolveCellStyle(QJsonObject(), QJsonObject(), remote, true);
+    EXPECT_EQ(withIcon.textAlign, Qt::AlignLeft | Qt::AlignVCenter);
+    EXPECT_EQ(withIcon.textLines, 1);
+
+    // Плитка без значка: по центру и с переносом — группа не прижимает подпись
+    // (решение владельца 08.12); прямые ключи уровня ячейки остаются главнее.
+    const auto withoutIcon = resolveCellStyle(QJsonObject(), QJsonObject(), remote, false);
+    EXPECT_EQ(withoutIcon.textAlign, Qt::AlignHCenter | Qt::AlignVCenter);
+    EXPECT_EQ(withoutIcon.textLines, kDefaultTextLines);
+    EXPECT_EQ(resolveCellStyle(level("textAlign", kAlignLeft), QJsonObject(), remote, false).textAlign,
+              Qt::AlignLeft | Qt::AlignVCenter);
+}
+
 TEST(RemoteSchema, TextWeightIsTakenFromTheFirstLevelAndDefaultsToBold) {
     const auto cell = level("textWeight", kWeightNormal);
     const auto screen = screenWith(level("textWeight", kWeightBold));
@@ -860,5 +876,69 @@ TEST(RemoteSchema, FontSizeComesFromTheGroupRatioWhenDataHasNoNumber) {
 
     // Модели вне групп — встроенная доля 0.22 (решение программы, не измерение): 13 px.
     EXPECT_EQ(resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject()).textPixels(60), 13);
+}
+
+// UI6 п. 4 (правило C5): наведение единой схемы при сохранении редактора.
+TEST(RemoteSchema, MoveBackgroundBandsTurnsV1BandsIntoRegions) {
+    const QJsonObject header{
+        {"height", 50.0}, {"color", "#112233"}, {"image", "sprites/head.png"}};
+    const QJsonObject footer{{"height", 24.0}};
+    auto screen = [](const QJsonObject& band) {
+        return QJsonObject{{"id", QStringLiteral("test")},
+                           {"background",
+                            QJsonObject{{"header", band}, {"footer", QJsonObject{{"height", 24.0}}}}}};
+    };
+    QJsonObject remote{{"screens", QJsonArray{screen(header), screen(header)}}};
+
+    EXPECT_TRUE(moveBackgroundBands(remote)) << "полосы v1 есть — наведение обязано что-то сделать";
+    const auto screens = remote.value("screens").toArray();
+    for (int i = 0; i < screens.size(); ++i) {
+        const auto value = screens[i].toObject();
+        const auto regions = value.value("regions").toObject();
+        const auto background = value.value("background").toObject();
+        // Объект полосы перенесён как есть, у шапки добавлен `pinned` (правило C5).
+        EXPECT_EQ(regions.value("header").toObject().value("height").toDouble(), 50.0);
+        EXPECT_EQ(regions.value("header").toObject().value("color").toString(), "#112233");
+        EXPECT_EQ(regions.value("header").toObject().value("image").toString(), "sprites/head.png");
+        EXPECT_TRUE(regions.value("header").toObject().value("pinned").toBool());
+        EXPECT_EQ(regions.value("footer").toObject().value("height").toDouble(), 24.0);
+        EXPECT_FALSE(background.contains("header"));
+        EXPECT_FALSE(background.contains("footer"));
+    }
+    // Повторное наведение ничего не находит.
+    EXPECT_FALSE(moveBackgroundBands(remote));
+}
+
+// UI6 п. 4 (правило C5): одинаковые регионы всех экранов поднимаются в `display.regions`.
+TEST(RemoteSchema, HoistCommonRegionsMovesIdenticalBandsToTheRemote) {
+    const QJsonObject header{{"height", 50.0}, {"color", "#000000"}};
+    const QJsonObject footer{{"height", 24.0}};
+    auto screen = [](const QJsonObject& headerRegion, const QJsonObject& footerRegion) {
+        return QJsonObject{{"id", QStringLiteral("test")},
+                           {"regions", QJsonObject{{"header", headerRegion}, {"footer", footerRegion}}}};
+    };
+
+    // Один экран не поднимает: «общим» регион может быть только у нескольких экранов.
+    QJsonObject single{{"screens", QJsonArray{screen(header, footer)}}};
+    EXPECT_FALSE(hoistCommonRegions(single));
+    EXPECT_TRUE(single.value("display").toObject().value("regions").toObject().isEmpty());
+
+    // Разные шапки не поднимаются, одинаковый подвал — поднимается.
+    QJsonObject different{{"screens",
+                           QJsonArray{screen(header, footer),
+                                      screen(QJsonObject{{"height", 60.0}, {"color", "#000000"}}, footer)}}};
+    EXPECT_TRUE(hoistCommonRegions(different));
+    const auto lifted = different.value("display").toObject().value("regions").toObject();
+    EXPECT_FALSE(lifted.contains("header")) << "разные шапки не могут стать общим регионом";
+    EXPECT_EQ(lifted.value("footer").toObject().value("height").toDouble(), 24.0);
+    for (const auto& value : different.value("screens").toArray())
+        EXPECT_FALSE(value.toObject().value("regions").toObject().contains("footer"));
+
+    // Одинаковые шапка и подвал у всех экранов поднимаются оба.
+    QJsonObject same{{"screens", QJsonArray{screen(header, footer), screen(header, footer)}}};
+    EXPECT_TRUE(hoistCommonRegions(same));
+    const auto both = same.value("display").toObject().value("regions").toObject();
+    EXPECT_EQ(both.value("header").toObject(), header);
+    EXPECT_EQ(both.value("footer").toObject(), footer);
 }
 

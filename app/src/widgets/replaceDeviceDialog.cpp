@@ -6,6 +6,7 @@
 #include "replaceDeviceDialog.h"
 
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../labels.h"
 #include "../modern/activityIcon.h"
 
@@ -50,7 +51,8 @@ ReplaceDeviceDialog::ReplaceDeviceDialog(const ConfigDocument& document, const s
     target_ = new QComboBox(this);
     for (const auto& device : config.devices) {
         if (device.id != deviceId) {
-            target_->addItem(icons::deviceType(device.type), QString::fromStdString(device.displayName()),
+            target_->addItem(deviceIcon(QString::fromStdString(device.type)),
+                             QString::fromStdString(device.displayName()),
                              QString::fromStdString(device.id));
         }
     }

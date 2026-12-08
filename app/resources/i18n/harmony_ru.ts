@@ -370,6 +370,7 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/mainWindow.cpp" />
+      <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
       <source>%1: %2</source>
       <translation>%1: %2</translation>
     </message>
@@ -856,14 +857,9 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>шаг запуска шлёт «%1», а у «%2» такой команды нет</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>A tile picture replaces the fill colour and border of this tile.</source>
       <translation>Картинка плитки заменяет заливку и рамку этой плитки.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>A tile picture replaces the tile colour and border of the remote.</source>
-      <translation>Картинка плитки заменяет цвет и рамку плиток пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -923,11 +919,6 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
       <source>Activities changed: %1.</source>
       <translation>Изменено активностей: %1.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Activities screen</source>
-      <translation>Экран действий</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -1576,6 +1567,11 @@ Add a device?</source>
       <translation>То же для удерживаемой кнопки. Обычно 50.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>As in file: %1</source>
+      <translation>Как в файле: %1</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>As in the system</source>
       <translation>Как в системе</translation>
@@ -1696,6 +1692,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Back</source>
       <translation>Назад</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Background</source>
+      <translation>Фон</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -1821,12 +1822,17 @@ Add a device?</source>
       <translation>Жирный текст</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Border colour of the tiles, like #2a6fdb. Empty: the built-in border.</source>
+      <translation>Цвет рамки плиток, например #2a6fdb. Пусто: встроенная рамка.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Border colour of this tile, like #2a6fdb. Empty: the border common to the screen.</source>
       <translation>Цвет рамки этой плитки, например #2a6fdb. Пусто: рамка, общая для экрана.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Border:</source>
       <translation>Рамка:</translation>
     </message>
@@ -1845,6 +1851,7 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Browse…</source>
       <translation>Выбрать…</translation>
     </message>
@@ -2014,6 +2021,11 @@ Add a device?</source>
       <translation>Невозможно записать команду %1 устройства %2</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Caption:</source>
+      <translation>Подпись:</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Cassette</source>
       <translation>Аудиокассета</translation>
@@ -2050,6 +2062,11 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Cell content</source>
+      <translation>Содержимое ячейки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Center</source>
       <translation>По центру</translation>
     </message>
@@ -2070,8 +2087,23 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Change caption</source>
+      <translation>Изменить подпись</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Change corner radius</source>
       <translation>Изменить радиус скругления</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Change footer</source>
+      <translation>Изменить подвал</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Change header</source>
+      <translation>Изменить шапку</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -2117,6 +2149,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Change tile grid</source>
       <translation>Изменить сетку плиток</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Change tile style</source>
+      <translation>Изменить оформление плитки</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -2366,14 +2403,14 @@ Add a device?</source>
       <translation>Цвет надписей на экране: заголовок, страница, часы, батарея и названия кнопок у экрана. Для светлой шапки на картинке фона выберите тёмный цвет.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Colour of the text on this button or tile. Empty: the colour common to the screen.</source>
       <translation>Цвет текста этой кнопки или плитки. Пусто: цвет, общий для экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Colours</source>
-      <translation>Цвета</translation>
+      <source>Colour:</source>
+      <translation>Цвет:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2543,11 +2580,6 @@ Add a device?</source>
       <location filename="../../../core/src/configDiff.cpp" />
       <source>commands removed: %1 and %2 more</source>
       <translation>удалены команды: %1 и ещё %2</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Commands screen</source>
-      <translation>Экран команд</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -2840,14 +2872,14 @@ Add a device?</source>
       <translation>Соединение:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Contain</source>
+      <translation>Уместить</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>container checksum</source>
       <translation>сумма контейнера</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Content</source>
-      <translation>Содержимое</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -3235,6 +3267,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/versionStore.cpp" />
       <source>could not write the file: %1</source>
       <translation>не удалось записать файл: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Cover</source>
+      <translation>Закрыть</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
@@ -3863,6 +3900,11 @@ Copy saved: %2</source>
       <translation>Изменить «%1»</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>Edited as text</source>
+      <translation>правится как текст</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Editing:</source>
       <translation>Редактируем:</translation>
@@ -4131,12 +4173,17 @@ Copy saved: %2</source>
       <translation>Сюда скачиваются файлы, отсюда они индексируются. Подойдёт и папка с уже скачанными файлами (сжатыми .gz или распакованными).</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Fill colour of the tiles, like #2a6fdb. Empty: the built-in colour.</source>
+      <translation>Цвет заливки плиток, например #2a6fdb. Пусто: встроенный цвет.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen.</source>
       <translation>Цвет заливки этой кнопки или плитки, например #2a6fdb. Пусто: общий цвет экрана.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Fill colour:</source>
       <translation>Заливка:</translation>
     </message>
@@ -4190,6 +4237,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <source>Firmware icon; preview unavailable.</source>
       <translation>Значок прошивки; изображение для предпросмотра отсутствует.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Fit picture:</source>
+      <translation>Вписать картинку:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -4246,6 +4298,12 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
       <source>Folder</source>
       <translation>Папка</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Footer</source>
+      <translation>Подвал</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -4525,6 +4583,12 @@ Copy saved: %2</source>
       <translation>Есть предустановки</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Header</source>
+      <translation>Шапка</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Header picture:</source>
       <translation>Картинка шапки:</translation>
@@ -4543,6 +4607,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Height in screen units. The zone stays in place when tiles scroll.</source>
       <translation>Высота в экранных единицах. Зона остаётся на месте при прокрутке плиток.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Height:</source>
+      <translation>Высота:</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/helpDialog.cpp" />
@@ -4601,8 +4670,8 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Hide %1</source>
-      <translation>Скрыть: %1</translation>
+      <source>Hide %1 on this screen</source>
+      <translation>Убрать %1 на этом экране</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -4783,6 +4852,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>How the screen panel is drawn when the screen has no pictures; its colour is set on the Screens tab.</source>
       <translation>Как рисуется панель на экране без картинок; её цвет задаётся на вкладке «Экраны».</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>How the tile picture fits the tile: stretch to the tile, contain the whole picture, or cover, cropping the excess.</source>
+      <translation>Как картинка вписывается в плитку: растянуть по плитке, уместить картинку целиком или закрыть, обрезав лишнее.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -5437,6 +5511,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Сделать устройство неактивным</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Makes every text on the remote bold: button names, screen labels, title and clock. This is the thickness of the one shared font, not of a single button.</source>
+      <translation>Делает жирным весь текст пульта: названия кнопок, надписи экранов, заголовок и часы. Это толщина общего шрифта пульта, а не одной кнопки.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
       <source>Manual command</source>
@@ -5626,8 +5705,8 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Move %1 on the screen to where it should be shown.</source>
-      <translation>Перетащите элемент «%1» на экране туда, где он должен быть.</translation>
+      <source>Move %1</source>
+      <translation>Переместить %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -5799,7 +5878,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Next page</source>
       <translation>Следующая страница</translation>
     </message>
@@ -6046,6 +6124,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>none</source>
       <translation>нет</translation>
     </message>
@@ -6073,6 +6152,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/mainWindowImport.cpp" />
       <source>not converted: %1</source>
       <translation>не преобразовано: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <source>Not described</source>
+      <translation>Не описано</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -6268,6 +6352,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Вкл:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>On: the fields below write the footer of this screen (screen.regions.footer). Off: the screen takes the footer of the remote.</source>
+      <translation>Включено: поля ниже пишут подвал этого экрана (screen.regions.footer). Выключено: экран берёт подвал с пульта.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>On: the fields below write the header of this screen (screen.regions.header). Off: the screen takes the header of the remote.</source>
+      <translation>Включено: поля ниже пишут шапку этого экрана (screen.regions.header). Выключено: экран берёт шапку с пульта.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
       <source>One button switches on and off</source>
       <translation>Одна кнопка включает и выключает</translation>
@@ -6291,11 +6385,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>One text size for the whole remote. Empty (auto): the size is fitted to each cell.</source>
       <translation>Один размер текста на весь пульт. Пусто (авто): размер подбирается под каждую ячейку.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>One text weight for the whole remote.</source>
-      <translation>Одна насыщенность текста на весь пульт.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
@@ -6492,6 +6581,26 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Своя команда, например Netflix</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Own footer off</source>
+      <translation>Своего подвала нет</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Own footer on this screen</source>
+      <translation>Свой подвал на этом экране</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Own header off</source>
+      <translation>Своей шапки нет</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Own header on this screen</source>
+      <translation>Своя шапка на этом экране</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Own tile area for this screen</source>
@@ -6663,6 +6772,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Pick…</source>
       <translation>Выбрать…</translation>
     </message>
@@ -6678,6 +6788,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Picture:</source>
       <translation>Изображение:</translation>
     </message>
@@ -6690,6 +6801,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Pictures (*.png *.svg)</source>
       <translation>Картинки (*.png *.svg)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Pinned</source>
+      <translation>Закреплена</translation>
     </message>
     <message>
       <location filename="../../../app/src/linuxUsbSetup.cpp" />
@@ -6740,6 +6856,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Position and size:</source>
       <translation>Границы:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Position on this screen, in screen units.</source>
+      <translation>Положение на этом экране, в единицах экрана.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Position:</source>
+      <translation>Положение:</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
@@ -6886,7 +7012,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Previous page</source>
       <translation>Предыдущая страница</translation>
     </message>
@@ -7617,8 +7742,19 @@ Their buttons and start steps in this activity, including input switching, will 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Remove the key from this cell: the value then comes from the screen, the remote, or the default.</source>
       <translation>Убрать ключ из этой ячейки: тогда значение берётся с экрана, с пульта или по умолчанию.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Remove the key from this level: the value then comes from the level above or the default.</source>
+      <translation>Убрать ключ с этого уровня: тогда значение берётся с уровня выше или по умолчанию.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Remove the text from this cell.</source>
+      <translation>Убрать текст из этой ячейки.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -7730,6 +7866,7 @@ Their buttons and start steps in this activity, including input switching, will 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Reset</source>
       <translation>Сбросить</translation>
     </message>
@@ -7752,6 +7889,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Reset tile content</source>
       <translation>Сбросить содержимое плитки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Reset tile style</source>
+      <translation>Сбросить оформление плитки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
@@ -7997,6 +8139,7 @@ The remote was not changed. You can send this file to the developers.</source>
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Screen</source>
       <translation>Экран</translation>
     </message>
@@ -8025,7 +8168,7 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Screen button</source>
-      <translation>Кнопка на экране</translation>
+      <translation>Экранная кнопка</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
@@ -8074,7 +8217,7 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Оформление экрана</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Screen default</source>
       <translation>Цвет экрана по умолчанию</translation>
     </message>
@@ -8092,11 +8235,6 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Screen panel</source>
       <translation>Панель экрана</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Screen parameters</source>
-      <translation>Параметры экрана</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
@@ -8226,6 +8364,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Служебные</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Service labels</source>
+      <translation>Служебные надписи</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Set up USB</source>
       <translation>Настроить USB</translation>
@@ -8343,8 +8486,8 @@ The remote was not changed. You can send this file to the developers.</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Show %1</source>
-      <translation>Показать: %1</translation>
+      <source>Show %1 on this screen</source>
+      <translation>Показать %1 на этом экране</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -8355,11 +8498,6 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Show help prompts</source>
       <translation>Показывать подсказки</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Show on the screen:</source>
-      <translation>Показывать на экране:</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -8430,6 +8568,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>Signal received: %1</source>
       <translation>Принят сигнал: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Size on this screen, in screen units.</source>
+      <translation>Размер на этом экране, в единицах экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -8572,6 +8715,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>сигналом: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
+      <source>Stretch</source>
+      <translation>Растянуть</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>Support on DonationAlerts</source>
       <translation>Поддержать на DonationAlerts</translation>
@@ -8673,6 +8821,7 @@ Translate the strings and restart the program — the language will appear in th
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Text colour:</source>
       <translation>Цвет надписей:</translation>
     </message>
@@ -8720,6 +8869,11 @@ Translate the strings and restart the program — the language will appear in th
       <location filename="../../../core/src/formats/ezhex.cpp" />
       <source>the .EZHex header is corrupt: no &lt;BINARYDATASIZE&gt; or &lt;CHECKSUM&gt;</source>
       <translation>заголовок .EZHex испорчен: нет &lt;BINARYDATASIZE&gt; или &lt;CHECKSUM&gt;</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>The `pinned` flag of the regions schema (SCHEMA.md); the renderer does not use it yet.</source>
+      <translation>Флаг `pinned` схемы регионов (SCHEMA.md); рендер его пока не использует.</translation>
     </message>
     <message>
       <location filename="../../../core/src/configDocumentCheck.cpp" />
@@ -9137,6 +9291,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Имя файла должно быть harmony_&lt;код&gt;.ts, например harmony_de.ts.</translation>
     </message>
     <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the FTP reply is not understood: %1</source>
+      <translation>Пульт не разобрал ответ FTP: %1</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/irdb/protocolLibrary.cpp" />
       <source>the generated protocol command does not match the database code</source>
       <translation>собранная команда протокола не совпадает с кодом из базы</translation>
@@ -9390,6 +9549,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>кнопка шлёт «%1», а у устройства такой команды нет</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>The label is added to this screen; unchecking removes it from this screen only.</source>
+      <translation>Надпись добавляется на этот экран; снятие флажка убирает её только с этого экрана.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/copyButtonsDialog.cpp" />
       <source>The layout:</source>
       <translation>Раскладку:</translation>
@@ -9470,6 +9634,16 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the package base names no catalog model (skin %1): a snapshot of the target remote is required</source>
       <translation>основа пакета не называет модель каталога (skin %1): нужен снимок целевого пульта</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the passive answer has no address: %1</source>
+      <translation>В пассивном ответе нет адреса: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the passive answer is not understood: %1</source>
+      <translation>Пульт не разобрал пассивный ответ: %1</translation>
     </message>
     <message>
       <location filename="../../../core/src/modelMigrationIr.cpp" />
@@ -9598,6 +9772,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>На пульте уже эта конфигурация</translation>
     </message>
     <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote answered %1 to «%2»</source>
+      <translation>Пульт ответил %1 на «%2»</translation>
+    </message>
+    <message>
       <location filename="../../../transport/src/usbNetLink.cpp" />
       <source>the remote answered a different command (expected %1)</source>
       <translation>пульт ответил не на ту команду (ждали %1)</translation>
@@ -9669,13 +9848,18 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
-      <source>The remote changes its behaviour by these settings. Hover a name to see what it does. “Not set” removes the setting from the file: the remote then uses its own default.</source>
-      <translation>По этим настройкам пульт меняет поведение. Наведите на название — появится пояснение. «Не задано» убирает настройку из файла: пульт возьмёт своё значение по умолчанию.</translation>
+      <source>The remote changes its behaviour by these settings. Each name has its description underneath. “Not set” removes the setting from the file: the remote then uses its own default.</source>
+      <translation>По этим настройкам пульт меняет поведение. Под названием — описание параметра. «Не задано» убирает настройку из файла: пульт возьмёт своё значение по умолчанию.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>The remote chooses its built-in icon from the device type.</source>
       <translation>Пульт выбирает встроенный значок по типу устройства.</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote closed the FTP connection</source>
+      <translation>Пульт закрыл FTP-соединение</translation>
     </message>
     <message>
       <location filename="../../../transport/src/winUsbChannel.cpp" />
@@ -9726,6 +9910,21 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../transport/src/remoteServices.cpp" />
       <source>the remote did not confirm the setting %1</source>
       <translation>пульт не подтвердил настройку %1</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote did not confirm the transfer end</source>
+      <translation>Пульт не подтвердил конец передачи</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote did not greet on FTP: %1</source>
+      <translation>Пульт не поздоровался по FTP: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote did not open the file for reading</source>
+      <translation>Пульт не открыл файл для чтения</translation>
     </message>
     <message>
       <location filename="../../../transport/src/usbNetLink.cpp" />
@@ -9811,6 +10010,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../transport/src/fileProtocolReader.cpp" />
       <source>The remote refused %1 (the answer carries %2)</source>
       <translation>Пульт отказал в %1 (ответ содержит %2)</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote refused binary mode</source>
+      <translation>Пульт отклонил бинарный режим</translation>
     </message>
     <message>
       <location filename="../../../transport/src/remoteServices.cpp" />
@@ -9911,6 +10115,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/writePreviewDialog.cpp" />
       <source>The remote's current configuration is saved: %1</source>
       <translation>Текущая конфигурация пульта сохранена: %1</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote's FTP server refused both accounts</source>
+      <translation>FTP-сервер пульта отклонил обе учётные записи</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -10031,6 +10240,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/modelMigrationRun.cpp" />
       <source>the target model %1 is not in the catalog</source>
       <translation>целевой модели %1 нет в справочнике</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>The text drawn on this cell. Screens only: physical buttons carry no text.</source>
+      <translation>Текст, который рисуется на этой ячейке. Только экраны: у физических кнопок текста нет.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
@@ -10347,6 +10561,11 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Tile area</source>
+      <translation>Зона плиток</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Tile area of all screens</source>
       <translation>Зона плиток всех экранов</translation>
@@ -10359,23 +10578,18 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Tile border:</source>
-      <translation>Рамка плиток:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Tile colour:</source>
-      <translation>Цвет плиток:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Tile gap:</source>
       <translation>Зазор плиток:</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Tile picture:</source>
       <translation>Картинка плитки:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Tiles</source>
+      <translation>Плитки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
@@ -11410,6 +11624,41 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
       <source>✓ — fixes itself (“Fix”, “Fix all”)</source>
       <translation>✓ — исправляется само («Исправить», «Исправить всё»)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorShared.h" />
+      <source>Show the group settings.</source>
+      <translation>Показать настройки группы.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text size of this label on this screen. auto — the shared size of the remote.</source>
+      <translation>Размер текста этой надписи на этом экране. авто — общий размер пульта.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Text size %1 for %2</source>
+      <translation>Размер текста %1 для %2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Auto text size for %1</source>
+      <translation>Авто-размер текста для %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>The text size this label is actually drawn with. auto: the renderer fits the text to the label's box.</source>
+      <translation>Размер, которым надпись рисуется на самом деле. «авто» — текст подгоняется под размер своей ячейки.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Auto (remote's text size)</source>
+      <translation>Авто (размер текста пульта)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Remove this label's own size; the text inherits the remote's size.</source>
+      <translation>Убрать свой размер надписи; текст наследует размер пульта.</translation>
     </message>
   </context>
 </TS>

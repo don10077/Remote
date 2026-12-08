@@ -40,6 +40,7 @@ struct PropertyInfo {
     std::string_view name{};        ///< Как в файле: «PowerOffUnusedDevices»
     std::string_view label{};       ///< Подпись (по-английски)
     std::string_view description{}; ///< Что делает (по-английски)
+    std::string_view group{};       ///< Раздел показа (по-английски); пусто — без раздела
     enum class Type { Bool, Int, Enum, Text } type = Type::Text;
     std::span<const std::string_view> values{}; ///< Для Enum — встречавшиеся значения
     int min = 0;                    ///< Для Int

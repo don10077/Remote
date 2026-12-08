@@ -133,7 +133,11 @@ public:
         for (const auto& activity : config_.activities) {
             checkMacros(Problem::Where::Activity, activity.id, activity.label, activity.controlGroups);
         }
-        checkRfBlaster();
+        // Предупреждение о устройствах вне RF-бластера пока отключено (решение владельца
+        // 08.12.2026): назначить устройство бластеру в программе нельзя — картой владеет
+        // сам пульт, а на 900 проверка срабатывает ложно. Вернуть, когда в программе
+        // появится назначение RF.
+        // checkRfBlaster();
         // Сначала ошибки, внутри — порядок проверок.
         std::ranges::stable_sort(problems_, [](const Problem& a, const Problem& b) {
             return a.severity == Problem::Severity::Error && b.severity != Problem::Severity::Error;

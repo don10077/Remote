@@ -7,6 +7,10 @@
 
 #include <QComboBox>
 #include <QLineEdit>
+#include <QRect>
+#include <QSize>
+#include <QStyleOptionViewItem>
+#include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <gtest/gtest.h>
@@ -43,6 +47,75 @@ TEST(ActivityDialog, ChangingParametersDoesNotChangeComposition) {
     EXPECT_EQ(changes.front().name, "PowerOffUnusedDevices");
     dialog.accept();
     EXPECT_EQ(dialog.result(), QDialog::Accepted);
+}
+
+TEST(ActivityDialog, ParametersTabShowsSections) {
+    // UI1: вкладка «Параметры» активности — пять разделов; заголовки — строки на всю ширину
+    // таблицы (span 2), первая строка таблицы — заголовок первого раздела.
+    const auto document = harmony::test::openFixture(harmony::test::kConfigXml);
+    const auto* activity = document.model().findActivity(harmony::test::kActivityId);
+    ASSERT_NE(activity, nullptr);
+    harmony::app::ActivityDialog dialog(document, activity);
+
+    const auto* tabs = dialog.findChild<QTabWidget*>();
+    ASSERT_NE(tabs, nullptr);
+    auto* table = tabs->widget(2)->findChild<QTableWidget*>();
+    ASSERT_NE(table, nullptr);
+
+    int headings = 0;
+    bool firstRowIsHeading = false;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        const bool heading = table->columnSpan(row, 0) == 2;
+        if (heading) {
+            ++headings;
+            EXPECT_FALSE(table->item(row, 0)->text().isEmpty()) << "пустой заголовок в строке " << row;
+        }
+        if (row == 0) firstRowIsHeading = heading;
+    }
+    EXPECT_EQ(headings, 5) << "в таблице активности ровно пять заголовков разделов";
+    EXPECT_TRUE(firstRowIsHeading);
+}
+
+TEST(ActivityDialog, ParametersTabShowsDescriptionsUnderNames) {
+    // UI2: под названием видно описание (вторая роль ячейки), строка выше однострочной;
+    // неизвестное свойство — вторая строка «Edited as text».
+    auto document = harmony::test::openFixture(harmony::test::kConfigXml);
+    ASSERT_TRUE(document.setProperty(harmony::PropertyScope::Activity, harmony::test::kActivityId, "SomethingNew",
+                                     "42"));
+    const auto* activity = document.model().findActivity(harmony::test::kActivityId);
+    ASSERT_NE(activity, nullptr);
+    harmony::app::ActivityDialog dialog(document, activity);
+
+    const auto* tabs = dialog.findChild<QTabWidget*>();
+    ASSERT_NE(tabs, nullptr);
+    auto* table = tabs->widget(2)->findChild<QTableWidget*>();
+    ASSERT_NE(table, nullptr);
+
+    int knownRow = -1, unknownRow = -1, headingRow = -1;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        auto* item = table->item(row, 0);
+        ASSERT_NE(item, nullptr);
+        if (item->toolTip().startsWith("PowerOffUnusedDevices")) knownRow = row;
+        if (item->text() == QLatin1String("SomethingNew")) unknownRow = row;
+        if (headingRow < 0 && table->columnSpan(row, 0) == 2) headingRow = row;
+    }
+    ASSERT_GE(knownRow, 0);
+    ASSERT_GE(unknownRow, 0);
+    ASSERT_GE(headingRow, 0);
+
+    const auto* delegate = qobject_cast<const QStyledItemDelegate*>(table->itemDelegateForColumn(0));
+    ASSERT_NE(delegate, nullptr);
+    QStyleOptionViewItem option;
+    option.font = table->font();
+    option.rect = QRect(0, 0, 320, 40);
+    const QSize withDescription = delegate->sizeHint(option, table->model()->index(knownRow, 0));
+    const QSize withoutDescription = delegate->sizeHint(option, table->model()->index(headingRow, 0));
+    EXPECT_GT(withDescription.height(), withoutDescription.height())
+        << "строка с описанием выше однострочной";
+
+    EXPECT_FALSE(table->item(knownRow, 0)->data(Qt::UserRole + 1).toString().isEmpty())
+        << "у известного свойства есть описание во второй роли";
+    EXPECT_EQ(table->item(unknownRow, 0)->data(Qt::UserRole + 1).toString(), QLatin1String("Edited as text"));
 }
 
 TEST(ActivityDialog, ShowsStartStepsOfExistingActivity) {

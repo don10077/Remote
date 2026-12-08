@@ -8,6 +8,7 @@
 #include "../configLibrary.h"
 #include "../documentSource.h"
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../irDatabaseService.h"
 #include "../labels.h"
 #include "findByRemoteDialog.h"
@@ -182,7 +183,7 @@ void AddDeviceDialog::loadSource(const QString& source) {
         if (present) {
             details += tr(" · already in the configuration");
         }
-        auto* item = new QListWidgetItem(icons::deviceType(device.type),
+        auto* item = new QListWidgetItem(deviceIcon(QString::fromStdString(device.type)),
                                          QString::fromStdString(device.displayName()) + "\n" + details);
         item->setData(kDeviceIdRole, QString::fromStdString(device.id));
         if (ir) {
@@ -299,7 +300,8 @@ void AddDeviceDialog::searchDatabase() {
     for (const std::size_t index : database->search(text.toStdString(), kMaxResults, &total)) {
         const irdb::CatalogueEntry& entry = database->entries()[index];
         const std::string type = irdb::deviceTypeName(entry.deviceType);
-        auto* item = new QListWidgetItem(icons::deviceType(type), QString::fromStdString(entry.manufacturer + " " +
+        auto* item = new QListWidgetItem(deviceIcon(QString::fromStdString(type)),
+                                         QString::fromStdString(entry.manufacturer + " " +
                                                                                          entry.model) +
                                                                       QStringLiteral("  ·  ") +
                                                                       labels::deviceType(type));

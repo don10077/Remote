@@ -13,6 +13,7 @@
 #include "../labels.h"
 #include "../theme.h"
 #include "../modern/activityIcon.h"
+#include "../modern/deviceIcon.h"
 #include "../modern/modernShell.h"
 #include "../modern/remotePanel.h"
 #include "../modern/remoteView.h"
@@ -632,7 +633,7 @@ void ConfigView::fillSidebar() {
             if (device.notSent) {
                 item.meta = tr("not sent · %1").arg(item.meta);
             }
-            item.icon = icons::deviceType(device.type);
+            item.icon = deviceIcon(QString::fromStdString(device.type));
             item.colour = theme::deviceColor(i); // как кнопки этого устройства на пульте
             item.tileTooltip = labels::deviceType(device.type);
             item.tooltip = QString("<b>%1</b><br>%2 · %3")

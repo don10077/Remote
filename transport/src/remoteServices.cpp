@@ -8,9 +8,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace harmony::transport {
 
@@ -21,9 +24,19 @@ using Clock = std::chrono::steady_clock;
 constexpr std::chrono::milliseconds kConnectTimeout{3000};
 constexpr std::chrono::milliseconds kHttpTimeout{5000};
 
-/// Подключение: через фабрику (тесты) или по TCP.
+/// Подключение: через фабрику (тесты), иначе прямой USB, иначе TCP.
 Result<std::unique_ptr<Channel>> open(const ChannelFactory& factory, const std::string& host, std::uint16_t port) {
-    return factory ? factory() : connectTcp(host, port, kConnectTimeout);
+    if (factory) {
+        return factory();
+    }
+#ifdef HARMONY_HAVE_USBNET_LINK
+    // Прямой USB первым: пульт на WinUSB сетевого адаптера не имеет, и TCP к 169.254.1.2
+    // висел бы до таймаута. Порядок тот же, что у UsbNetLink::openChannel.
+    if (auto usb = connectWinUsb(port)) {
+        return usb;
+    }
+#endif
+    return connectTcp(host, port, kConnectTimeout);
 }
 
 Result<void> sendText(Channel& channel, std::string_view text) {
@@ -385,6 +398,316 @@ Result<bool> startExtenderPairing(const std::string& host, std::chrono::millisec
     return false;
 }
 
+Result<std::vector<std::string>> exchangeRemoteEvent(const std::string& host, std::string_view event,
+                                                      std::chrono::milliseconds listen, const ChannelFactory& factory) {
+    auto channel = open(factory, host, kEventPort);
+    if (!channel) {
+        return std::unexpected(std::move(channel.error()));
+    }
+    if (!event.empty()) {
+        if (auto sent = sendEvent(**channel, event); !sent) {
+            return std::unexpected(std::move(sent.error()));
+        }
+    }
+    std::vector<std::string> events;
+    const auto deadline = Clock::now() + listen;
+    while (Clock::now() < deadline) {
+        auto message = readEvent(**channel, deadline);
+        if (!message) {
+            break; // закрыли или время: что пришло, то и отдаём
+        }
+        events.push_back(std::move(*message));
+    }
+    return events;
+}
+
+Result<RemoteResource> downloadRemoteResource(const std::string& host, std::string_view path,
+                                              std::chrono::milliseconds timeout, const ChannelFactory& factory) {
+    auto channel = open(factory, host, kSettingsPort);
+    if (!channel) {
+        return std::unexpected(std::move(channel.error()));
+    }
+    if (auto sent = sendText(**channel, "GET " + std::string(path) + " HTTP/1.0\r\n\r\n"); !sent) {
+        return std::unexpected(std::move(sent.error()));
+    }
+    auto response = readHttpResponse(**channel, timeout);
+    if (!response) {
+        return std::unexpected(std::move(response.error()));
+    }
+    // Заголовки и тело разделены первым пустым переводом строки; тело — байты как есть.
+    RemoteResource resource;
+    resource.status = httpStatus(*response);
+    const auto split = response->find("\r\n\r\n");
+    resource.body = split == std::string::npos ? std::move(*response) : response->substr(split + 4);
+    return resource;
+}
+
+// --- FTP (порт 21) -------------------------------------------------------------------
+
+/// Один ответ FTP: строки до строки «NNN ␠» (многострочные «NNN-» дочитываются).
+Result<std::string> ftpReply(Channel& channel, Clock::time_point deadline) {
+    std::string reply;
+    for (;;) {
+        std::string line;
+        while (Clock::now() < deadline) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+            auto byte = channel.receive(1, left);
+            if (!byte) {
+                return makeError(ErrorCode::Io, "the remote closed the FTP connection");
+            }
+            if ((*byte)[0] == '\n') {
+                break;
+            }
+            line.push_back(static_cast<char>((*byte)[0]));
+        }
+        std::erase(line, '\r');
+        reply += line + "\n";
+        if (line.size() >= 4 && line[3] == ' ') {
+            break; // конечная строка ответа
+        }
+        if (line.size() < 4 || line[3] != '-') {
+            return makeError(ErrorCode::Remote, "the FTP reply is not understood: %1", {line});
+        }
+    }
+    return reply;
+}
+
+/// Код первого ответа FTP («220 …» → 220).
+int ftpCode(std::string_view reply) {
+    int code = 0;
+    for (std::size_t i = 0; i < reply.size() && i < 3 && reply[i] >= '0' && reply[i] <= '9'; ++i) {
+        code = code * 10 + (reply[i] - '0');
+    }
+    return code;
+}
+
+/// Порт данных из пассивного ответа FTP («227 … (h1,h2,h3,h4,p1,p2)»).
+Result<std::uint16_t> ftpPassivePort(std::string_view pasv) {
+    const auto openBracket = pasv.find('(');
+    const auto closeBracket = pasv.find(')');
+    if (openBracket == std::string_view::npos || closeBracket == std::string_view::npos || closeBracket < openBracket) {
+        return makeError(ErrorCode::Remote, "the passive answer has no address: %1", {std::string(pasv)});
+    }
+    const std::string_view inside = pasv.substr(openBracket + 1, closeBracket - openBracket - 1);
+    unsigned parts[6] = {0};
+    std::size_t filled = 0;
+    std::size_t at = 0;
+    while (filled < 6) {
+        const auto comma = inside.find(',', at);
+        const std::string_view field = inside.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at);
+        bool digits = !field.empty();
+        unsigned value = 0;
+        for (const auto ch : field) {
+            if (ch < '0' || ch > '9') {
+                digits = false;
+                break;
+            }
+            value = value * 10 + static_cast<unsigned>(ch - '0');
+        }
+        if (!digits || value > 255) {
+            return makeError(ErrorCode::Remote, "the passive answer is not understood: %1", {std::string(pasv)});
+        }
+        parts[filled++] = value;
+        if (comma == std::string_view::npos) {
+            break;
+        }
+        at = comma + 1;
+    }
+    return static_cast<std::uint16_t>(parts[4] * 256 + parts[5]);
+}
+
+Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_view path,
+                                          std::chrono::milliseconds timeout, const ChannelFactory& factory) {
+    auto control = open(factory, host, 21);
+    if (!control) {
+        return std::unexpected(std::move(control.error()));
+    }
+    Channel& c = **control;
+    const auto deadline = Clock::now() + timeout;
+
+    // Отправить команду и прочитать ответ; при коде не из @p ok — ошибка с кодом и текстом.
+    auto command = [&](std::string_view text, std::initializer_list<int> ok) -> Result<std::string> {
+        if (auto sent = sendText(c, std::string(text) + "\r\n"); !sent) {
+            return std::unexpected(std::move(sent.error()));
+        }
+        auto reply = ftpReply(c, deadline);
+        if (!reply) {
+            return std::unexpected(std::move(reply.error()));
+        }
+        const int code = ftpCode(*reply);
+        const bool good = std::ranges::find(ok, code) != ok.end();
+        if (!good) {
+            return makeError(ErrorCode::Remote, "the remote answered %1 to «%2»",
+                             {std::to_string(code), std::string(text)});
+        }
+        return reply;
+    };
+
+    auto greeting = ftpReply(c, deadline);
+    if (!greeting) {
+        return std::unexpected(std::move(greeting.error()));
+    }
+    if (ftpCode(*greeting) != 220) {
+        return makeError(ErrorCode::Remote, "the remote did not greet on FTP: %1", {*greeting});
+    }
+    // Кто пустит: гость, затем учётная запись консоли. 230 — вход без пароля, 331 — со спросом.
+    bool loggedIn = false;
+    for (const auto& credentials : {std::pair<std::string, std::string>{"anonymous", "harmony@"},
+                                    std::pair<std::string, std::string>{kTelnetUser, kTelnetPassword}}) {
+        auto user = command("USER " + credentials.first, {230, 331});
+        if (!user) {
+            continue;
+        }
+        if (ftpCode(*user) == 230) {
+            loggedIn = true;
+            break;
+        }
+        if (command("PASS " + credentials.second, {230}).has_value()) {
+            loggedIn = true;
+            break;
+        }
+    }
+    if (!loggedIn) {
+        return makeError(ErrorCode::Remote, "the remote's FTP server refused both accounts");
+    }
+    if (!command("TYPE I", {200}).has_value()) {
+        return makeError(ErrorCode::Remote, "the remote refused binary mode");
+    }
+
+    // Размер знаешь заранее — тело читается ровно до него, без ожидания закрытия.
+    auto sizeReply = command("SIZE " + std::string(path), {213});
+    if (!sizeReply) {
+        return std::unexpected(std::move(sizeReply.error()));
+    }
+    std::uint64_t size = 0;
+    for (const auto ch : *sizeReply) {
+        if (ch >= '0' && ch <= '9') {
+            size = size * 10 + static_cast<unsigned>(ch - '0');
+        }
+    }
+    auto pasv = command("PASV", {227});
+    if (!pasv) {
+        return std::unexpected(std::move(pasv.error()));
+    }
+    // «227 … (h1,h2,h3,h4,p1,p2)» — порт данных p1·256+p2; адрес пульта и так known.
+    auto dataPort = ftpPassivePort(*pasv);
+    if (!dataPort) {
+        return std::unexpected(std::move(dataPort.error()));
+    }
+
+    std::string body;
+    body.reserve(static_cast<std::size_t>(size));
+    {
+        auto data = open({}, host, *dataPort);
+        if (!data) {
+            return std::unexpected(std::move(data.error()));
+        }
+        if (!command("RETR " + std::string(path), {150}).has_value()) {
+            return makeError(ErrorCode::Remote, "the remote did not open the file for reading");
+        }
+        while (body.size() < size) {
+            const auto want = static_cast<std::size_t>(std::min<std::uint64_t>(64U * 1024U, size - body.size()));
+            auto chunk = (*data)->receive(want, timeout);
+            if (!chunk) {
+                return std::unexpected(std::move(chunk.error()));
+            }
+            body.append(chunk->begin(), chunk->end());
+        }
+    } // выход из области закрывает соединение данных — сигнал конца передачи
+    // Конец передачи сервер сообщает сам: 226 «transfer complete» на управляющем канале.
+    auto finish = ftpReply(c, deadline);
+    if (!finish || (ftpCode(*finish) != 226 && ftpCode(*finish) != 250)) {
+        return makeError(ErrorCode::Remote, "the remote did not confirm the transfer end");
+    }
+    return body;
+}
+
+Result<void> uploadRemoteFileFtp(const std::string& host, std::string_view path,
+                                 std::span<const std::uint8_t> body,
+                                 std::chrono::milliseconds timeout, const ChannelFactory& factory) {
+    auto control = open(factory, host, 21);
+    if (!control) {
+        return std::unexpected(std::move(control.error()));
+    }
+    Channel& c = **control;
+    const auto deadline = Clock::now() + timeout;
+
+    auto command = [&](std::string_view text, std::initializer_list<int> ok) -> Result<std::string> {
+        if (auto sent = sendText(c, std::string(text) + "\r\n"); !sent) {
+            return std::unexpected(std::move(sent.error()));
+        }
+        auto reply = ftpReply(c, deadline);
+        if (!reply) {
+            return std::unexpected(std::move(reply.error()));
+        }
+        const int code = ftpCode(*reply);
+        const bool good = std::ranges::find(ok, code) != ok.end();
+        if (!good) {
+            return makeError(ErrorCode::Remote, "the remote answered %1 to «%2»",
+                             {std::to_string(code), std::string(text)});
+        }
+        return reply;
+    };
+
+    auto greeting = ftpReply(c, deadline);
+    if (!greeting) {
+        return std::unexpected(std::move(greeting.error()));
+    }
+    if (ftpCode(*greeting) != 220) {
+        return makeError(ErrorCode::Remote, "the remote did not greet on FTP: %1", {*greeting});
+    }
+    bool loggedIn = false;
+    for (const auto& credentials : {std::pair<std::string, std::string>{"anonymous", "harmony@"},
+                                    std::pair<std::string, std::string>{kTelnetUser, kTelnetPassword}}) {
+        auto user = command("USER " + credentials.first, {230, 331});
+        if (!user) {
+            continue;
+        }
+        if (ftpCode(*user) == 230) {
+            loggedIn = true;
+            break;
+        }
+        if (command("PASS " + credentials.second, {230}).has_value()) {
+            loggedIn = true;
+            break;
+        }
+    }
+    if (!loggedIn) {
+        return makeError(ErrorCode::Remote, "the remote's FTP server refused both accounts");
+    }
+    if (auto type = command("TYPE I", {200}); !type) {
+        return std::unexpected(std::move(type.error()));
+    }
+
+    auto pasv = command("PASV", {227});
+    if (!pasv) {
+        return std::unexpected(std::move(pasv.error()));
+    }
+    auto dataPort = ftpPassivePort(*pasv);
+    if (!dataPort) {
+        return std::unexpected(std::move(dataPort.error()));
+    }
+
+    {
+        auto data = open({}, host, *dataPort);
+        if (!data) {
+            return std::unexpected(std::move(data.error()));
+        }
+        if (auto store = command("STOR " + std::string(path), {125, 150}); !store) {
+            return std::unexpected(std::move(store.error()));
+        }
+        if (auto sent = (*data)->send(body); !sent) {
+            return std::unexpected(std::move(sent.error()));
+        }
+    } // выход из области закрывает соединение данных — сигнал конца передачи
+
+    auto finish = ftpReply(c, deadline);
+    if (!finish || (ftpCode(*finish) != 226 && ftpCode(*finish) != 250)) {
+        return makeError(ErrorCode::Remote, "the remote did not confirm the transfer end");
+    }
+    return {};
+}
+
 Result<std::string> runRemoteShell(const std::string& host, std::string_view command,
                                    std::chrono::milliseconds timeout, const ChannelFactory& factory) {
     auto channel = open(factory, host, kTelnetPort);
@@ -411,6 +734,16 @@ Result<std::string> runRemoteShell(const std::string& host, std::string_view com
         return std::unexpected(std::move(sent.error()));
     }
     std::string output = session.readUntil({kMarker}, Clock::now() + timeout);
+    if (getenv("HARMONY_SHELL_DEBUG") != nullptr) { // временная диагностика выгрузки
+        std::string hex;
+        for (std::size_t i = 0; i < output.size() && i < 400; ++i) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "%02x ", static_cast<unsigned char>(output[i]));
+            hex += buf;
+        }
+        std::fprintf(stderr, "RAW[%zu]: %s\nTAIL: %s\n", output.size(), hex.c_str(),
+                     output.substr(output.size() > 60 ? output.size() - 60 : 0).c_str());
+    }
     const bool complete = output.ends_with(kMarker);
     if (complete) {
         output.resize(output.size() - kMarker.size());
@@ -420,7 +753,21 @@ Result<std::string> runRemoteShell(const std::string& host, std::string_view com
                                             output.substr(0, eol).find(kMarkerCommand) != std::string::npos) {
         output.erase(0, eol + 1);
     }
+    if (getenv("HARMONY_SHELL_DEBUG") != nullptr) {
+        std::fprintf(stderr, "AFTER-ECHO[%zu]: ", output.size());
+        for (auto ch : output) {
+            std::fprintf(stderr, "%02x ", static_cast<unsigned char>(ch));
+        }
+        std::fputc('\n', stderr);
+    }
     std::erase(output, '\r');
+    if (getenv("HARMONY_SHELL_DEBUG") != nullptr) {
+        std::fprintf(stderr, "AFTER-ERASE[%zu]: ", output.size());
+        for (auto ch : output) {
+            std::fprintf(stderr, "%02x ", static_cast<unsigned char>(ch));
+        }
+        std::fputc('\n', stderr);
+    }
     while (!output.empty() && output.back() == '\n') {
         output.pop_back();
     }

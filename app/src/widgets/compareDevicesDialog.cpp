@@ -6,6 +6,7 @@
 #include "compareDevicesDialog.h"
 
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../labels.h"
 #include "../theme.h"
 
@@ -113,7 +114,8 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
     for (const bool sameType : {true, false}) {
         for (const auto& device : config.devices) {
             if (device.id != deviceId && (device.type == type) == sameType) {
-                second_->addItem(icons::deviceType(device.type), QString::fromStdString(device.displayName()),
+                second_->addItem(deviceIcon(QString::fromStdString(device.type)),
+                                 QString::fromStdString(device.displayName()),
                                  QString::fromStdString(device.id));
             }
         }
@@ -133,7 +135,7 @@ CompareDevicesDialog::CompareDevicesDialog(const ConfigDocument& document, const
         second_->setItemText(index, nameOf(first_));
         second_->setItemData(index, QString::fromStdString(first_));
         if (left != nullptr) {
-            second_->setItemIcon(index, icons::deviceType(left->type));
+            second_->setItemIcon(index, deviceIcon(QString::fromStdString(left->type)));
         }
         first_ = other;
         fill();

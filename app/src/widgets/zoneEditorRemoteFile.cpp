@@ -37,24 +37,6 @@ namespace harmony::app {
 
 using namespace zoneEditorDetail;
 
-namespace {
-
-/// Записать значение по пути ключей; Undefined — удалить ключ, опустевшие объекты на пути тоже.
-void setValueAt(QJsonObject& object, const QStringList& keys, const QJsonValue& value) {
-    if (keys.isEmpty()) return;
-    if (keys.size() == 1) {
-        if (value.isUndefined()) object.remove(keys.first());
-        else object.insert(keys.first(), value);
-        return;
-    }
-    QJsonObject child = object.value(keys.first()).toObject();
-    setValueAt(child, keys.mid(1), value);
-    if (child.isEmpty()) object.remove(keys.first());
-    else object.insert(keys.first(), child);
-}
-
-} // namespace
-
 // ── Сохранение ────────────────────────────────────────────────────────────────
 
 bool ZoneEditorDialog::save() {
@@ -107,6 +89,19 @@ bool ZoneEditorDialog::save() {
     }
     // Файл старой схемы записывается сразу в текущей: текст зон при загрузке взят из того же перевода.
     QByteArray remote = remoteResources::currentSchema(disk.value(path), model_);
+    // UI6 п. 4: наведение единой схемы при сохранении — полосы v1 всех экранов переходят в
+    // `regions`, одинаковые regions поднимаются в `display.regions`. Наведение трогает все
+    // экраны сразу, поэтому при любых изменениях файл перезаписывается целиком; если менять
+    // нечего, текст файла остаётся прежним (форматирование не трогается).
+    {
+        QJsonObject doc = QJsonDocument::fromJson(remote).object();
+        // Оба правила выполняются всегда: перенос v1-полос возвращает true, и короткое
+        // замыкание «||» пропускало бы подъём одинаковых регионов в `display.regions`.
+        const bool moved = remoteSchema::moveBackgroundBands(doc);
+        const bool hoisted = remoteSchema::hoistCommonRegions(doc);
+        if (moved || hoisted)
+            remote = QJsonDocument(doc).toJson(QJsonDocument::Indented);
+    }
     const auto fail = [this](const QString& file) {
         QMessageBox::warning(this, windowTitle(), tr("Could not update %1: the file structure is not recognised.").arg(file));
         return false;
@@ -174,7 +169,10 @@ bool ZoneEditorDialog::save() {
 }
 
 void ZoneEditorDialog::refreshRemote() {
-    const QList<QObject*> widgets{fontSizeBox_, fontBoldCheck_, nameEdit_, driverBox_, touchCheck_, tileColorEdit_, tileBorderEdit_};
+    const QList<QObject*> widgets{fontSizeBox_, fontBoldCheck_, nameEdit_, driverBox_, touchCheck_,
+                                  remoteHeaderHeightBox_, remoteHeaderColorEdit_, remoteHeaderImageEdit_,
+                                  remoteHeaderPinnedCheck_, remoteFooterHeightBox_, remoteFooterColorEdit_,
+                                  remoteFooterImageEdit_};
     for (QObject* widget : widgets) widget->blockSignals(true);
     const auto font = remoteSchema::resolveFont({}, {}, remote_);
     fontSizeBox_->setValue(font.size.value_or(0));
@@ -195,9 +193,18 @@ void ZoneEditorDialog::refreshRemote() {
             break;
         }
     touchCheck_->setChecked(remote_.value(QStringLiteral("capabilities")).toObject().value(QStringLiteral("touch")).toBool());
-    const auto tiles = remote_.value(QStringLiteral("tiles")).toObject();
-    tileColorEdit_->setText(tiles.value(QStringLiteral("color")).toString());
-    tileBorderEdit_->setText(tiles.value(QStringLiteral("border")).toString());
+    // UI6: общие шапка и подвал пульта — из `display.regions`; нет региона — поля пустые.
+    const auto remoteRegions =
+        remote_.value(QStringLiteral("display")).toObject().value(QStringLiteral("regions")).toObject();
+    const QJsonObject header = remoteRegions.value(QStringLiteral("header")).toObject();
+    const QJsonObject footer = remoteRegions.value(QStringLiteral("footer")).toObject();
+    remoteHeaderHeightBox_->setValue(header.value(QStringLiteral("height")).toDouble());
+    remoteHeaderColorEdit_->setText(header.value(QStringLiteral("color")).toString());
+    remoteHeaderImageEdit_->setText(header.value(QStringLiteral("image")).toString());
+    remoteHeaderPinnedCheck_->setChecked(header.value(QStringLiteral("pinned")).toBool());
+    remoteFooterHeightBox_->setValue(footer.value(QStringLiteral("height")).toDouble());
+    remoteFooterColorEdit_->setText(footer.value(QStringLiteral("color")).toString());
+    remoteFooterImageEdit_->setText(footer.value(QStringLiteral("image")).toString());
     for (QObject* widget : widgets) widget->blockSignals(false);
 
     // Экраны, где плитки — картинки: цвет и рамка плиток там не видны.
@@ -210,6 +217,7 @@ void ZoneEditorDialog::refreshRemote() {
               .arg(pictured.join(QStringLiteral(", "))));
     tilesHint_->setVisible(!pictured.isEmpty());
 
+    refreshServices(); // флажки и поля положения служебных надписей: одни на весь пульт
     refreshProfileActions();
 }
 
@@ -252,14 +260,14 @@ void ZoneEditorDialog::refreshProfileActions() {
 
 // ── Запись полей profile.json ──────────────────────────────────────────────────
 
-void ZoneEditorDialog::reloadModel(QString target, bool keepDrafts) {
+void ZoneEditorDialog::reloadModel(QString target, bool keepDrafts, bool keepHistory) {
     // target по значению: ссылка на ключ слоя устарела бы, когда loadModel() заменит layers_.
     QList<Layer> drafts;
     if (keepDrafts)
         for (const Layer& l : layers_)
             if (l.draft) drafts.append(l);
     remoteResources::reload(); // превью экранов строится из снимка: сначала он, потом слои
-    if (!loadModel(model_)) return;
+    if (!loadModel(model_, keepHistory)) return;
     if (!drafts.isEmpty()) {
         QSignalBlocker block(layerBox_);
         for (const Layer& d : drafts) {
@@ -275,7 +283,7 @@ void ZoneEditorDialog::reloadModel(QString target, bool keepDrafts) {
     refreshAll(); // loadModel() уже показал корпус; черновики попали в списки
 }
 
-bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bool keepDrafts) {
+bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bool keepDrafts, bool keepHistory) {
     if (writing_) return false;
     writing_ = true;
     const auto unlock = qScopeGuard([this] { writing_ = false; });
@@ -311,7 +319,7 @@ bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bo
         QMessageBox::warning(this, windowTitle(), error);
         return false;
     }
-    reloadModel(target, keepDrafts);
+    reloadModel(target, keepDrafts, keepHistory);
     note(tr("Saved"));
     emit resourcesSaved();
     return true;
@@ -322,6 +330,45 @@ bool ZoneEditorDialog::writeField(const QString& screenId, const QStringList& ke
     return modifyRemote([screenId, keys, value](const QByteArray& text) {
         return zoneEditing::patchValue(text, screenId, keys, value);
     }, std::move(target));
+}
+
+bool ZoneEditorDialog::writeRegionChanges(const QString& screenId, const QList<RegionChange>& changes,
+                                          const QString& target) {
+    // keepHistory: запись выполняется во время redo/undo команды — очистка истории здесь
+    // уничтожила бы саму команду (UI6 п. 5).
+    return modifyRemote([screenId, changes](const QByteArray& text) -> std::optional<QByteArray> {
+        QByteArray out = text;
+        for (const RegionChange& change : changes) {
+            const auto patched = zoneEditing::patchValue(out, screenId, change.keys, change.value);
+            if (!patched) return std::nullopt;
+            out = *patched;
+        }
+        return out;
+    }, target, true, true);
+}
+
+void ZoneEditorDialog::applyRegionChanges(const QString& screenId, const QList<RegionChange>& changes,
+                                          const QString& target) {
+    if (changes.isEmpty()) return;
+    const QString shown = target.isEmpty() && hasLayer() ? layer().key : target;
+    // Ошибка записи — вернуть поля к файлу: как у setRemoteField/setScreenField.
+    if (!writeRegionChanges(screenId, changes, shown)) refreshAll();
+}
+
+void ZoneEditorDialog::setRemoteBandField(const QString& band, const QStringList& suffix, const QJsonValue& value,
+                                          const QString& text) {
+    if (writing_ || model_.isEmpty()) return;
+    const QStringList base{QStringLiteral("display"), QStringLiteral("regions"), band};
+    const QStringList keys = base + suffix;
+    const QJsonValue before = valueAt(remote_, keys);
+    if (before == value) return; // нечего менять
+
+    QList<RegionChange> after{{keys, value}};
+    // Высота не больше нуля — регион недействителен: убирается целиком (правило screenRegions).
+    if (suffix.size() == 1 && suffix.first() == QLatin1String("height") && value.isDouble() &&
+        value.toDouble() <= 0)
+        after = QList<RegionChange>{{base, QJsonValue(QJsonValue::Undefined)}};
+    undo_.push(new RegionCommand(this, QString(), {RegionChange{keys, before}}, after, text));
 }
 
 void ZoneEditorDialog::setRemoteField(const QStringList& keys, const QJsonValue& value) {
@@ -343,15 +390,6 @@ void ZoneEditorDialog::setScreenField(const QStringList& keys, const QJsonValue&
     }
     const QString screenId = l.layout; // копии: l указывает в layers_, которые запись перечитает
     if (!writeField(screenId, keys, value, l.key)) refreshAll();
-}
-
-void ZoneEditorDialog::setBackgroundZoneHeight(const QString& zone, qreal height) {
-    const QStringList whole{QStringLiteral("background"), zone};
-    if (height <= 0) {
-        setScreenField(whole, QJsonValue(QJsonValue::Undefined)); // без высоты зона недействительна: убираем всю
-        return;
-    }
-    setScreenField({QStringLiteral("background"), zone, QStringLiteral("height")}, zoneEditing::round2(height));
 }
 
 void ZoneEditorDialog::previewScreenField(const QStringList& keys, const QString& text) {

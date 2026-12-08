@@ -6,6 +6,7 @@
 #include "findByRemoteDialog.h"
 
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../irDatabaseService.h"
 #include "../labels.h"
 #include "../remoteSession.h"
@@ -261,7 +262,7 @@ void FindByRemoteDialog::updateResults() {
         const irdb::CatalogueEntry& entry = database->entries()[hit.entry];
         const std::string type = irdb::deviceTypeName(entry.deviceType);
         auto* item = new QTreeWidgetItem(list_);
-        item->setIcon(0, icons::deviceType(type));
+        item->setIcon(0, deviceIcon(QString::fromStdString(type)));
         item->setText(0, QString::fromStdString(entry.manufacturer + " " + entry.model));
         item->setText(1, labels::deviceType(type));
         item->setText(2, tr("%1 of %2").arg(hit.matched).arg(presses));

@@ -12,6 +12,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 using namespace harmony;
 
 namespace {
@@ -106,4 +108,31 @@ TEST(Properties, CatalogDescribesPausesAndCasing) {
     EXPECT_EQ(formatPropertyValue(PropertyScope::Activity, "StopOnExit", "1"), "True");
     EXPECT_EQ(formatPropertyValue(PropertyScope::Device, "Scart", "TRUE"), "true");
     EXPECT_EQ(formatPropertyValue(PropertyScope::Device, "Unknown", "Mixed"), "Mixed");
+}
+
+TEST(Properties, ActivityCatalogIsGroupedInSections) {
+    // UI1: свойства активности разбиты по разделам показа; у устройств и пауз разделов нет —
+    // их заголовки даёт область. Разделы идут в каталоге непрерывными блоками в своём порядке.
+    const std::vector<std::string> expectedSections = {
+        "Startup and power",
+        "Pages and button groups",
+        "Smart features and buttons",
+        "Channels and program guide",
+        "Remote help",
+    };
+    std::vector<std::string> seen;
+    int activityCount = 0;
+    for (const auto& info : propertyCatalog()) {
+        if (info.scope == PropertyScope::Activity) {
+            ++activityCount;
+            ASSERT_FALSE(info.group.empty()) << "у свойства нет раздела: " << info.name;
+            if (seen.empty() || seen.back() != std::string(info.group)) {
+                seen.push_back(std::string(info.group));
+            }
+        } else {
+            EXPECT_TRUE(info.group.empty()) << "лишний раздел у свойства: " << info.name;
+        }
+    }
+    EXPECT_EQ(activityCount, 25) << "каталог активности: 25 свойств";
+    EXPECT_EQ(seen, expectedSections) << "порядок разделов каталога";
 }

@@ -45,12 +45,4 @@ enum class Icon {
  */
 QIcon make(Icon icon, const QColor& color = QColor());
 
-/**
- * @brief Значок по типу устройства из конфигурации.
- * @param type Тип («Television», «Receiver», «DvdCd», ...).
- * @param color Цвет линий; недействительный — цвет текста темы.
- * @return Значок; для неизвестных типов — пульт.
- */
-QIcon deviceType(const std::string& type, const QColor& color = QColor());
-
 } // namespace harmony::app::icons

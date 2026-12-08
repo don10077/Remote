@@ -155,6 +155,8 @@ qt_add_executable(harmony_app
 
 # Ресурсы под префиксом ":/res/": тема, значки активностей, фото пульта, иконка окна.
 file(GLOB activityIcons RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" resources/activity_icons/*.png)
+# Значки устройств по типу из конфига (артворк Logitech, см. NOTICE.md в папке).
+file(GLOB deviceIcons RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" resources/device_icons/*.png)
 # QR-код страницы пожертвований для окна «О программе»; без файла окно показывает только ссылку.
 set(donateFiles)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/app/donate-qr.png")
@@ -186,6 +188,7 @@ qt_add_resources(harmony_app "res"
         resources/export/README.en.md
         resources/export/README.ru.md
         ${activityIcons}
+        ${deviceIcons}
 )
 
 # Встроенный пример — конфигурация реального пульта владельца, доступна как ":/demo/<файл>".

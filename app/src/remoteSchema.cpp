@@ -253,16 +253,24 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
             break;
         }
     }
-    style.textLines = firstOf(levels, "textLines", textLinesValue, kDefaultTextLines);
-    // Дефолт выравнивания (`V6f`, решение владельца 29.11): текст плитки без значка — по
-    // центру; положение значка `left` выравнивает текст влево, только когда значок
+    // Значок или текст без значка (`V6f`, решение владельца 29.11): текст плитки без значка —
+    // по центру; положение значка `left` выравнивает текст влево, только когда значок
     // показывается. Если значок неизвестен (редактор), решаем по `content`: `text` значит
     // текста без значка, `icon-text` и `icon` — значок есть.
     const bool noIcon = hasIconData.has_value() ? !*hasIconData : style.content == kContentText;
+    // У плитки без значка числа строк и выравнивание из группы вида не берутся: группа
+    // записана для плиток «значок+текст» (у 900/One это `left` и одна строка), и без значка
+    // она прижимала подпись влево и обрезала её (решение владельца 08.12: без картинки —
+    // по центру и с переносом). Прямые ключи ячейки, экрана и `tiles` остаются главнее.
+    const QJsonObject noGroup;
+    const Levels noGroupLevels = {&cell, &screenCell, &tiles, &noGroup};
+    style.textLines = noIcon ? firstOf(noGroupLevels, "textLines", textLinesValue, kDefaultTextLines)
+                             : firstOf(levels, "textLines", textLinesValue, kDefaultTextLines);
     const int defaultAlign = !noIcon && style.iconPosition == kIconLeft
         ? static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter)
         : static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter);
-    style.textAlign = firstOf(levels, "textAlign", alignment, defaultAlign);
+    style.textAlign = noIcon ? firstOf(noGroupLevels, "textAlign", alignment, defaultAlign)
+                             : firstOf(levels, "textAlign", alignment, defaultAlign);
 
     // Доля размера шрифта (`V6e`): её даёт только таблица групп вида, поэтому значения нет
     // для модели вне групп, и работает встроенная доля.
@@ -454,9 +462,10 @@ TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const Q
 }
 
 // ── миграция v1 → v2 (`zoneEditor:C5`) ───────────────────────────────────────
-namespace {
 
 /// Правило C5: полосы `background.header|footer` становятся регионами; шапка закрепляется.
+/// Вынесено в namespace (UI6 п. 4): редактор зовёт это при сохранении — наведение единой
+/// схемы за одну запись меняет полосы всех экранов сразу, а не только правленого.
 bool moveBackgroundBands(QJsonObject& remote) {
     QJsonArray screens = remote.value("screens").toArray();
     bool changed = false;
@@ -651,8 +660,6 @@ bool hoistCommonRegions(QJsonObject& remote) {
     remote.insert("screens", updated);
     return true;
 }
-
-} // namespace
 
 // ── регионы экрана (`zoneEditor:D1`) ─────────────────────────────────────────
 namespace {

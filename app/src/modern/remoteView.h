@@ -115,6 +115,13 @@ public:
     QStringList screenModes() const { return modes.keys(); }
     QString screenMode() const { return activeMode; }
     void setDeviceNames(const QStringList& names);
+    /**
+     * @brief Строки экрана устройств: имя и тип устройства из конфига.
+     *
+     * По типу берётся значок из набора устройств (deviceIcon.h); типы без картинки
+     * дают плитку без значка. Пустой список очищает экран.
+     */
+    void setDevices(const QList<ActivityItem>& items);
     Screen screen() const { return currentScreen; }
 
     /** rows of the activity screen, in remote order */

@@ -29,6 +29,11 @@ inline const QColor kDefaultTileColour("#0b3442");
 inline const QColor kDefaultBorderColour("#ffffff");
 inline const QColor kDefaultTextColour("#ffffff");
 inline const QString kDefaultImageFit = QStringLiteral("stretch");
+/// Возможные значения `imageFit` по порядку (шаг UI7): список поля «Вписать картинку»;
+/// те же слова читает `imageFitValue()` каскада.
+inline QStringList imageFits() {
+    return {kDefaultImageFit, QStringLiteral("contain"), QStringLiteral("cover")};
+}
 inline const qreal kDefaultRadius = 6.0;
 
 /// Значения `textAlign` и `textWeight` — только эти слова; остальные не являются значением.
@@ -219,6 +224,25 @@ struct ScreenRegions {
  *         body — остаток (или явный `body.rect`).
  */
 [[nodiscard]] ScreenRegions screenRegions(const QJsonObject& screen, const QJsonObject& remote);
+
+/**
+ * @brief Правило C5: полосы `background.header|footer` экранов становятся `regions`.
+ *
+ * Объект полосы переносится как есть; у шапки ставится `pinned: true`. Меняет все экраны
+ * сразу — наведение единой схемы (UI6 п. 4 зовёт это при сохранении редактора).
+ * @param remote профиль пульта (JSON по ссылке).
+ * @return Есть ли изменения.
+ */
+bool moveBackgroundBands(QJsonObject& remote);
+
+/**
+ * @brief Правило C5: одинаковые `regions.header`/`footer` всех экранов поднимаются в `display.regions`.
+ *
+ * Нужно минимум два экрана; регион переносится только когда он есть и совпадает у всех.
+ * @param remote профиль пульта (JSON по ссылке).
+ * @return Есть ли изменения.
+ */
+bool hoistCommonRegions(QJsonObject& remote);
 
 [[nodiscard]] bool migrateV1toV2(QJsonObject& remote);
 

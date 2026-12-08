@@ -253,33 +253,6 @@ private:
 
 } // namespace
 
-QIcon deviceType(const std::string& type, const QColor& color) {
-    // Группы типов устройств из конфигурации пульта.
-    static const std::initializer_list<std::pair<const char*, Icon>> table = {
-        {"Television", Icon::Television}, {"TvDvd", Icon::Television},
-        {"TvVcr", Icon::Television},      {"TvDvdVcr", Icon::Television},
-        {"Monitor", Icon::Television},    {"Projector", Icon::Television},
-        {"Receiver", Icon::Speaker},      {"Amplifier", Icon::Speaker},
-        {"AudioVideoSwitch", Icon::Speaker},
-        {"DvdCd", Icon::Disc},            {"DvdCdRadio", Icon::Disc},
-        {"DvdRecorder", Icon::Disc},      {"DvdVcr", Icon::Disc},
-        {"Cd", Icon::Disc},               {"CdJukebox", Icon::Disc},
-        {"Laserdisc", Icon::Disc},        {"Vcr", Icon::Disc},
-        {"DvdCdGame", Icon::Gamepad},     {"GameConsole", Icon::Gamepad},
-        {"SetTopBox", Icon::SetTopBox},   {"CableBox", Icon::SetTopBox},
-        {"Satellite", Icon::SetTopBox},   {"Pvr", Icon::SetTopBox},
-        {"TvHdd", Icon::SetTopBox},
-        {"Computer", Icon::Computer},     {"MediaCenterPC", Icon::Computer},
-        {"Laptop", Icon::Computer},
-    };
-    for (const auto& [name, icon] : table) {
-        if (type == name) {
-            return make(icon, color);
-        }
-    }
-    return make(Icon::Remote, color);
-}
-
 QIcon make(Icon icon, const QColor& color) {
     const QColor effective = color.isValid() ? color : theme::color(theme::Color::Text);
     return QIcon(new ShapeIconEngine(shapeFor(icon), effective));

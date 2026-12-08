@@ -136,6 +136,8 @@ void ZoneCanvas::setBackgroundBands(bool enabled, qreal headerHeight, qreal foot
 
 qreal ZoneCanvas::bgBandY(int band) const { return band == 1 ? headerHeight_ : ref_.height() - footerHeight_; }
 
+qreal ZoneCanvas::bandLineY(int band) const { return toWidget(QPointF(0, bgBandY(band))).y(); }
+
 int ZoneCanvas::bgBandAt(const QPointF& pos) const {
     if (!bgBands_ || drawMode_) return 0;
     const qreal header = std::abs(pos.y() - toWidget(QPointF(0, bgBandY(1))).y());
@@ -870,6 +872,15 @@ void ZoneCanvas::paintEvent(QPaintEvent*) {
             p.setPen(QPen(QColor(0x20, 0x24, 0x28), 1));
             p.setBrush(line);
             p.drawRect(QRectF(full.center().x() - 12, y - 3, 24, 6));
+            // Подпись региона у линии (UI6c): имя и высота — при перетаскивании значение живое.
+            const qreal bandHeight = band == 1 ? headerHeight_ : footerHeight_;
+            const QString caption = tr("%1: %2").arg(band == 1 ? tr("Header") : tr("Footer"), number(bandHeight));
+            const QRectF box(full.right() - metrics.horizontalAdvance(caption) - 8,
+                             band == 1 ? y - metrics.height() - 2 : y + 2, metrics.horizontalAdvance(caption) + 6,
+                             metrics.height() + 2);
+            p.fillRect(box, theme::color(theme::Color::Surface));
+            p.setPen(theme::color(theme::Color::Text));
+            p.drawText(box, Qt::AlignRight | Qt::AlignVCenter, caption);
         }
     }
 

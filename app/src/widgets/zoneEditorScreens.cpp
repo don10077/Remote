@@ -7,12 +7,14 @@
 #include "zoneEditorShared.h"
 
 #include "../modern/remoteView.h"
+#include "../remoteSchema.h"
 #include "../zoneEditing.h"
 
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QGroupBox>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -83,7 +85,9 @@ void ZoneEditorDialog::refreshScreens() {
         arrangeRowsBox_->setValue(grid.height());
         gapBox_->setValue(layer().current.gap);
     }
-    for (QWidget* w : screenWidgets_) w->setEnabled(onScreen);
+    // Группы настроек экрана включены, пока на холсте экран, а не корпус (UI5); поля группы
+    // «Экран» (роль черновика) включаются ниже поштучно — отключённый родитель детей отключает.
+    for (QGroupBox* group : screenGroups_) group->setEnabled(onScreen);
     {
         // Зона плиток есть только у экрана с плитками.
         QSignalBlocker block(ownAreaCheck_);
@@ -91,6 +95,32 @@ void ZoneEditorDialog::refreshScreens() {
         ownAreaCheck_->setEnabled(hasArea);
         ownAreaCheck_->setChecked(hasArea && layer().current.ownArea);
     }
+    // UI6 п. 2: состояние флажков «своя шапка/подвал» выводится из наличия ключей экрана и из
+    // намерения (bandIntent_): постановка флажка ключа не создаёт (решение владельца 08.12),
+    // а перечитывание модели после каждой записи поля иначе сняло бы только что поставленный флажок.
+    const QString layerKey = hasLayer() ? layer().key : QString();
+    QSet<QString>& intent = bandIntent_[layerKey];
+    {
+        const auto hasBand = [this, onScreen](const QString& band) {
+            if (!onScreen) return false;
+            // Флажок отражает только собственные ключи экрана (`regions`): полоса v1 в
+            // `background` своей шапкой/подвалом экрана не считается — рендер читает её всё
+            // равно как последний уровень каскада, а поля показывают её значение.
+            const QJsonObject screenJson = layer().screen;
+            return screenJson.value(QStringLiteral("regions")).toObject().contains(band);
+        };
+        QSignalBlocker blockHeader(ownHeaderCheck_);
+        QSignalBlocker blockFooter(ownFooterCheck_);
+        ownHeaderCheck_->setChecked(hasBand(QStringLiteral("header")) || intent.contains(QStringLiteral("header")));
+        ownFooterCheck_->setChecked(hasBand(QStringLiteral("footer")) || intent.contains(QStringLiteral("footer")));
+    }
+    // Единственный чекбокс группы открывает её настройки (решение владельца 08.12.2026):
+    // «своя шапка» поставлена — поля видны, снят — группа свёрнута.
+    if (auto* g = qobject_cast<AccordionGroup*>(findChild<QGroupBox*>(QStringLiteral("zoneHeaderGroup"))))
+        g->setExpanded(ownHeaderCheck_->isChecked());
+    if (auto* g = qobject_cast<AccordionGroup*>(findChild<QGroupBox*>(QStringLiteral("zoneFooterGroup"))))
+        g->setExpanded(ownFooterCheck_->isChecked());
+    refreshBandFields();
     const bool draft = onScreen && layer().draft;
     bool hasDraft = false;
     for (const Layer& l : layers_) hasDraft = hasDraft || l.draft;
@@ -114,29 +144,49 @@ void ZoneEditorDialog::refreshScreens() {
     };
     fill(backgroundColorEdit_, {QStringLiteral("background"), QStringLiteral("color")});
     fill(backgroundImageEdit_, {QStringLiteral("background"), QStringLiteral("image")});
-    for (const auto& [field, zone] : {std::pair{headerColorEdit_, "header"}, std::pair{footerColorEdit_, "footer"}})
-        fill(field, {QStringLiteral("background"), QLatin1String(zone), QStringLiteral("color")});
-    for (const auto& [box, zone] : {std::pair{headerHeightBox_, "header"}, std::pair{footerHeightBox_, "footer"}}) {
+    // UI6: шапка и подвал — по каскаду `screen.regions` → `display.regions` → `background` (v1),
+    // как их читает рендер (`screenRegions()`); при снятом флажке поле показывает значение
+    // с пульта и отключено (refreshBandFields()).
+    const auto cascade = [this, onScreen](const QStringList& path) -> QJsonValue {
+        if (!onScreen) return QJsonValue();
+        const QJsonValue own = valueAt(layer().screen, QStringList{QStringLiteral("regions")} + path);
+        if (!own.isUndefined()) return own;
+        const QJsonValue common =
+            valueAt(remote_, QStringList{QStringLiteral("display"), QStringLiteral("regions")} + path);
+        if (!common.isUndefined()) return common;
+        return valueAt(layer().screen, QStringList{QStringLiteral("background")} + path);
+    };
+    qreal bandHeights[2] = {0, 0};
+    const auto bandZones = {std::pair{headerHeightBox_, "header"}, std::pair{footerHeightBox_, "footer"}};
+    // Обход по ссылкам: у std::initializer_list в libstdc++ GCC 16 нет operator[].
+    int bandIndex = 0;
+    for (const auto& band : bandZones) {
+        const QString zone = QLatin1String(band.second);
+        QLineEdit* colorField = band.first == headerHeightBox_ ? headerColorEdit_ : footerColorEdit_;
+        QSignalBlocker blockColor(colorField);
+        colorField->setText(cascade({zone, QStringLiteral("color")}).toString());
+        QDoubleSpinBox* box = band.first;
         QSignalBlocker block(box);
-        box->setValue(valueAt(screen, {QStringLiteral("background"), QLatin1String(zone), QStringLiteral("height")}).toDouble());
+        bandHeights[bandIndex] = cascade({zone, QStringLiteral("height")}).toDouble();
+        box->setValue(bandHeights[bandIndex]);
+        ++bandIndex;
     }
-    // Линии шапки и подвала на холсте — только на экране.
-    canvas_->setBackgroundBands(
-        onScreen, valueAt(screen, {QStringLiteral("background"), QStringLiteral("header"), QStringLiteral("height")}).toDouble(),
-        valueAt(screen, {QStringLiteral("background"), QStringLiteral("footer"), QStringLiteral("height")}).toDouble());
-    fill(headerImageEdit_, {"background", "header", "image"});
-    fill(footerImageEdit_, {"background", "footer", "image"});
-    fill(cellImageEdit_, {QStringLiteral("cell"), QStringLiteral("image")});
+    // Линии шапки и подвала на холсте — только на экране; высоты по каскаду.
+    canvas_->setBackgroundBands(onScreen, bandHeights[0], bandHeights[1]);
+    {
+        QSignalBlocker blockHeader(headerImageEdit_);
+        QSignalBlocker blockFooter(footerImageEdit_);
+        headerImageEdit_->setText(cascade({QStringLiteral("header"), QStringLiteral("image")}).toString());
+        footerImageEdit_->setText(cascade({QStringLiteral("footer"), QStringLiteral("image")}).toString());
+    }
     fill(panelColorEdit_, {QStringLiteral("panel"), QStringLiteral("color")});
     fill(panelTextEdit_, {QStringLiteral("panel"), QStringLiteral("text")});
     {
         QSignalBlocker block(centerLastRowCheck_);
         centerLastRowCheck_->setChecked(screen.value(QStringLiteral("centerLastRow")).toBool());
     }
-    for (int i = 0; i < serviceChecks_.size(); ++i) {
-        QSignalBlocker block(serviceChecks_[i]);
-        serviceChecks_[i]->setChecked(onScreen && hasService(layer().current.zones, serviceItems()[i]));
-    }
+    // Служебные надписи общие для пульта: их флажки и поля обновляет refreshServices()
+    // (вкладка «Пульт»), при смене экрана их состояние не меняется.
 
     // Что из оформления перекрыто картинками: поле есть, но на экране его не видно.
     QStringList hints;
@@ -160,6 +210,12 @@ void ZoneEditorDialog::refreshScreens() {
         hints.append(tr("The tile picture replaces the tile colour and border of the remote."));
     screenHint_->setText(hints.join(QLatin1Char(' ')));
     screenHint_->setVisible(!hints.isEmpty());
+    // UI7: поля группы «Плитки» экрана (`cell` экрана) и подписи источников — в конце,
+    // чтобы refreshTileStyles() перезаписал значения, заполненные выше.
+    refreshTileStyles();
+    // Служебные надписи — по открытому экрану: флажки и поля положения пересчитываются
+    // при смене слоя (настройка по-экранно, решение владельца 08.12.2026).
+    refreshServices();
 }
 
 void ZoneEditorDialog::applyGrid() {
@@ -230,33 +286,169 @@ void ZoneEditorDialog::setOwnArea(bool on) {
     edit(on ? tr("Own tile area for this screen") : tr("Common tile area"), after);
 }
 
-void ZoneEditorDialog::setService(int index, bool on) {
-    if (!hasLayer() || layer().body() || index < 0 || index >= serviceItems().size()) return;
+void ZoneEditorDialog::setServiceScreen(int index, bool on) {
+    if (index < 0 || index >= serviceItems().size()) return;
+    // Настройка по-экранно (решение владельца 08.12.2026): флажок трогает только открытый экран.
+    if (!hasLayer() || layer().body() || layer().draft) return;
     const ServiceItem& item = serviceItems()[index];
     State after = layer().current;
     if (on == hasService(after.zones, item)) return;
     if (on) {
-        const QSizeF ref = layer().ref;
         QJsonObject zone;
         zone.insert(QStringLiteral("id"), item.ids.first());
-        zoneEditing::setRect(zone, QRectF(item.place.x() * ref.width(), item.place.y() * ref.height(),
-                                          item.place.width() * ref.width(), item.place.height() * ref.height()));
+        zoneEditing::setRect(zone, QRectF(item.place.x() * layer().ref.width(), item.place.y() * layer().ref.height(),
+                                          item.place.width() * layer().ref.width(),
+                                          item.place.height() * layer().ref.height()));
         zone.insert(QStringLiteral("radius"), 0);
         zone.insert(QStringLiteral("kind"), QStringLiteral("ScreenLabel"));
         after.zones.append(zone);
-        edit(tr("Show %1").arg(tr(item.title)), after);
-        canvas_->setSelection({static_cast<int>(after.zones.size()) - 1});
-        note(tr("Move %1 on the screen to where it should be shown.").arg(tr(item.title)));
     } else {
-        for (qsizetype i = after.zones.size() - 1; i >= 0; --i) {
-            const QJsonObject zone = after.zones[i].toObject();
+        for (qsizetype k = after.zones.size() - 1; k >= 0; --k) {
+            const QJsonObject zone = after.zones[k].toObject();
             if (zone.value(QStringLiteral("kind")).toString() == QLatin1String("ScreenLabel") &&
                 item.ids.contains(zone.value(QStringLiteral("id")).toString()))
-                after.zones.removeAt(i);
+                after.zones.removeAt(k);
         }
-        canvas_->setSelection({});
-        edit(tr("Hide %1").arg(tr(item.title)), after);
     }
+    const QString text = on ? tr("Show %1 on this screen").arg(tr(item.title))
+                            : tr("Hide %1 on this screen").arg(tr(item.title));
+    edit(text, after);
+    canvas_->setSelection({}); // выделение могло стоять на снятой ячейке
+    note(text);
+    refreshServices();
+}
+
+void ZoneEditorDialog::setServicePlace(int index) {
+    if (index < 0 || index >= serviceControls_.size()) return;
+    if (!hasLayer() || layer().body() || layer().draft) return;
+    const ServiceItem& item = serviceItems()[index];
+    const ServiceControls& controls = serviceControls_[index];
+    if (!controls.check->isChecked()) return;
+    // Поля — единицы `ref` открытого экрана: пересчёта между экранами больше нет.
+    const QRectF rect(controls.x->value(), controls.y->value(), controls.w->value(), controls.h->value());
+    State after = layer().current;
+    bool changed = false;
+    for (qsizetype k = 0; k < after.zones.size(); ++k) {
+        const QJsonObject zone = after.zones[k].toObject();
+        if (zone.value(QStringLiteral("kind")).toString() == QLatin1String("ScreenLabel") &&
+            item.ids.contains(zone.value(QStringLiteral("id")).toString())) {
+            QJsonObject moved = zone;
+            zoneEditing::setRect(moved, rect);
+            after.zones[k] = moved;
+            changed = true;
+        }
+    }
+    if (!changed) {
+        // На экране надписи ещё нет: флажок включён — добавляем её на заданном месте.
+        QJsonObject zone;
+        zone.insert(QStringLiteral("id"), item.ids.first());
+        zoneEditing::setRect(zone, rect);
+        zone.insert(QStringLiteral("radius"), 0);
+        zone.insert(QStringLiteral("kind"), QStringLiteral("ScreenLabel"));
+        after.zones.append(zone);
+    }
+    edit(tr("Move %1").arg(tr(item.title)), after, QStringLiteral("servicePlace%1").arg(index));
+    refreshServices();
+}
+
+void ZoneEditorDialog::setServiceSize(int index) {
+    if (index < 0 || index >= serviceControls_.size()) return;
+    if (!hasLayer() || layer().body() || layer().draft) return;
+    const ServiceItem& item = serviceItems()[index];
+    const ServiceControls& controls = serviceControls_[index];
+    if (!controls.check->isChecked()) return;
+    const int pixels = controls.size->value();
+    State after = layer().current;
+    bool changed = false;
+    for (qsizetype k = 0; k < after.zones.size(); ++k) {
+        const QJsonObject zone = after.zones[k].toObject();
+        if (zone.value(QStringLiteral("kind")).toString() == QLatin1String("ScreenLabel") &&
+            item.ids.contains(zone.value(QStringLiteral("id")).toString())) {
+            QJsonObject sized = zone;
+            if (pixels > 0) sized.insert(QStringLiteral("textSize"), pixels);
+            else sized.remove(QStringLiteral("textSize")); // авто: общий `fonts` пульта
+            after.zones[k] = sized;
+            changed = true;
+        }
+    }
+    if (!changed) { // надписи на экране нет или ключ уже снят — поле всё равно к эффективному
+        refreshServices();
+        return;
+    }
+    const QString text = pixels > 0 ? tr("Text size %1 for %2").arg(pixels).arg(tr(item.title))
+                                    : tr("Auto text size for %1").arg(tr(item.title));
+    edit(text, after, QStringLiteral("serviceSize%1").arg(index));
+    note(text);
+    refreshServices();
+}
+
+void ZoneEditorDialog::refreshServices() {
+    // Флажки и поля — по открытом экрану; на корпусе группа выключена, поля показывают
+    // первый экран, чтобы в отключённых полях было что показать.
+    const Layer* source = nullptr;
+    if (hasLayer() && !layer().body()) source = &layer();
+    else
+        for (const Layer& l : layers_)
+            if (!l.body() && !l.draft) {
+                source = &l;
+                break;
+            }
+    for (int i = 0; i < serviceControls_.size() && i < serviceItems().size(); ++i) {
+        const ServiceItem& item = serviceItems()[i];
+        ServiceControls& controls = serviceControls_[i];
+        bool found = false;
+        QRectF rect;
+        int size = 0;
+        QJsonObject cellJson;
+        if (source != nullptr) {
+            found = hasService(source->current.zones, item);
+            if (found) {
+                for (const auto& value : source->current.zones) {
+                    const QJsonObject cell = value.toObject();
+                    if (cell.value(QStringLiteral("kind")).toString() == QLatin1String("ScreenLabel") &&
+                        item.ids.contains(cell.value(QStringLiteral("id")).toString())) {
+                        rect = zoneEditing::rectOf(cell);
+                        size = static_cast<int>(cell.value(QStringLiteral("textSize")).toDouble());
+                        cellJson = cell;
+                        break;
+                    }
+                }
+            } else {
+                rect = QRectF(item.place.x() * source->ref.width(), item.place.y() * source->ref.height(),
+                              item.place.width() * source->ref.width(), item.place.height() * source->ref.height());
+            }
+        }
+        QSignalBlocker blockCheck(controls.check);
+        controls.check->setChecked(found);
+        QSignalBlocker blockX(controls.x);
+        QSignalBlocker blockY(controls.y);
+        QSignalBlocker blockW(controls.w);
+        QSignalBlocker blockH(controls.h);
+        // В поле — эффективный размер: свой `textSize`, иначе унаследованный от пульта
+        // (каскад resolveFont). «авто» показывается только когда явного размера нет нигде
+        // (владелец 08.12.2026: одно поле вместо «авто + отдельное значение»).
+        int shown = size;
+        if (shown <= 0) {
+            const auto font =
+                remoteSchema::resolveFont(found ? cellJson : QJsonObject(), source ? source->screen : QJsonObject(), remote_);
+            if (font.size) shown = *font.size;
+        }
+        QSignalBlocker blockSize(controls.size);
+        controls.size->setValue(shown);
+        controls.x->setValue(rect.x());
+        controls.y->setValue(rect.y());
+        controls.w->setValue(rect.width());
+        controls.h->setValue(rect.height());
+        // Чекбокс отмечен — поля строки активны; снят — неактивны (владелец 08.12.2026).
+        controls.row->setEnabled(found);
+    }
+    // Есть отмеченная надпись — раскрываем группу, чтобы её поля были на виду.
+    if (auto* g = qobject_cast<AccordionGroup*>(findChild<QGroupBox*>(QStringLiteral("zoneServiceGroup"))))
+        for (const ServiceControls& c : serviceControls_)
+            if (c.check->isChecked()) {
+                g->setExpanded(true);
+                break;
+            }
 }
 
 void ZoneEditorDialog::updateRoleChoices() {
@@ -410,6 +602,86 @@ void ZoneEditorDialog::removeScreen() {
         return;
     if (modifyRemote([id](const QByteArray& text) { return zoneEditing::removeScreen(text, id); }, QString()))
         note(tr("Screen removed"));
+}
+
+// ── Регионы экрана (UI6) ──────────────────────────────────────────────────────
+
+void ZoneEditorDialog::setScreenBandField(const QString& band, const QStringList& suffix, const QJsonValue& value,
+                                          const QString& text) {
+    if (writing_ || !hasLayer() || layer().body()) return;
+    const QStringList base{QStringLiteral("regions"), band};
+    const QStringList legacy{QStringLiteral("background"), band};
+    if (layer().draft) {
+        // Черновик живёт только в редакторе: поле меняет его вид, файл не трогаем.
+        setScreenField(base + suffix, value);
+        return;
+    }
+    const QJsonValue own = valueAt(layer().screen, base);       // screen.regions.<band>
+    const QJsonValue old = valueAt(layer().screen, legacy);     // полоса v1, если ещё не перенесена
+    QList<RegionChange> before, after;
+    const bool removeWhole =
+        suffix.isEmpty() ||
+        (suffix.size() == 1 && suffix.first() == QLatin1String("height") && value.isDouble() &&
+         value.toDouble() <= 0);
+    if (removeWhole) {
+        // Высоты нет или регион удаляется целиком: убираются оба ключа экрана, опустевшие
+        // `regions`/`background` подчистит patchValue; иначе v1-ключ продолжил бы перекрывать
+        // значение с пульта (UI6 п. 2).
+        if (own.isUndefined() && old.isUndefined()) return;
+        before = {RegionChange{base, own}, RegionChange{legacy, old}};
+        after = {RegionChange{base, QJsonValue(QJsonValue::Undefined)},
+                 RegionChange{legacy, QJsonValue(QJsonValue::Undefined)}};
+    } else if (old.isObject()) {
+        // Первая запись при существующей v1-полосе: весь объект полосы переносится в `regions`
+        // как есть (без подмены `pinned`), правка ложится в перенесённый регион, v1-ключ уходит.
+        QJsonObject moved = old.toObject();
+        setValueAt(moved, suffix, value);
+        before = {RegionChange{base, own}, RegionChange{legacy, old}};
+        after = {RegionChange{base, moved}, RegionChange{legacy, QJsonValue(QJsonValue::Undefined)}};
+    } else {
+        const QStringList keys = base + suffix;
+        const QJsonValue current = valueAt(layer().screen, keys);
+        if (current == value) return;
+        before = {RegionChange{keys, current}};
+        after = {RegionChange{keys, value}};
+    }
+    undo_.push(new RegionCommand(this, layer().layout, before, after, text));
+}
+
+void ZoneEditorDialog::toggleOwnBand(bool header, bool on) {
+    if (writing_ || !hasLayer() || layer().body()) return;
+    const QString band = header ? QStringLiteral("header") : QStringLiteral("footer");
+    QSet<QString>& intent = bandIntent_[layer().key];
+    if (!on) {
+        // Снятие флажка удаляет оба ключа экрана одной отменяемой записью (UI6 п. 2);
+        // поля после этого показывают значение с пульта — их обновит перечитывание модели.
+        intent.remove(band);
+        setScreenBandField(band, {}, QJsonValue(QJsonValue::Undefined),
+                           header ? tr("Own header off") : tr("Own footer off"));
+        // Если ключей экрана не было, записи не случилось: поля выключит этот вызов,
+        // иначе их обновило бы перечитывание модели внутри setScreenBandField.
+        refreshBandFields();
+        return;
+    }
+    // Постановка флажка ключа не создаёт (решение владельца 08.12): поля просто включаются,
+    // а намерение переживёт перечитывание модели после записи соседнего поля.
+    intent.insert(band);
+    refreshBandFields();
+}
+
+void ZoneEditorDialog::refreshBandFields() {
+    const bool onScreen = hasLayer() && !layer().body();
+    // Решение владельца 08.12.2026: поля своей шапки/подвала включаются и видны только при
+    // поставленном флажке — закрытая группа остаётся короткой, окно редактора можно уменьшить.
+    const auto apply = [](const QList<QWidget*>& fields, const QList<QWidget*>& rows, bool on) {
+        for (QWidget* widget : fields) {
+            widget->setEnabled(on);
+            widget->setVisible(on);
+        }
+        for (QWidget* widget : rows) widget->setVisible(on);
+    };
+    apply(ownHeaderFields_, ownHeaderRows_, onScreen && ownHeaderCheck_->isChecked());
+    apply(ownFooterFields_, ownFooterRows_, onScreen && ownFooterCheck_->isChecked());
 }
 
 } // namespace harmony::app

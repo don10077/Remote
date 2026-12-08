@@ -6,6 +6,7 @@
 #include "newDeviceDialog.h"
 
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../labels.h"
 #include "../nameCheck.h"
 
@@ -36,7 +37,8 @@ NewDeviceDialog::NewDeviceDialog(const model::RemoteConfig& config, QWidget* par
     label_->setPlaceholderText(tr("For example, Bedroom projector"));
     type_ = new QComboBox(this);
     for (const auto& type : labels::deviceTypes()) {
-        type_->addItem(icons::deviceType(type), labels::deviceType(type), QString::fromStdString(type));
+        type_->addItem(deviceIcon(QString::fromStdString(type)), labels::deviceType(type),
+                       QString::fromStdString(type));
     }
     manufacturer_ = new QLineEdit(this);
     model_ = new QLineEdit(this);

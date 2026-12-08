@@ -108,6 +108,59 @@ TEST(ZoneEditing, CheckScreenDetectsInvalidButton) {
     EXPECT_TRUE(foundButtonWarning);
 }
 
+// UI4: три типа кнопки корпуса (решение владельца 08.12); тип плюс имя дают вид файла (правило Р3а).
+TEST(ZoneEditing, BodyTypesCoverAllFileKinds) {
+    using ze::BodyType;
+    EXPECT_EQ(ze::bodyTypes(), (QList<BodyType>{BodyType::Assignable, BodyType::System, BodyType::Screen}));
+    EXPECT_EQ(ze::bodyTypeKinds(BodyType::Assignable), QStringList{QStringLiteral("Key")});
+    EXPECT_EQ(ze::bodyTypeKinds(BodyType::System),
+              (QStringList{QStringLiteral("System"), QStringLiteral("PagePrev"), QStringLiteral("PageNext")}));
+    EXPECT_EQ(ze::bodyTypeKinds(BodyType::Screen),
+              (QStringList{QStringLiteral("ScreenActs"), QStringLiteral("ScreenSoft")}));
+
+    // typeOf покрывает все шесть видов файла и не находит чужой или пустой вид.
+    EXPECT_EQ(ze::typeOf("Key"), std::optional<BodyType>{BodyType::Assignable});
+    EXPECT_EQ(ze::typeOf("System"), std::optional<BodyType>{BodyType::System});
+    EXPECT_EQ(ze::typeOf("PagePrev"), std::optional<BodyType>{BodyType::System});
+    EXPECT_EQ(ze::typeOf("PageNext"), std::optional<BodyType>{BodyType::System});
+    EXPECT_EQ(ze::typeOf("ScreenActs"), std::optional<BodyType>{BodyType::Screen});
+    EXPECT_EQ(ze::typeOf("ScreenSoft"), std::optional<BodyType>{BodyType::Screen});
+    EXPECT_EQ(ze::typeOf("ScreenSlot"), std::nullopt);
+    EXPECT_EQ(ze::typeOf(QString()), std::nullopt);
+
+    // Данные элемента списка «Вид» распознаются обратно; вид файла с ними не спутаётся.
+    for (const auto type : ze::bodyTypes())
+        EXPECT_EQ(ze::bodyTypeFromData(ze::bodyTypeData(type)), std::optional<BodyType>{type});
+    EXPECT_EQ(ze::bodyTypeFromData("Key"), std::nullopt);
+    EXPECT_EQ(ze::bodyTypeFromData("as-file"), std::nullopt);
+}
+
+TEST(ZoneEditing, KindForUsesTheNameAndTheType) {
+    using ze::BodyType;
+    // Один вид в пересечении маски имени с видами типа — он и пишется.
+    EXPECT_EQ(ze::kindFor(BodyType::System, "PageRight", "Key"), QLatin1String("PageNext"));
+    EXPECT_EQ(ze::kindFor(BodyType::System, "UpArrow", "Key"), QLatin1String("PagePrev"));
+    EXPECT_EQ(ze::kindFor(BodyType::Assignable, "UpArrow", "Key"), QLatin1String("Key"));
+    EXPECT_EQ(ze::kindFor(BodyType::Screen, "Devices", "ScreenActs"), QLatin1String("ScreenSoft"));
+    EXPECT_EQ(ze::kindFor(BodyType::Screen, "Activities", "Key"), QLatin1String("ScreenActs"));
+    // Алиас приводится к канону прежде, чем видится: `PageUp` — алиас `UpArrow`.
+    EXPECT_EQ(ze::kindFor(BodyType::System, "PageUp", "Key"), QLatin1String("PagePrev"));
+    // Пустое пересечение или имени нет в словаре — главный вид типа (правило 2).
+    EXPECT_EQ(ze::kindFor(BodyType::Assignable, "Off", "System"), QLatin1String("Key"));
+    EXPECT_EQ(ze::kindFor(BodyType::Assignable, "Nonsense", "System"), QLatin1String("Key"));
+    EXPECT_EQ(ze::kindFor(BodyType::System, "Nonsense", "Key"), QLatin1String("System"));
+    EXPECT_EQ(ze::kindFor(BodyType::Screen, "Nonsense", "Key"), QLatin1String("ScreenActs"));
+}
+
+TEST(ZoneEditing, TypeKeyNamesAreTheDictionariesNames) {
+    // Счёт по словарю (87 записей): назначаемая — 56; служебная — 9 (5 + 2 + 2);
+    // экранная — 24 (14 + 10). `UpArrow`/`DownArrow` входят в две маски, но в тип служебной
+    // попадают по одному разу, повторов в списке нет.
+    EXPECT_EQ(ze::typeKeyNames(ze::BodyType::Assignable).size(), 56);
+    EXPECT_EQ(ze::typeKeyNames(ze::BodyType::System).size(), 9);
+    EXPECT_EQ(ze::typeKeyNames(ze::BodyType::Screen).size(), 24);
+}
+
 TEST(ZoneEditing, ZoneLineFormat) {
     QJsonObject zone;
     zone["id"] = "TestZone";

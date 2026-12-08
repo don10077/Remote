@@ -1,4 +1,5 @@
 #include "../app/src/widgets/zoneEditorDialog.h"
+#include "../app/src/widgets/zoneEditorShared.h"
 #include "../app/src/remoteResources.h"
 #include "../app/src/zoneEditing.h"
 #include "../app/src/i18n.h"
@@ -12,7 +13,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QGroupBox>
+#include <QHash>
 #include <QProcess>
 #include <QPushButton>
 #include <QJsonArray>
@@ -22,6 +25,7 @@
 #include <QLineEdit>
 #include <QScopeGuard>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QToolButton>
 #include <QMouseEvent>
 #include <QUndoStack>
@@ -32,6 +36,13 @@
 #include <gtest/gtest.h>
 
 namespace {
+/// Разворачивает все группы-аккордеоны окна: по умолчанию они свёрнуты (решение владельца
+/// 08.12.2026), а тесты правят поля внутри групп и проверяют их видимость.
+void expandAccordionGroups(QWidget* dialog) {
+    for (auto* group : dialog->findChildren<harmony::app::zoneEditorDetail::AccordionGroup*>())
+        group->setExpanded(true);
+}
+
 /// Профиль модели в рабочей папке рядом с exe. Снимок обоих имён: после V0 каталог,
 /// оставшийся от прошлой версии, может содержать только старое `remote.json`.
 struct WorkingProfile {
@@ -463,6 +474,82 @@ TEST(ZoneEditorDialog, TilesFollowTileAreaAndServiceItemsToggle) {
     EXPECT_EQ(count(), 0);
     battery->setChecked(true);
     EXPECT_EQ(count(), 1);
+}
+
+// Настройка служебных надписей по-экранно (решение владельца 08.12.2026, уточнение 08.12):
+// снятие флажка убирает ячейку только у открытого экрана, остальные экраны хранят свои;
+// поля положения правят ячейку открытого экрана и не пересчитываются на другие.
+TEST(ZoneEditorDialog, ServiceLabelsArePerScreen) {
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+    harmony::app::ZoneEditorDialog dialog("900");
+    auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    ASSERT_NE(layer, nullptr);
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_GE(layer->count(), 3) << "у 900 корпус и три экрана";
+    auto* battery = dialog.findChild<QCheckBox*>("zoneServiceBattery");
+    ASSERT_NE(battery, nullptr);
+
+    const auto countBattery = [canvas] {
+        int n = 0;
+        for (const auto& value : canvas->zones()) n += value.toObject().value("id") == "Battery";
+        return n;
+    };
+    const auto batteryX = [canvas] {
+        std::optional<qreal> x;
+        for (const auto& value : canvas->zones())
+            if (value.toObject().value("id") == "Battery") x = harmony::app::zoneEditing::rectOf(value.toObject()).x();
+        return x;
+    };
+
+    // Экран 1: снятие флажка убирает батарею только с него.
+    layer->setCurrentIndex(1);
+    QApplication::processEvents();
+    EXPECT_TRUE(battery->isChecked());
+    battery->setChecked(false);
+    EXPECT_EQ(countBattery(), 0);
+
+    // Экран 2 хранит свою батарею: флажок снова отмечен, ячейка на месте.
+    layer->setCurrentIndex(2);
+    QApplication::processEvents();
+    EXPECT_TRUE(battery->isChecked()) << "надписи по-экранно: другие экраны не тронуты";
+    EXPECT_EQ(countBattery(), 1);
+    const qreal otherX = batteryX().value_or(-1);
+
+    // Поля положения правят открытый экран: на экране 1 батарея возвращается и движется.
+    layer->setCurrentIndex(1);
+    QApplication::processEvents();
+    EXPECT_FALSE(battery->isChecked());
+    battery->setChecked(true);
+    EXPECT_EQ(countBattery(), 1);
+    auto* x = dialog.findChild<QDoubleSpinBox*>("zoneServiceBatteryX");
+    ASSERT_NE(x, nullptr);
+    x->setValue(50);
+    ASSERT_TRUE(QMetaObject::invokeMethod(x, "editingFinished", Qt::DirectConnection));
+    EXPECT_EQ(batteryX().value_or(-2), 50);
+
+    // Позиция экрана 2 не пересчитана под правку экрана 1.
+    layer->setCurrentIndex(2);
+    QApplication::processEvents();
+    EXPECT_EQ(batteryX().value_or(-2), otherX);
+
+    // Размер служебной надписи: поле показывает эффективный размер (свой `textSize`
+    // либо унаследованный от пульта); 0 в поле — «авто», ключ `textSize` убирается.
+    auto* size = dialog.findChild<QSpinBox*>("zoneServiceBatterySize");
+    ASSERT_NE(size, nullptr);
+    EXPECT_GT(size->value(), 0) << "поле показывает эффективный размер, а не «авто»";
+    size->setValue(20);
+    std::optional<double> textSize;
+    for (const auto& value : canvas->zones())
+        if (value.toObject().value("id") == "Battery") textSize = value.toObject().value("textSize").toDouble();
+    EXPECT_EQ(textSize.value_or(-1), 20);
+    size->setValue(0);
+    bool keyGone = true;
+    for (const auto& value : canvas->zones())
+        if (value.toObject().value("id") == "Battery") keyGone = !value.toObject().contains("textSize");
+    EXPECT_TRUE(keyGone) << "0 — авто: ключ textSize убирается, работает общий fonts пульта";
+    EXPECT_GT(size->value(), 0) << "после «авто» поле снова показывает унаследованный размер";
 }
 
 TEST(ZoneEditorDialog, CommonTileAreaMovesTilesOnAllScreens) {
@@ -942,6 +1029,7 @@ TEST_F(ContentFieldsTest, OneFontFieldShowsAndWritesTheSingleFont) {
 // цвета можно выбрать картинку. Пустое поле убирает ключ, значение снова по каскаду.
 TEST_F(ContentFieldsTest, ButtonColoursAndPictureAreWrittenToTheCell) {
     open({}, {});
+    expandAccordionGroups(dialog); // поля групп видны: группа «Положение и размер» развёрнута
     auto* fill = dialog->findChild<QLineEdit*>("zoneColor");
     auto* border = dialog->findChild<QLineEdit*>("zoneBorder");
     auto* text = dialog->findChild<QLineEdit*>("zoneTextColor");
@@ -965,6 +1053,35 @@ TEST_F(ContentFieldsTest, ButtonColoursAndPictureAreWrittenToTheCell) {
     EXPECT_EQ(zone.value("border").toString(), "#445566");
     EXPECT_EQ(zone.value("textColor").toString(), "#778899");
     EXPECT_EQ(zone.value("image").toString(), "sprites/tile_900.png");
+
+    // Поле «Вписать картинку» (UI7): слово из списка значений `imageFit`, пишется в ячейку.
+    auto* fit = dialog->findChild<QComboBox*>("zoneFit");
+    ASSERT_NE(fit, nullptr) << "нет списка «Вписать картинку»";
+    ASSERT_EQ(fit->itemData(0).toString(), "stretch");
+    ASSERT_EQ(fit->itemData(1).toString(), "contain");
+    ASSERT_EQ(fit->itemData(2).toString(), "cover");
+    fit->setCurrentIndex(1);
+    ASSERT_TRUE(QMetaObject::invokeMethod(fit, "activated", Qt::DirectConnection,
+                                          Q_ARG(int, fit->currentIndex())));
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("imageFit").toString(), "contain");
+    auto* reset = dialog->findChild<QToolButton*>("zoneFitReset");
+    ASSERT_NE(reset, nullptr);
+    reset->click();
+    EXPECT_FALSE(canvas->zones()[cell].toObject().contains("imageFit")) << "«Сбросить» убирает ключ";
+
+    // «Подпись» (UI7): текст ячейки пишется прямо, на слое «Корпус» строка скрыта.
+    auto* label = dialog->findChild<QLineEdit*>("zoneLabel");
+    auto* labelRow = dialog->findChild<QWidget*>("zoneLabelRow");
+    ASSERT_NE(label, nullptr);
+    ASSERT_NE(labelRow, nullptr);
+    EXPECT_TRUE(labelRow->isVisible()) << "у экрана подпись есть";
+    label->setText("Power");
+    ASSERT_TRUE(QMetaObject::invokeMethod(label, "editingFinished", Qt::DirectConnection));
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("label").toString(), "Power");
+    auto* labelReset = dialog->findChild<QToolButton*>("zoneLabelReset");
+    ASSERT_NE(labelReset, nullptr);
+    labelReset->click();
+    EXPECT_FALSE(canvas->zones()[cell].toObject().contains("label")) << "«Сбросить» убирает подпись";
 
     fill->clear();
     ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
@@ -990,9 +1107,106 @@ TEST_F(ContentFieldsTest, ButtonPictureMustExistInTheResources) {
     EXPECT_EQ(zone.value("image").toString(), "sprites/tile_900.png");
 }
 
+// UI7: группа «Плитки» уровня «Экраны» пишет в `screens[].cell`, значение экрана главнее
+// пульта и не трогает `tiles`. «Сбросить» убирает ключ экрана — значение падает на пульт.
+TEST_F(ContentFieldsTest, ScreenTileStyleOverridesTheRemoteAndLeavesTilesAlone) {
+    open({}, QJsonObject{{"color", "#aabbcc"}});
+    auto* tabs = dialog->findChild<QTabWidget*>("zoneTabs");
+    ASSERT_NE(tabs, nullptr);
+    tabs->setCurrentIndex(1); // «Экраны»
+    QApplication::processEvents();
+
+    // Превью живое: снимок до правки и после (сравнивает владелец, HARMONY_ZONE_PREVIEW_DIR).
+    const auto preview = qEnvironmentVariable("HARMONY_ZONE_PREVIEW_DIR");
+    if (!preview.isEmpty()) {
+        ASSERT_TRUE(QDir().mkpath(preview));
+        ASSERT_TRUE(dialog->grab().save(preview + "/tile-screen-before.png"));
+    }
+
+    auto* fill = dialog->findChild<QLineEdit*>("screenTileColor");
+    ASSERT_NE(fill, nullptr) << "нет поля заливки плиток экрана";
+    fill->setText("#112233");
+    ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
+
+    EXPECT_EQ(savedScreen().value("cell").toObject().value("color").toString(), "#112233")
+        << "поле экрана пишет в screens[].cell";
+    EXPECT_EQ(savedProfile().value("tiles").toObject().value("color").toString(), "#aabbcc")
+        << "поле экрана не трогает tiles пульта";
+    EXPECT_EQ(sourceOf("zoneColorSource"), "screen") << "у ячейки нет своего цвета — берёт с экрана";
+
+    if (!preview.isEmpty()) {
+        QApplication::processEvents();
+        ASSERT_TRUE(dialog->grab().save(preview + "/tile-screen-after.png"));
+    }
+
+    auto* reset = dialog->findChild<QToolButton*>("screenTileColorReset");
+    ASSERT_NE(reset, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(reset, "clicked", Qt::DirectConnection));
+    EXPECT_FALSE(savedScreen().value("cell").toObject().contains("color"))
+        << "«Сбросить» убирает ключ с экрана";
+    EXPECT_EQ(sourceOf("zoneColorSource"), "tiles") << "значение снова берётся с пульта";
+}
+
+// UI7: группа «Плитки» уровня «Пульт» пишет в `tiles` и не трогает экран; `imageFit` —
+// слово из списка значений.
+TEST_F(ContentFieldsTest, RemoteTileStyleGoesToTheTilesLevel) {
+    open({}, {});
+    auto* tabs = dialog->findChild<QTabWidget*>("zoneTabs");
+    ASSERT_NE(tabs, nullptr);
+    tabs->setCurrentIndex(2); // «Пульт»
+    QApplication::processEvents();
+
+    auto* fill = dialog->findChild<QLineEdit*>("remoteTileColor");
+    ASSERT_NE(fill, nullptr) << "нет поля заливки плиток пульта";
+    fill->setText("#445566");
+    ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
+    EXPECT_EQ(savedProfile().value("tiles").toObject().value("color").toString(), "#445566")
+        << "поле пульта пишет в tiles";
+    EXPECT_FALSE(savedScreen().value("cell").toObject().contains("color"))
+        << "поле пульта не трогает экран";
+    EXPECT_EQ(sourceOf("zoneColorSource"), "tiles") << "значение ячейки теперь с пульта";
+
+    auto* picture = dialog->findChild<QLineEdit*>("remoteTileImage");
+    ASSERT_NE(picture, nullptr) << "нет поля картинки плиток пульта";
+    picture->setText("sprites/tile_900.png");
+    ASSERT_TRUE(QMetaObject::invokeMethod(picture, "editingFinished", Qt::DirectConnection));
+    EXPECT_EQ(savedProfile().value("tiles").toObject().value("image").toString(), "sprites/tile_900.png")
+        << "картинка пульта пишется в tiles.image";
+
+    choose("remoteTileFit", "cover");
+    EXPECT_EQ(savedProfile().value("tiles").toObject().value("imageFit").toString(), "cover");
+
+    auto* reset = dialog->findChild<QToolButton*>("remoteTileColorReset");
+    ASSERT_NE(reset, nullptr);
+    ASSERT_TRUE(QMetaObject::invokeMethod(reset, "clicked", Qt::DirectConnection));
+    EXPECT_FALSE(savedProfile().value("tiles").toObject().contains("color"))
+        << "«Сбросить» убирает ключ с уровня пульта";
+    EXPECT_EQ(sourceOf("zoneColorSource"), "") << "без значения на уровнях — встроенный дефолт";
+}
+
+// UI7: у каждой из трёх групп «Плитки» своя подпись источника: ячейка главнее экрана,
+// экран главнее пульта; уровень экрана от значения ячейки не зависит.
+TEST_F(ContentFieldsTest, TileStyleSourceShowsTheLevelForEveryTab) {
+    open(QJsonObject{{"color", "#112233"}, {"textColor", "#445566"}}, QJsonObject{{"color", "#aabbcc"}});
+    EXPECT_EQ(sourceOf("zoneColorSource"), "screen") << "у ячейки нет своего цвета — берёт с экрана";
+    EXPECT_EQ(sourceOf("zoneTextColorSource"), "screen") << "цвет текста ячейка берёт с экрана";
+    EXPECT_EQ(sourceOf("screenTileColorSource"), "screen") << "у экрана цвет свой";
+    EXPECT_EQ(sourceOf("remoteTileColorSource"), "tiles") << "у пульта цвет свой";
+    EXPECT_EQ(sourceOf("remoteTileTextColorSource"), "") << "на пульта цвета текста нет";
+
+    auto* fill = dialog->findChild<QLineEdit*>("zoneColor");
+    ASSERT_NE(fill, nullptr);
+    fill->setText("#998877");
+    ASSERT_TRUE(QMetaObject::invokeMethod(fill, "editingFinished", Qt::DirectConnection));
+    EXPECT_EQ(canvas->zones()[cell].toObject().value("color").toString(), "#998877");
+    EXPECT_EQ(sourceOf("zoneColorSource"), "cell") << "значение ячейки важнее экрана";
+    EXPECT_EQ(sourceOf("screenTileColorSource"), "screen") << "уровень экрана от ячейки не зависит";
+}
+
 // Владелец 29.11: свойства сгруппированы, и по щелчку на кнопке видно, чьи это свойства.
 TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
     open({}, {});
+    expandAccordionGroups(dialog); // видимость групп проверяется ниже: группы развёрнуты
     for (const char* name : {"zoneButtonGroup", "zoneGeometryGroup", "zoneColoursGroup", "zoneContentGroup"}) {
         EXPECT_NE(dialog->findChild<QGroupBox*>(name), nullptr) << name;
     }
@@ -1010,17 +1224,177 @@ TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
     EXPECT_FALSE(colours->isVisible()) << "у подписи нет заливки и рамки";
 }
 
+// UI3: группа «Содержимое ячейки» не висит пустой — без видимых полей она скрыта,
+// а на слое «Корпус» полей содержимого нет вовсе.
+TEST_F(ContentFieldsTest, ContentGroupHidesWhenNoFieldIsVisible) {
+    open({}, {});
+    expandAccordionGroups(dialog); // видимость группы проверяется ниже: группы развёрнуты
+    auto* group = dialog->findChild<QGroupBox*>("zoneContentGroup");
+    ASSERT_NE(group, nullptr);
+    EXPECT_TRUE(group->isVisible()) << "выбрана плитка экрана — содержимое ячейки видно";
+    auto* accordion = qobject_cast<harmony::app::zoneEditorDetail::AccordionGroup*>(group);
+    ASSERT_NE(accordion, nullptr) << "группа содержимого — аккордеон";
+    auto* layout = accordion->form();
+    ASSERT_NE(layout, nullptr);
+    EXPECT_EQ(layout->rowCount(), 6) << "в содержимом ячейки шесть полей";
+
+    auto* layer = dialog->findChild<QComboBox*>("zoneLayer");
+    ASSERT_NE(layer, nullptr);
+    ASSERT_GT(layer->count(), 1) << "в тестовой модели должен быть и корпус, и экран";
+    layer->setCurrentIndex(0); // «Корпус»: hardware.zones
+    QApplication::processEvents();
+    EXPECT_FALSE(group->isVisible()) << "на слое «Корпус» группа содержимого скрыта";
+}
+
+// UI4, тест на сохранность файла: повторный выбор типа для зон корпуса 900 в списке «Вид»
+// не меняет ни одной пары `id` → `kind` (правило Р3а не перепишет данные исправного профиля).
+TEST(ZoneEditorDialog, ReSelectingBodyTypesKeepsTheFileKinds) {
+    WorkingProfile state("900");
+    const auto restore = qScopeGuard([&] { state.restore(); });
+    ASSERT_TRUE(state.installBundled());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+    const auto original =
+        QJsonDocument::fromJson(state.builtin()).object().value("hardware").toObject().value("zones").toArray();
+    ASSERT_FALSE(original.isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog("900");
+    dialog.show();
+    QApplication::processEvents();
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    auto* kinds = dialog.findChild<QComboBox*>("zoneKind");
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_NE(kinds, nullptr);
+
+    for (int i = 0; i < canvas->zones().size(); ++i) {
+        const auto zone = canvas->zones()[i].toObject();
+        const auto type = harmony::app::zoneEditing::typeOf(zone.value("kind").toString());
+        ASSERT_TRUE(type) << "неожиданный вид зоны " << zone.value("id").toString().toStdString();
+        canvas->setSelection({i});
+        QApplication::processEvents(); // поля properties обновились: idEdit_ и kindBox_ про эту зону
+        const int index = kinds->findData(harmony::app::zoneEditing::bodyTypeData(*type));
+        ASSERT_GE(index, 0) << "в списке «Вид» нет типа зоны " << zone.value("id").toString().toStdString();
+        // Сначала чужой тип, потом свой: applyKind срабатывает на каждой зоне, и последний
+        // выбор — тип самой зоны; правило Р3а обязан вернуть вид файла.
+        kinds->setCurrentIndex((index + 1) % 3);
+        QApplication::processEvents();
+        kinds->setCurrentIndex(index);
+        QApplication::processEvents();
+    }
+
+    auto* save = dialog.findChild<QPushButton*>("zoneSave");
+    ASSERT_NE(save, nullptr);
+    save->click();
+
+    QFile file(state.modern);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const auto after =
+        QJsonDocument::fromJson(file.readAll()).object().value("hardware").toObject().value("zones").toArray();
+    QHash<QString, QString> beforePairs, afterPairs;
+    const auto collect = [](const QJsonArray& zones, QHash<QString, QString>& out) {
+        for (const auto& value : zones) {
+            const auto zone = value.toObject();
+            out.insert(zone.value("id").toString(), zone.value("kind").toString());
+        }
+    };
+    collect(original, beforePairs);
+    collect(after, afterPairs);
+    EXPECT_EQ(afterPairs, beforePairs) << "повторный выбор типа изменил вид какой-то зоны";
+}
+
+// UI5: вкладка «Экраны» разбита на группы; ни одно прежнее поле не потеряно, группы включены
+// на экране и отключены на корпусе; роль экрана правится только у черновика.
+TEST(ZoneEditorDialog, ScreensTabGroupsHoldEveryField) {
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+    const auto preview = qEnvironmentVariable("HARMONY_ZONE_PREVIEW_DIR");
+    if (!preview.isEmpty()) harmony::app::i18n::install(*qobject_cast<QApplication*>(qApp), "ru");
+
+    for (const QString& model : {QStringLiteral("900"), QStringLiteral("1100")}) {
+        harmony::app::ZoneEditorDialog dialog(model);
+        dialog.show();
+        QApplication::processEvents();
+        auto* tabs = dialog.findChild<QTabWidget*>("zoneTabs");
+        auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
+        ASSERT_NE(tabs, nullptr);
+        ASSERT_NE(layer, nullptr);
+        ASSERT_GT(layer->count(), 1) << "у модели " << model.toStdString() << " нет экранов";
+        tabs->setCurrentIndex(1); // «Экраны»
+        layer->setCurrentIndex(1);
+        QApplication::processEvents();
+
+        // Все поля прежней формы — по objectName; ни одно не потеряно (список из UI5).
+        // `zoneScreenCellImage` заменён на `screenTileImage` (группа «Плитки» экрана, UI7).
+        for (const char* name : {"zoneScreenRole", "zoneColumns", "zoneRows", "zoneGap", "zoneOwnArea",
+                                 "zoneCenterLastRow", "screenTileColor", "screenTileBorder", "screenTileTextColor",
+                                 "screenTileImage", "screenTileFit", "zoneBackgroundColor",
+                                 "zoneBackgroundImage", "zonePanelColor", "zoneHeaderHeight", "zoneHeaderColor",
+                                 "zoneHeaderImage", "zoneFooterHeight", "zoneFooterColor", "zoneFooterImage",
+                                 "zonePanelText", "zoneServiceTitle", "zoneServicePage", "zoneServiceClock",
+                                 "zoneServiceBattery"}) {
+            ASSERT_NE(dialog.findChild<QWidget*>(QLatin1String(name)), nullptr)
+                << model.toStdString() << ": пропало поле " << name;
+        }
+
+        // Группы на месте; на экране включены, кроме «Экрана» они все включены; роль — только черновик.
+        // «Служебные надписи» — здесь же, по-экранно (решение владельца 08.12.2026, уточнение 08.12):
+        // флажки в заголовке группы, поля положения — открытого экрана.
+        const QList<const char*> groupNames{"zoneScreenGroup", "zoneTilesAreaGroup", "zoneTilesGroup",
+                                            "zoneBackgroundGroup", "zoneHeaderGroup", "zoneFooterGroup",
+                                            "zoneServiceGroup"};
+        for (const char* name : groupNames) {
+            auto* group = dialog.findChild<QGroupBox*>(QLatin1String(name));
+            ASSERT_NE(group, nullptr) << model.toStdString() << ": нет группы " << name;
+            EXPECT_TRUE(group->isEnabled()) << model.toStdString() << ": группа " << name << " выключена на экране";
+        }
+        auto* role = dialog.findChild<QComboBox*>("zoneScreenRole");
+        ASSERT_NE(role, nullptr);
+        EXPECT_FALSE(role->isEnabled()) << "тип существующего экрана не должен быть редактируемым";
+
+        if (!preview.isEmpty()) {
+            ASSERT_TRUE(QDir().mkpath(preview));
+            ASSERT_TRUE(dialog.grab().save(preview + QString("/screens-%1.png").arg(model)));
+        }
+
+        // На корпусе группы настроек экрана выключены; группа «Экрана» остаётся включённой.
+        layer->setCurrentIndex(0);
+        QApplication::processEvents();
+        for (const char* name : groupNames.mid(1)) {
+            auto* group = dialog.findChild<QGroupBox*>(QLatin1String(name));
+            EXPECT_FALSE(group->isEnabled()) << model.toStdString() << ": группа " << name << " включена на корпусе";
+        }
+        EXPECT_TRUE(dialog.findChild<QGroupBox*>("zoneScreenGroup")->isEnabled());
+        EXPECT_FALSE(role->isEnabled());
+    }
+    if (!preview.isEmpty()) harmony::app::i18n::install(*qobject_cast<QApplication*>(qApp), "en");
+}
+
 // Решение владельца 29.11: шапка и подвал, как фон и плитка, задаются цветом или спрайтом.
+// UI6: поля пишутся только при поставленном флажке «своя шапка/подвал» и в `screen.regions.<зона>`.
 TEST_F(ContentFieldsTest, HeaderAndFooterPicturesAreWrittenToTheScreen) {
     open({}, {});
+    auto* ownHeader = dialog->findChild<QCheckBox*>("zoneOwnHeader");
+    auto* ownFooter = dialog->findChild<QCheckBox*>("zoneOwnFooter");
     auto* headerHeight = dialog->findChild<QDoubleSpinBox*>("zoneHeaderHeight");
     auto* footerHeight = dialog->findChild<QDoubleSpinBox*>("zoneFooterHeight");
     auto* headerPicture = dialog->findChild<QLineEdit*>("zoneHeaderImage");
     auto* footerPicture = dialog->findChild<QLineEdit*>("zoneFooterImage");
+    ASSERT_NE(ownHeader, nullptr);
+    ASSERT_NE(ownFooter, nullptr);
     ASSERT_NE(headerHeight, nullptr);
     ASSERT_NE(footerHeight, nullptr);
     ASSERT_NE(headerPicture, nullptr) << "нет поля картинки шапки";
     ASSERT_NE(footerPicture, nullptr) << "нет поля картинки подвала";
+
+    // До первой записи у экрана нет ни `regions`, ни v1-полос: флажки сняты, поля выключены
+    // и скрыты (решение владельца 08.12.2026: поля видны только при поставленном флажке).
+    EXPECT_FALSE(ownHeader->isChecked());
+    EXPECT_FALSE(headerHeight->isEnabled());
+    EXPECT_TRUE(headerHeight->isHidden()) << "поля своей шапки скрыты без флажка";
+    ownHeader->setChecked(true);
+    ownFooter->setChecked(true);
+    EXPECT_TRUE(headerHeight->isEnabled()) << "постановка флажка включает поля группы";
+    EXPECT_FALSE(headerHeight->isHidden()) << "постановка флажка показывает поля группы";
 
     headerHeight->setValue(20);
     ASSERT_TRUE(QMetaObject::invokeMethod(headerHeight, "editingFinished", Qt::DirectConnection));
@@ -1031,8 +1405,318 @@ TEST_F(ContentFieldsTest, HeaderAndFooterPicturesAreWrittenToTheScreen) {
     footerPicture->setText("sprites/foot_900.png");
     ASSERT_TRUE(QMetaObject::invokeMethod(footerPicture, "editingFinished", Qt::DirectConnection));
 
-    const auto background = savedScreen().value("background").toObject();
-    EXPECT_EQ(background.value("header").toObject().value("image").toString(), "sprites/head_900.png");
-    EXPECT_EQ(background.value("footer").toObject().value("image").toString(), "sprites/foot_900.png");
-    EXPECT_EQ(background.value("header").toObject().value("height").toDouble(), 20.0);
+    const auto regions = savedScreen().value("regions").toObject();
+    EXPECT_EQ(regions.value("header").toObject().value("image").toString(), "sprites/head_900.png");
+    EXPECT_EQ(regions.value("footer").toObject().value("image").toString(), "sprites/foot_900.png");
+    EXPECT_EQ(regions.value("header").toObject().value("height").toDouble(), 20.0);
+    EXPECT_EQ(regions.value("footer").toObject().value("height").toDouble(), 12.0);
 }
+
+// ── UI6: общие и свои шапка/подвал ────────────────────────────────────────────
+
+namespace {
+/// Записать файл (создавая каталог) — общий помощник тестов RegionsBands.
+void writeBandFile(const QString& path, const QByteArray& bytes) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_EQ(file.write(bytes), bytes.size());
+    file.close();
+}
+} // namespace
+
+// UI6 п. 2: первая запись поля переносит v1-полосу `background.<зона>` в `regions` как есть
+// (без подмены `pinned`); снятие флажка убирает оба ключа экрана одной записью; отмена
+// возвращает и запись, и перенос (RegionCommand хранит before/after каждого).
+TEST(ZoneEditorDialog, BandFieldsMigrateTheV1ObjectAndUndoRestoresIt) {
+    const QString root = harmony::app::remoteResources::folder();
+    const QString model = QStringLiteral("bandfixture");
+    const QString dir = QDir(root).filePath(harmony::testpaths::kRemotesDir + QLatin1Char('/') + model);
+    const auto cleanup = qScopeGuard([&] {
+        QDir(dir).removeRecursively();
+        harmony::app::remoteResources::reload();
+    });
+    const QByteArray photo = harmony::app::remoteResources::data(harmony::testpaths::builtinPhoto("1100"));
+    ASSERT_FALSE(photo.isEmpty());
+    writeBandFile(QDir(root).filePath(harmony::testpaths::photoKey(model)), photo);
+    const QSize pixels = QImage::fromData(photo).size();
+    const QJsonArray units{pixels.width(), pixels.height()};
+    // Экран с v1-полосами: шапка с цветом, подвал — только высота.
+    const QJsonObject remote{
+        {"schemaVersion", 2}, {"id", model}, {"name", "Band fixture"},
+        {"display", QJsonObject{{"rect", QJsonArray{0, 0, pixels.width(), pixels.height()}}}},
+        {"hardware", QJsonObject{{"image", harmony::app::remoteResources::kPhotoFile},
+                                 {"size", units}, {"zones", QJsonArray{}}}},
+        {"screens", QJsonArray{QJsonObject{
+            {"id", "test"},
+            {"ref", units},
+            {"background", QJsonObject{{"header", QJsonObject{{"height", 50.0}, {"color", "#112233"}}},
+                                       {"footer", QJsonObject{{"height", 24.0}}}}},
+            {"cells", QJsonArray{
+                QJsonObject{{"id", "slot1"}, {"kind", "ScreenSlot"}, {"rect", QJsonArray{5, 60, 40, 40}}}}},
+        }},
+    }};
+    writeBandFile(QDir(root).filePath(harmony::testpaths::profileKey(model)), QJsonDocument(remote).toJson());
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog(model);
+    dialog.show();
+    QApplication::processEvents();
+    auto* layerBox = dialog.findChild<QComboBox*>("zoneLayer");
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    ASSERT_NE(layerBox, nullptr);
+    ASSERT_NE(canvas, nullptr);
+    int screenIndex = -1;
+    for (int i = 1; i < layerBox->count() && screenIndex < 0; ++i) {
+        layerBox->setCurrentIndex(i);
+        QApplication::processEvents();
+        for (const auto& zone : canvas->zones())
+            if (zone.toObject().value("kind").toString() == QLatin1String("ScreenSlot")) {
+                screenIndex = i;
+                break;
+            }
+    }
+    ASSERT_GE(screenIndex, 1) << "экран с полосами не показан в списке слоёв";
+
+    auto* ownHeader = dialog.findChild<QCheckBox*>("zoneOwnHeader");
+    auto* headerHeight = dialog.findChild<QDoubleSpinBox*>("zoneHeaderHeight");
+    ASSERT_NE(ownHeader, nullptr);
+    ASSERT_NE(headerHeight, nullptr);
+    // Флажок снят, поля выключены; значение поля — каскад с v1-полосы экрана.
+    EXPECT_FALSE(ownHeader->isChecked());
+    ownHeader->setChecked(true);
+    EXPECT_TRUE(headerHeight->isEnabled()) << "постановка флажка включает поля группы";
+    EXPECT_DOUBLE_EQ(headerHeight->value(), 50.0) << "поле показывает высоту v1-полосы";
+
+    const auto readScreen = [&] {
+        QFile file(QDir(root).filePath(harmony::testpaths::profileKey(model)));
+        if (!file.open(QIODevice::ReadOnly)) return QJsonObject();
+        const auto screens = QJsonDocument::fromJson(file.readAll()).object().value("screens").toArray();
+        return screens.isEmpty() ? QJsonObject() : screens.first().toObject();
+    };
+
+    // Первая запись: объект полосы перенесён в `regions` как есть, правка легла в перенесённый.
+    headerHeight->setValue(60);
+    ASSERT_TRUE(QMetaObject::invokeMethod(headerHeight, "editingFinished", Qt::DirectConnection));
+    auto screen = readScreen();
+    const auto regions = screen.value("regions").toObject();
+    EXPECT_EQ(regions.value("header").toObject().value("height").toDouble(), 60.0);
+    EXPECT_EQ(regions.value("header").toObject().value("color").toString(), "#112233");
+    EXPECT_FALSE(regions.value("header").toObject().contains("pinned")) << "перенос не подменяет `pinned`";
+    EXPECT_FALSE(screen.value("background").toObject().contains("header"));
+    EXPECT_EQ(screen.value("background").toObject().value("footer").toObject().value("height").toDouble(), 24.0)
+        << "правка шапки не тронула v1-полосу подвала";
+
+    // Снятие флажка убирает оба ключа экрана одной записью.
+    ownHeader->setChecked(false);
+    EXPECT_FALSE(ownHeader->isChecked());
+    screen = readScreen();
+    EXPECT_FALSE(screen.value("regions").toObject().contains("header"));
+    EXPECT_FALSE(screen.value("background").toObject().contains("header"));
+
+    // Отмены: первая возвращает запись (регион экрана снова на месте), вторая — перенос
+    // (v1-полоса экрана восстановлена как была).
+    QAction* undoAction = nullptr;
+    for (QAction* action : dialog.findChildren<QAction*>())
+        if (action->text() == QLatin1String("Undo")) undoAction = action;
+    ASSERT_NE(undoAction, nullptr);
+    undoAction->trigger();
+    QApplication::processEvents();
+    screen = readScreen();
+    EXPECT_EQ(screen.value("regions").toObject().value("header").toObject().value("height").toDouble(), 60.0)
+        << "первая отмена не вернула запись поля";
+    undoAction->trigger();
+    QApplication::processEvents();
+    screen = readScreen();
+    EXPECT_FALSE(screen.value("regions").toObject().contains("header"));
+    EXPECT_EQ(screen.value("background").toObject().value("header").toObject().value("height").toDouble(), 50.0)
+        << "вторая отмена не вернула v1-полосу";
+}
+
+// UI6 п. 4: сохранение редактора наводит единую схему (правило C5, см. remoteSchemaTest):
+// v1-полосы всех экранов переходят в `regions`, одинаковые поднимаются в `display.regions`,
+// разные остаются у экранов.
+TEST(ZoneEditorDialog, SaveMovesCommonV1BandsToTheRemote) {
+    const QString root = harmony::app::remoteResources::folder();
+    const QString model = QStringLiteral("bandhoist");
+    const QString dir = QDir(root).filePath(harmony::testpaths::kRemotesDir + QLatin1Char('/') + model);
+    const auto cleanup = qScopeGuard([&] {
+        QDir(dir).removeRecursively();
+        harmony::app::remoteResources::reload();
+    });
+    const QByteArray photo = harmony::app::remoteResources::data(harmony::testpaths::builtinPhoto("1100"));
+    ASSERT_FALSE(photo.isEmpty());
+    writeBandFile(QDir(root).filePath(harmony::testpaths::photoKey(model)), photo);
+    const QSize pixels = QImage::fromData(photo).size();
+    const QJsonArray units{pixels.width(), pixels.height()};
+    const QJsonObject header{{"height", 50.0}, {"color", "#112233"}};
+    auto screen = [&](const QString& id, qreal footerHeight) {
+        return QJsonObject{
+            {"id", id},
+            {"ref", units},
+            {"background", QJsonObject{{"header", header}, {"footer", QJsonObject{{"height", footerHeight}}}}},
+            {"cells", QJsonArray{
+                QJsonObject{{"id", "slot1"}, {"kind", "ScreenSlot"}, {"rect", QJsonArray{5, 60, 40, 40}}}}},
+        };
+    };
+    const QJsonObject remote{
+        {"schemaVersion", 2}, {"id", model}, {"name", "Band hoist"},
+        {"display", QJsonObject{{"rect", QJsonArray{0, 0, pixels.width(), pixels.height()}}}},
+        {"hardware", QJsonObject{{"image", harmony::app::remoteResources::kPhotoFile},
+                                 {"size", units}, {"zones", QJsonArray{}}}},
+        {"screens", QJsonArray{screen(QStringLiteral("test"), 24.0), screen(QStringLiteral("test2"), 30.0)}},
+    };
+    writeBandFile(QDir(root).filePath(harmony::testpaths::profileKey(model)), QJsonDocument(remote).toJson());
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog(model);
+    dialog.show();
+    QApplication::processEvents();
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    auto* saveButton = dialog.findChild<QPushButton*>("zoneSave");
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_NE(saveButton, nullptr);
+
+    // Любая правка делает файл «грязным» — сохранение тогда выполняется и наведение вместе с ней.
+    canvas->resize(800, 600);
+    canvas->fitView();
+    const QRectF layerRect = canvas->visibleLayerRect();
+    const QPoint empty = canvas->rect().center();
+    ASSERT_TRUE(layerRect.contains(QPointF(empty))) << "центр холста вне слоя";
+    canvas->setDrawMode(true);
+    const auto send = [canvas](QEvent::Type type, const QPoint& pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, pos, pos, button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &event);
+    };
+    send(QEvent::MouseButtonPress, empty, Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseMove, empty + QPoint(40, 30), Qt::LeftButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, empty + QPoint(40, 30), Qt::LeftButton, Qt::NoButton);
+    ASSERT_EQ(canvas->zones().size(), 1) << "зона не нарисована";
+    saveButton->click();
+
+    QFile file(QDir(root).filePath(harmony::testpaths::profileKey(model)));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const auto saved = QJsonDocument::fromJson(file.readAll()).object();
+    const auto displayRegions = saved.value("display").toObject().value("regions").toObject();
+    // Одинаковая шапка обоих экранов поднята в `display.regions`; у шапки проставлен `pinned`.
+    EXPECT_EQ(displayRegions.value("header").toObject().value("height").toDouble(), 50.0);
+    EXPECT_EQ(displayRegions.value("header").toObject().value("color").toString(), "#112233");
+    EXPECT_TRUE(displayRegions.value("header").toObject().value("pinned").toBool());
+    // Разные подвалы не поднимались: остались регионами своих экранов.
+    EXPECT_FALSE(displayRegions.contains("footer"));
+    for (const auto& value : saved.value("screens").toArray()) {
+        const auto s = value.toObject();
+        EXPECT_FALSE(s.value("background").toObject().contains("header")) << "v1-полоса шапки не ушла в regions";
+        EXPECT_FALSE(s.value("regions").toObject().contains("header"));
+        EXPECT_TRUE(s.value("regions").toObject().contains("footer")) << "подвал экрана потерян";
+    }
+}
+
+// UI6c: перетаскивание линии холста пишет высоту на том уровне, где регион задан:
+// флажок снят — в общий `display.regions`, поставлен — в `screen.regions`; одно перетаскивание —
+// одна отмена; граница не выходит за экран (шапка и подвал вместе оставляют телу единицу).
+TEST(ZoneEditorDialog, CanvasBandDragWritesTheLevelTheCheckboxChooses) {
+    WorkingProfile state(QStringLiteral("900"));
+    ASSERT_TRUE(state.installBundled());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+    const auto cleanup = qScopeGuard([&] { state.restore(); });
+
+    const auto readProfile = [&] {
+        QFile file(state.modern);
+        if (!file.open(QIODevice::ReadOnly)) return QJsonObject();
+        return QJsonDocument::fromJson(file.readAll()).object();
+    };
+    const auto baseline = readProfile();
+    const auto baseRegions = baseline.value("display").toObject().value("regions").toObject();
+    const qreal baseHeader = baseRegions.value("header").toObject().value("height").toDouble();
+    const qreal footerHeight = baseRegions.value("footer").toObject().value("height").toDouble();
+    const auto ref = baseline.value("screens").toArray().first().toObject().value("ref").toArray();
+    ASSERT_EQ(ref.size(), 2);
+    const qreal screenH = ref[1].toDouble();
+    const QString screenId = baseline.value("screens").toArray().first().toObject().value("id").toString();
+    ASSERT_GT(baseHeader, 0);
+    ASSERT_GT(footerHeight, 0);
+    ASSERT_FALSE(screenId.isEmpty());
+
+    harmony::app::ZoneEditorDialog dialog(QStringLiteral("900"));
+    dialog.show();
+    QApplication::processEvents();
+    auto* layerBox = dialog.findChild<QComboBox*>("zoneLayer");
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    auto* ownHeader = dialog.findChild<QCheckBox*>("zoneOwnHeader");
+    ASSERT_NE(layerBox, nullptr);
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_NE(ownHeader, nullptr);
+    layerBox->setCurrentIndex(1); // первый экран файла
+    QApplication::processEvents();
+
+    QAction* undoAction = nullptr;
+    for (QAction* action : dialog.findChildren<QAction*>())
+        if (action->text() == QLatin1String("Undo")) undoAction = action;
+    ASSERT_NE(undoAction, nullptr);
+
+    // Линию шапки тянут до самого низа холста: граница обязана упереться в ограничение.
+    const auto dragHeaderDown = [&] {
+        canvas->resize(800, 600);
+        canvas->fitView();
+        QApplication::processEvents();
+        const auto send = [canvas](QEvent::Type type, const QPoint& pos, Qt::MouseButton button,
+                                   Qt::MouseButtons buttons) {
+            QMouseEvent event(type, pos, pos, button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(canvas, &event);
+        };
+        const int x = canvas->width() / 2;
+        const QPoint press(x, qRound(canvas->bandLineY(1)));
+        const QPoint end(x, canvas->height() - 1);
+        send(QEvent::MouseButtonPress, press, Qt::LeftButton, Qt::LeftButton);
+        send(QEvent::MouseMove, end, Qt::LeftButton, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, end, Qt::LeftButton, Qt::NoButton);
+        QApplication::processEvents();
+    };
+    const auto savedScreen = [&] {
+        for (const auto& value : readProfile().value("screens").toArray())
+            if (value.toObject().value("id").toString() == screenId) return value.toObject();
+        return QJsonObject();
+    };
+    const qreal cap = screenH - footerHeight - 1;
+
+    // Флажок снят: перетаскивание пишет общий регион пульта; экранного ключа не появляется.
+    EXPECT_FALSE(ownHeader->isChecked());
+    dragHeaderDown();
+    EXPECT_EQ(readProfile().value("display").toObject().value("regions").toObject().value("header").toObject()
+                  .value("height")
+                  .toDouble(),
+              cap) << "перетаскивание не двинуло display.regions.header.height";
+    EXPECT_FALSE(savedScreen().value("regions").toObject().contains("header"))
+        << "перетаскивание со снятым флажок записало регион экрана";
+
+    // Отмена возвращает высоту пульта.
+    undoAction->trigger();
+    QApplication::processEvents();
+    EXPECT_EQ(readProfile().value("display").toObject().value("regions").toObject().value("header").toObject()
+                  .value("height")
+                  .toDouble(),
+              baseHeader) << "отмена не вернула общий регион";
+
+    // Флажок поставлен: перетаскивание пишет регион экрана, общий не меняется.
+    ownHeader->setChecked(true);
+    dragHeaderDown();
+    EXPECT_EQ(savedScreen().value("regions").toObject().value("header").toObject().value("height").toDouble(), cap)
+        << "перетаскивание с поставленным флажком не двинуло screen.regions.header.height";
+    EXPECT_EQ(readProfile().value("display").toObject().value("regions").toObject().value("header").toObject()
+                  .value("height")
+                  .toDouble(),
+              baseHeader) << "общий регион изменился при перетаскивании на экране";
+
+    // Отмена убирает ключ экрана: до перетаскивания его не было.
+    undoAction->trigger();
+    QApplication::processEvents();
+    EXPECT_FALSE(savedScreen().value("regions").toObject().contains("header"));
+    EXPECT_EQ(readProfile().value("display").toObject().value("regions").toObject().value("header").toObject()
+                  .value("height")
+                  .toDouble(),
+              baseHeader);
+}
+

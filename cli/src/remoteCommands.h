@@ -42,4 +42,51 @@ int runSet(std::string_view key, const std::string& value, const std::filesystem
 /// Команда log (@p command пуст) или shell: вывод команды в консоли пульта.
 int runShell(const std::string& command, const std::string& host);
 
+/**
+ * @brief Команда pair: открывает окно сопряжения модуля Z-Wave на подключённом пульте.
+ *
+ * Пульт ищет расширитель @p wait секунд; пользователь переводит модуль в режим
+ * сопряжения во время поиска. После успеха MAC появляется только после повторного
+ * чтения конфигурации (XmlUserRfSetting.xml).
+ * @return 0 — модуль найден, 1 — не найден за отведённое время, 2 — ошибка связи.
+ */
+int runPair(const std::string& host, int waitSeconds);
+
+/**
+ * @brief Команда rf: сообщение в канал событий пульта (порт 1100) и ответы на него.
+ * @param host Адрес пульта.
+ * @param event Готовое сообщение (начинается с «<») или имя события вида «RF:AddReceiver»;
+ *              пусто — только слушать, ничего не отправляя.
+ * @param listenSeconds Сколько слушать ответы.
+ * @return 0 — связь была, 2 — ошибка связи.
+ */
+int runRf(const std::string& host, std::string_view event, int listenSeconds);
+
+/**
+ * @brief Команда get: выгрузка файла со службы настроек пульта (порт 80) в локальный файл.
+ * @param host Адрес пульта.
+ * @param path Путь запроса на пульте.
+ * @param outFile Куда записать тело ответа (байты как есть).
+ * @return 0 — записано, 2 — связь или ответ не годятся, 1 — аргументы.
+ */
+int runGet(const std::string& host, const std::string& path, const std::filesystem::path& outFile);
+
+/**
+ * @brief Команда ftp: выгрузка файла с FTP-сервера пульта (порт 21) в локальный файл.
+ * @param host Адрес пульта.
+ * @param path Путь на пульте.
+ * @param outFile Куда записать байты файла.
+ * @return 0 — записано, 2 — связь или отказ сервера, 1 — аргументы.
+ */
+int runFtp(const std::string& host, const std::string& path, const std::filesystem::path& outFile);
+
+/**
+ * @brief Команда ftp-put: загрузка локального файла на FTP-сервер пульта (порт 21).
+ * @param host Адрес пульта.
+ * @param inFile Откуда читать байты.
+ * @param path Путь на пульте.
+ * @return 0 — отправлено, 2 — связь или отказ сервера, 1 — аргументы.
+ */
+int runFtpPut(const std::string& host, const std::filesystem::path& inFile, const std::string& path);
+
 } // namespace harmony::cli

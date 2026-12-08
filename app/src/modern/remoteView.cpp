@@ -176,8 +176,13 @@ void RemoteView::setSelectedKeys(const QSet<QString>& ids) {
 }
 
 void RemoteView::setDeviceNames(const QStringList& names) {
-    deviceItems.clear();
-    for (const auto& name : names) deviceItems.append({name, {}, false});
+    QList<ActivityItem> items;
+    for (const auto& name : names) items.append({name, {}, false});
+    setDevices(items);
+}
+
+void RemoteView::setDevices(const QList<ActivityItem>& items) {
+    deviceItems = items;
     if (currentScreen == Screen::Devices) otherPage = std::clamp(otherPage, 0, pageCount() - 1);
     update();
 }

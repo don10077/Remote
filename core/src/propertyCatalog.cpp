@@ -23,24 +23,28 @@ constexpr std::array<std::string_view, 1> kPvrType = {"Generic"};
 constexpr std::array<std::string_view, 1> kTuner = {"Tuner"};
 
 constexpr PropertyInfo flag(PropertyScope scope, std::string_view name, std::string_view label,
-                            std::string_view description, bool readOnly = false) {
+                            std::string_view description, std::string_view group = {},
+                            bool readOnly = false) {
     PropertyInfo info;
     info.scope = scope;
     info.name = name;
     info.label = label;
     info.description = description;
+    info.group = group;
     info.type = Type::Bool;
     info.readOnly = readOnly;
     return info;
 }
 
 constexpr PropertyInfo number(PropertyScope scope, std::string_view name, std::string_view label,
-                              std::string_view description, int min, int max) {
+                              std::string_view description, int min, int max,
+                              std::string_view group = {}) {
     PropertyInfo info;
     info.scope = scope;
     info.name = name;
     info.label = label;
     info.description = description;
+    info.group = group;
     info.type = Type::Int;
     info.min = min;
     info.max = max;
@@ -48,12 +52,14 @@ constexpr PropertyInfo number(PropertyScope scope, std::string_view name, std::s
 }
 
 constexpr PropertyInfo choice(PropertyScope scope, std::string_view name, std::string_view label,
-                              std::string_view description, std::span<const std::string_view> values) {
+                              std::string_view description, std::span<const std::string_view> values,
+                              std::string_view group = {}) {
     PropertyInfo info;
     info.scope = scope;
     info.name = name;
     info.label = label;
     info.description = description;
+    info.group = group;
     info.type = Type::Enum;
     info.values = values;
     return info;
@@ -95,35 +101,60 @@ constexpr std::array kCatalog = {
     choice(D, "TunerInput", "Tuner input",
            "Always “Tuner” in every configuration seen; read by the touchscreen. What it changes is not established.",
            kTuner),
-    flag(D, "IsNewDevice", "Newly added", "Set when a device has just been added; the remote clears it itself.", true),
+    flag(D, "IsNewDevice", "Newly added", "Set when a device has just been added; the remote clears it itself.",
+         {}, true),
 
-    // --- Активность ------------------------------------------------------------------------
-    flag(A, "PowerOffUnusedDevices", "Power off unused devices", "Turn off devices this activity does not use."),
-    choice(A, "ActivityStartPage", "Start page", "Which touchscreen page the activity opens on.", kStartPages),
-    flag(A, "PlayOnEnter", "Play on start", "Send Play when the activity starts."),
-    flag(A, "StopOnExit", "Stop on exit", "Send Stop when the activity ends."),
-    flag(A, "TrainingWheels", "Show help prompts", "Show the remote's built-in help prompts in this activity."),
-    flag(A, "UnusedDevicesHelp", "Unused-device help", "Offer help about devices this activity does not use."),
-    flag(A, "ControlGroup_Hard Buttons", "Show hard buttons", "Show the physical-button group."),
-    flag(A, "ControlGroup_Soft Buttons", "Show soft buttons", "Show the on-screen button group."),
-    flag(A, "HideModeControl", "Hide Control page", "Hide the Control page in this activity."),
-    flag(A, "HideModeNavigate", "Hide Navigate page", "Hide the Navigate page."),
-    flag(A, "HideModePlay", "Hide Play page", "Hide the Play page."),
-    flag(A, "HideModePlayMode", "Hide Play-mode page", "Hide the play-mode page."),
-    flag(A, "EnableSmartMenu", "Smart menu", "Offer the menu shortcut."),
-    flag(A, "EnableSmartZoom", "Smart zoom", "Offer the aspect/zoom shortcut."),
+    // --- Активность, по разделам показа (порядок каталога = порядок разделов) -------------
+    // Запуск и выключение
+    flag(A, "PowerOffUnusedDevices", "Power off unused devices", "Turn off devices this activity does not use.",
+         "Startup and power"),
+    flag(A, "PlayOnEnter", "Play on start", "Send Play when the activity starts.", "Startup and power"),
+    flag(A, "StopOnExit", "Stop on exit", "Send Stop when the activity ends.", "Startup and power"),
+    flag(A, "RetainStop", "Retain stop", "Keep the stopped state when leaving.", "Startup and power"),
+
+    // Страницы и группы кнопок
+    choice(A, "ActivityStartPage", "Start page", "Which touchscreen page the activity opens on.", kStartPages,
+           "Pages and button groups"),
+    flag(A, "ControlGroup_Hard Buttons", "Show hard buttons", "Show the physical-button group.",
+         "Pages and button groups"),
+    flag(A, "ControlGroup_Soft Buttons", "Show soft buttons", "Show the on-screen button group.",
+         "Pages and button groups"),
+    flag(A, "HideModeControl", "Hide Control page", "Hide the Control page in this activity.",
+         "Pages and button groups"),
+    flag(A, "HideModeNavigate", "Hide Navigate page", "Hide the Navigate page.", "Pages and button groups"),
+    flag(A, "HideModePlay", "Hide Play page", "Hide the Play page.", "Pages and button groups"),
+    flag(A, "HideModePlayMode", "Hide Play-mode page", "Hide the play-mode page.", "Pages and button groups"),
+
+    // Умные функции и кнопки
+    flag(A, "EnableSmartMenu", "Smart menu", "Offer the menu shortcut.", "Smart features and buttons"),
+    flag(A, "EnableSmartZoom", "Smart zoom", "Offer the aspect/zoom shortcut.", "Smart features and buttons"),
     choice(A, "ChannelButtonBehaviour", "Channel buttons", "What the channel buttons do in this activity.",
-           kChannelButtons),
-    choice(A, "GuideButtonMode", "Guide button", "What the Guide button opens.", kGuideButton),
-    choice(A, "MediaButtonMode", "Media button", "What the Media button opens.", kMediaButton),
-    flag(A, "HideSurfAllChannels", "Hide all-channels list", "Hide the full channel list."),
-    flag(A, "HideSurfAllShows", "Hide all shows", "Hide the full show list."),
-    flag(A, "HideSurfFavoriteChannels", "Hide favourite channels", "Hide the favourites list."),
-    flag(A, "HideSurfFavoriteShows", "Hide favourite shows", "Hide the favourite-show list."),
-    flag(A, "ScrollChannelsByPage", "Scroll channels by page", "Page through channels instead of one at a time."),
-    flag(A, "ScrollShowsByPage", "Scroll shows by page", "Page through shows instead of one at a time."),
-    flag(A, "RetainStop", "Retain stop", "Keep the stopped state when leaving."),
-    number(A, "MaxTvContentDays", "Guide days", "How many days of programme guide to keep.", 1, 31),
+           kChannelButtons, "Smart features and buttons"),
+    choice(A, "GuideButtonMode", "Guide button", "What the Guide button opens.", kGuideButton,
+           "Smart features and buttons"),
+    choice(A, "MediaButtonMode", "Media button", "What the Media button opens.", kMediaButton,
+           "Smart features and buttons"),
+
+    // Каналы и программа передач
+    flag(A, "HideSurfAllChannels", "Hide all-channels list", "Hide the full channel list.",
+         "Channels and program guide"),
+    flag(A, "HideSurfAllShows", "Hide all shows", "Hide the full show list.", "Channels and program guide"),
+    flag(A, "HideSurfFavoriteChannels", "Hide favourite channels", "Hide the favourites list.",
+         "Channels and program guide"),
+    flag(A, "HideSurfFavoriteShows", "Hide favourite shows", "Hide the favourite-show list.",
+         "Channels and program guide"),
+    flag(A, "ScrollChannelsByPage", "Scroll channels by page", "Page through channels instead of one at a time.",
+         "Channels and program guide"),
+    flag(A, "ScrollShowsByPage", "Scroll shows by page", "Page through shows instead of one at a time.",
+         "Channels and program guide"),
+    number(A, "MaxTvContentDays", "Guide days", "How many days of programme guide to keep.", 1, 31,
+           "Channels and program guide"),
+
+    // Подсказки пульта
+    flag(A, "TrainingWheels", "Show help prompts", "Show the remote's built-in help prompts in this activity.",
+         "Remote help"),
+    flag(A, "UnusedDevicesHelp", "Unused-device help", "Offer help about devices this activity does not use.",
+         "Remote help"),
 };
 
 std::string lowered(std::string_view text) {

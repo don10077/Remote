@@ -22,8 +22,10 @@
 
 #include <chrono>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace harmony::transport {
 
@@ -79,6 +81,76 @@ inline constexpr std::string_view kTelnetPassword = "ethanol";
 [[nodiscard]] Result<bool> startExtenderPairing(const std::string& host,
                                                 std::chrono::milliseconds wait = std::chrono::seconds(45),
                                                 const ChannelFactory& factory = {});
+
+/**
+ * @brief Одно сообщение канала событий (порт 1100) и все ответы на него.
+ *
+ * Исследовательский канал: @p event — готовое сообщение (обычно XML `<Event>…</Event>`);
+ * пустой — ничего не отправлять, только слушать @p listen. Так видно, что пульт говорит
+ * сам, пока его интерфейс шлёт свои сообщения, и что отвечает на незнакомые.
+ * @param host Адрес пульта.
+ * @param event Что отправить; пусто — только приём.
+ * @param listen Сколько слушать ответы.
+ * @param factory Как подключаться; пусто — TCP к host:1100 (в тестах — подставной канал).
+ * @return Сообщения до закрытия канала или конца времени; ErrorCode::Io — канал не открылся.
+ */
+[[nodiscard]] Result<std::vector<std::string>> exchangeRemoteEvent(const std::string& host,
+                                                                   std::string_view event,
+                                                                   std::chrono::milliseconds listen = std::chrono::seconds(5),
+                                                                   const ChannelFactory& factory = {});
+
+/// Тело HTTP-ответа службы настроек — байты как есть, для выгрузки файлов с пульта.
+struct RemoteResource {
+    /// Код состояния; 0 — ответ без строки состояния (такие бывают у службы пульта).
+    int status = 0;
+    /// Тело ответа.
+    std::string body;
+};
+
+/**
+ * @brief Выгружает файл со службы настроек (порт 80): GET @p path, тело ответа как есть.
+ * @param host Адрес пульта.
+ * @param path Путь запроса: «/system/sound», «/xmluserrfsetting».
+ * @param timeout Сколько ждать ответ.
+ * @param factory Как подключаться; пусто — TCP к host:80 (в тестах — подставной канал).
+ * @return Тело; ErrorCode::Io — пульт не отвечает, ErrorCode::Remote — ответ не разобран.
+ */
+[[nodiscard]] Result<RemoteResource> downloadRemoteResource(const std::string& host, std::string_view path,
+                                                            std::chrono::milliseconds timeout = std::chrono::seconds(15),
+                                                            const ChannelFactory& factory = {});
+
+/**
+ * @brief Выгружает файл с FTP-сервера пульта (порт 21) — байты как есть.
+ *
+ * На 1100 ftpd запущен inetd'ом; это чистый двоичный канал, в отличие от telnet,
+ * где консольный pty портит байты (LF→CRLF). Вход: гость, иначе root/ethanol.
+ * @param host Адрес пульта.
+ * @param path Путь на пульте: «/usr/local/app/app-main.swf».
+ * @param timeout Сколько ждать команды и порцию данных.
+ * @param factory Как подключаться; пусто — USB/TCP к host:21. Канал данных открывается сам.
+ * @return Тело файла; ErrorCode::Io — нет связи, ErrorCode::Remote — сервер отказал.
+ */
+[[nodiscard]] Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_view path,
+                                                        std::chrono::milliseconds timeout = std::chrono::seconds(30),
+                                                        const ChannelFactory& factory = {});
+
+/**
+ * @brief Загружает файл на FTP-сервер пульта (порт 21) — байты как есть.
+ *
+ * Тот же вход, что и у выгрузки: гость, иначе root/ethanol. Нужен для доставки
+ * на пульт двоичных инструментов (например, пропатченного rfgen-zw) без порчи
+ * байтов консольным pty.
+ * @param host Адрес пульта.
+ * @param path Путь на пульте: «/dev/shmem/rfgen-zw».
+ * @param body Содержимое файла.
+ * @param timeout Сколько ждать команды и отправку.
+ * @param factory Как подключаться; пусто — USB/TCP к host:21. Канал данных открывается сам.
+ * @return Успех или ошибка; ErrorCode::Io — нет связи, ErrorCode::Remote — сервер отказал.
+ */
+[[nodiscard]] Result<void> uploadRemoteFileFtp(const std::string& host, std::string_view path,
+                                               std::span<const std::uint8_t> body,
+                                               std::chrono::milliseconds timeout = std::chrono::seconds(30),
+                                               const ChannelFactory& factory = {});
 
 /**
  * @brief Выполняет команду в консоли пульта (telnet) и возвращает её вывод.

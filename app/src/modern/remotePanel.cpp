@@ -353,17 +353,20 @@ void RemotePanel::refresh() {
     remoteControls_->setVisible(hasProfile);
     missingProfile_->setVisible(!hasProfile);
     updateWidthLimits();
-    QStringList names;
+    QList<RemoteView::ActivityItem> devices;
     deviceOrder_.clear();
     if (config_) {
         for (int i = 0; i < static_cast<int>(config_->devices.size()); ++i) {
             const auto& device = config_->devices[static_cast<std::size_t>(i)];
             if (device.notSent) continue;
-            names.append(QString::fromStdString(device.displayName()));
+            // Тип устройства нужен экрану устройств: по нему берётся значок из набора
+            // устройств (deviceIcon.h); нет картинки — плитка без значка.
+            devices.append({QString::fromStdString(device.displayName()),
+                            QString::fromStdString(device.type), false});
             deviceOrder_.push_back(i);
         }
     }
-    remote_->setDeviceNames(names);
+    remote_->setDevices(devices);
     refreshActivityList();
     if (config_ == nullptr) {
         focus_ = Focus::Overview;

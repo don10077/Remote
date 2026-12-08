@@ -5,17 +5,22 @@
 
 #include "propertiesDialog.h"
 #include "../icons.h"
+#include "../modern/deviceIcon.h"
 #include "../labels.h"
 #include "../nameCheck.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStyleOptionViewItem>
+#include <QStyledItemDelegate>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -28,6 +33,9 @@
 namespace harmony::app {
 
 namespace {
+
+/// Вторая роль ячейки: описание параметра под названием (UI2).
+constexpr int kDescriptionRole = Qt::UserRole + 1;
 
 QString qs(std::string_view text) {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
@@ -53,6 +61,61 @@ void addHeading(QTableWidget* table, const QString& text) {
     table->setSpan(row, 0, 1, 2);
 }
 
+/**
+ * @brief Ячейка таблицы параметров: название плюс описание второй строкой (UI2).
+ *
+ * `QTableWidgetItem` хранит один шрифт, поэтому две строки рисует делегат: название обычным
+ * шрифтом, описание — уменьшенным и полупрозрачным, с обрезкой по ширине (полный текст — во
+ * всплывающей подсказке). Строки без описания (заголовки разделов) рисуются как обычно.
+ */
+class DescriptionDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    /// Шрифт второй строки: на полступени меньше, но не мельче 8pt.
+    [[nodiscard]] static QFont detailFont(const QFont& base) {
+        QFont font = base;
+        if (font.pointSizeF() > 0.0) {
+            font.setPointSizeF(std::max(8.0, font.pointSizeF() - 0.5));
+        } else if (font.pixelSize() > 0) {
+            font.setPixelSize(std::max(9, font.pixelSize() - 1));
+        }
+        return font;
+    }
+
+    [[nodiscard]] QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const QSize single = QStyledItemDelegate::sizeHint(option, index);
+        if (index.data(kDescriptionRole).toString().isEmpty()) return single;
+        const QFontMetricsF detail(detailFont(option.font));
+        return {single.width(), single.height() + qRound(detail.height())};
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const QString description = index.data(kDescriptionRole).toString();
+        if (description.isEmpty()) {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        painter->save();
+        painter->fillRect(option.rect, selected ? option.palette.highlight() : option.backgroundBrush.color());
+        const QFontMetricsF nameMetrics(option.font);
+        const QFontMetricsF detailMetrics(detailFont(option.font));
+        const int nameHeight = qRound(nameMetrics.height());
+        QRect rect = option.rect.adjusted(6, 0, -6, 0);
+        rect.setHeight(nameHeight);
+        painter->setPen(selected ? option.palette.highlightedText().color() : option.palette.text().color());
+        painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter, index.data().toString());
+        rect.translate(0, nameHeight);
+        painter->setFont(detailFont(option.font));
+        painter->setPen(selected ? option.palette.highlightedText().color()
+                                 : option.palette.color(QPalette::PlaceholderText));
+        painter->drawText(rect, Qt::AlignLeft | Qt::AlignVCenter,
+                          detailMetrics.elidedText(description, Qt::ElideRight, rect.width()));
+        painter->restore();
+    }
+};
+
 } // namespace
 
 PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity,
@@ -60,8 +123,8 @@ PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 16, 16, 16);
     layout->setSpacing(10);
-    auto* hint = new QLabel(tr("The remote changes its behaviour by these settings. Hover a name to see what "
-                               "it does. “Not set” removes the setting from the file: the remote then uses "
+    auto* hint = new QLabel(tr("The remote changes its behaviour by these settings. Each name has its description "
+                               "underneath. “Not set” removes the setting from the file: the remote then uses "
                                "its own default."),
                             this);
     hint->setWordWrap(true);
@@ -73,6 +136,7 @@ PropertiesEditor::PropertiesEditor(const ConfigDocument& document, bool activity
     table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     table->verticalHeader()->hide();
     table->setSelectionMode(QAbstractItemView::NoSelection);
+    table->setItemDelegateForColumn(0, new DescriptionDelegate(table));
     if (activity) {
         addSection(table, document, PropertyScope::Activity, id);
     } else {
@@ -106,14 +170,14 @@ PropertiesDialog::PropertiesDialog(const ConfigDocument& document, const std::st
     const bool firmwareTypes = document.backend()->capabilities().deviceTypesFromUserXml;
     if (firmwareTypes) {
         for (const auto& type : labels::deviceTypes()) {
-            type_->addItem(icons::deviceType(type), labels::deviceType(type), qs(type));
+            type_->addItem(deviceIcon(QString::fromStdString(type)), labels::deviceType(type), qs(type));
         }
         type_->setToolTip(tr("The remote chooses its built-in icon from the device type."));
     }
     int selected = type_->findData(qs(original_.type));
     if (selected < 0) {
         const auto label = labels::deviceType(original_.type);
-        type_->addItem(icons::deviceType(original_.type),
+        type_->addItem(deviceIcon(QString::fromStdString(original_.type)),
                        firmwareTypes ? QStringLiteral("%1 (%2)").arg(label, qs(original_.type)) : label,
                        qs(original_.type));
         selected = type_->count() - 1;
@@ -158,8 +222,10 @@ void PropertiesEditor::addSection(QTableWidget* table, const ConfigDocument& doc
         }
         return std::string();
     };
-    // Сначала известные (в порядке каталога), затем те, что есть в файле, но программе не знакомы.
+    // Сначала известные (в порядке каталога, по разделам), затем те, что есть в файле,
+    // но программе не знакомы, — под общим заголовком в конце.
     std::vector<Row> section;
+    std::vector<Row> unknown;
     std::set<std::string> known;
     for (const PropertyInfo& info : propertyCatalog()) {
         if (info.scope == scope) {
@@ -169,17 +235,38 @@ void PropertiesEditor::addSection(QTableWidget* table, const ConfigDocument& doc
     }
     for (const auto& [name, value] : present) {
         if (!known.contains(name)) {
-            section.push_back({scope, name, value, nullptr, nullptr});
+            unknown.push_back({scope, name, value, nullptr, nullptr});
         }
     }
 
-    for (Row& row : section) {
+    QString currentGroup;
+    auto addRow = [&](Row& row) {
+        if (row.info != nullptr && !row.info->group.empty()) {
+            const QString group = qs(row.info->group);
+            if (group != currentGroup) {
+                addHeading(table, tr(row.info->group.data()));
+                currentGroup = group;
+            }
+        }
         const int index = table->rowCount();
         table->insertRow(index);
         auto* label = new QTableWidgetItem(row.info != nullptr ? tr(row.info->label.data()) : qs(row.name));
         label->setFlags(Qt::ItemIsEnabled);
         label->setToolTip(row.info != nullptr ? qs(row.name) + "\n\n" + tr(row.info->description.data())
                                               : tr("%1 — not described; edited as text").arg(qs(row.name)));
+        // Вторая строка под названием (UI2): описание, а у неописанных и «только для чтения» —
+        // что с параметром делать. Подсказка остаётся: в ней имя свойства в файле.
+        QString description;
+        if (row.info != nullptr && row.info->readOnly) {
+            description = tr("Written by the remote itself");
+        } else if (row.info != nullptr) {
+            description = tr(row.info->description.data());
+        } else {
+            description = tr("Edited as text");
+        }
+        if (!description.isEmpty()) {
+            label->setData(kDescriptionRole, description);
+        }
         table->setItem(index, 0, label);
 
         const PropertyInfo::Type type = row.info != nullptr ? row.info->type : PropertyInfo::Type::Text;
@@ -219,8 +306,18 @@ void PropertiesEditor::addSection(QTableWidget* table, const ConfigDocument& doc
             row.editor->setToolTip(tr("Written by the remote itself"));
         }
         table->setCellWidget(index, 1, row.editor);
+    };
+    for (Row& row : section) {
+        addRow(row);
+        rows_.push_back(row);
     }
-    std::ranges::move(section, std::back_inserter(rows_));
+    if (!unknown.empty()) {
+        addHeading(table, tr("Not described"));
+        for (Row& row : unknown) {
+            addRow(row);
+            rows_.push_back(row);
+        }
+    }
 }
 
 std::string PropertiesEditor::valueOf(const Row& row) {

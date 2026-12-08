@@ -149,6 +149,23 @@ void printUsage(std::ostream& out) {
         << "  harmony-cli log                  the remote's own system log (why it rejected a\n"
         << "                                   configuration, what it sent)\n"
         << "  harmony-cli shell <command…>     run a command in the remote's console (telnet)\n"
+        << "  harmony-cli pair [<seconds>]\n"
+        << "                                   pair an RF extender (Z-Wave) with the connected\n"
+        << "                                   remote; put the extender into pairing mode during\n"
+        << "                                   the search (default 45 s, 0 — send and return)\n"
+        << "  harmony-cli rf <event> [seconds]\n"
+        << "                                   send a message to the remote's event channel\n"
+        << "                                   (port 1100) and print the answers; «rf listen»\n"
+        << "                                   only listens (default 5 s)\n"
+        << "  harmony-cli get <path> <file>\n"
+        << "                                   download a file from the remote's settings service\n"
+        << "                                   (port 80) into a local file, bytes as they are\n"
+        << "  harmony-cli ftp <path> <file>\n"
+        << "                                   download a file from the remote's FTP server\n"
+        << "                                   (port 21), bytes as they are\n"
+        << "  harmony-cli ftp-put <file> <path>\n"
+        << "                                   upload a local file to the remote's FTP server\n"
+        << "                                   (port 21), bytes as they are\n"
         << "  harmony-cli --version            show the version\n"
         << "  harmony-cli --help               show this help\n\n"
         << "Options:\n"
@@ -358,6 +375,59 @@ int main(int argc, char* argv[]) {
     }
     if (command == "log") {
         return runShell({}, host);
+    }
+    if (command == "pair") {
+        int waitSeconds = 45;
+        if (args.size() > 2) {
+            try {
+                waitSeconds = std::stoi(args[2]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: the wait time is a number of seconds: harmony-cli pair [45]\n";
+                return 1;
+            }
+        }
+        return runPair(host, waitSeconds);
+    }
+    if (command == "rf") {
+        // harmony-cli rf <сообщение|имя> [секунды] — отправить и слушать;
+        // harmony-cli rf listen [секунды] — только слушать канал событий.
+        if (args.size() < 3) {
+            std::cerr << "Specify a message: harmony-cli rf <event> [seconds]\n"
+                      << "or listen only: harmony-cli rf listen [seconds]\n";
+            return 1;
+        }
+        std::string event = std::string_view(args[2]) == "listen" ? std::string() : args[2];
+        int listenSeconds = 5;
+        if (args.size() > 3) {
+            try {
+                listenSeconds = std::stoi(args[3]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: the listen time is a number of seconds: harmony-cli rf <event> [5]\n";
+                return 1;
+            }
+        }
+        return runRf(host, event, listenSeconds);
+    }
+    if (command == "get") {
+        if (args.size() < 4) {
+            std::cerr << "Specify a path and a file: harmony-cli get <path> <file>\n";
+            return 1;
+        }
+        return runGet(host, args[2], args[3]);
+    }
+    if (command == "ftp") {
+        if (args.size() < 4) {
+            std::cerr << "Specify a path and a file: harmony-cli ftp <path> <file>\n";
+            return 1;
+        }
+        return runFtp(host, args[2], args[3]);
+    }
+    if (command == "ftp-put") {
+        if (args.size() < 4) {
+            std::cerr << "Specify a file and a path: harmony-cli ftp-put <file> <path>\n";
+            return 1;
+        }
+        return runFtpPut(host, args[2], args[3]);
     }
     if (command == "shell") {
         if (args.size() < 3) {

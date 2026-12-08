@@ -20,6 +20,7 @@
 #include <csignal>
 #include <cstdint>
 #include <ctime>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <vector>
@@ -392,6 +393,128 @@ int runShell(const std::string& command, const std::string& host) {
         return 2;
     }
     std::cout << *output << "\n";
+    return 0;
+}
+
+int runPair(const std::string& host, int waitSeconds) {
+    if (waitSeconds < 0) {
+        std::cerr << "Error: the wait time cannot be negative\n";
+        return 1;
+    }
+    std::cout << "The remote searches for the RF extender for " << waitSeconds
+              << " seconds. Put the extender into pairing mode now"
+              << " (hold its pairing button until the LED blinks).\n";
+    auto found = harmony::transport::startExtenderPairing(
+        host, std::chrono::seconds(waitSeconds == 0 ? 0 : waitSeconds));
+    if (!found) {
+        std::cerr << "Error: " << found.error().message << "\n";
+        return 2;
+    }
+    if (!*found) {
+        std::cout << "The remote did not report a new module within the wait time."
+                  << " Put the extender into pairing mode and try again;\n"
+                  << "then read the configuration again — the address lands in XmlUserRfSetting.xml.\n";
+        return 1;
+    }
+    std::cout << "The remote found the extender. Read the configuration again\n"
+              << "to get its address (platformconfig/XmlUserRfSetting.xml).\n";
+    return 0;
+}
+
+int runRf(const std::string& host, std::string_view event, int listenSeconds) {
+    if (listenSeconds < 0) {
+        std::cerr << "Error: the listen time cannot be negative\n";
+        return 1;
+    }
+    // Готовое сообщение шлём как есть; голое имя оборачиваем так же, как это делает
+    // интерфейс пульта (afterglow: имя в <Name>, пустые <Params>).
+    std::string message(event);
+    if (!message.empty() && !message.starts_with('<')) {
+        message = "<Event><Payload><Name>" + std::string(event) + "</Name><Params></Params></Payload></Event>";
+    }
+    auto events = harmony::transport::exchangeRemoteEvent(
+        host, message, std::chrono::seconds(listenSeconds));
+    if (!events) {
+        std::cerr << "Error: " << events.error().message << "\n";
+        return 2;
+    }
+    std::cout << (message.empty() ? "listening" : "sent: " + message) << "; answers: "
+              << events->size() << "\n";
+    for (const auto& answer : *events) {
+        std::cout << "  " << answer << "\n";
+    }
+    return 0;
+}
+
+int runGet(const std::string& host, const std::string& path, const std::filesystem::path& outFile) {
+    auto resource = harmony::transport::downloadRemoteResource(host, path);
+    if (!resource) {
+        std::cerr << "Error: " << resource.error().message << "\n";
+        return 2;
+    }
+    if (resource->status != 0 && (resource->status < 200 || resource->status >= 300)) {
+        std::cerr << "Error: the remote answered " << resource->status << " for " << path << "\n";
+        if (!resource->body.empty()) {
+            std::cerr << resource->body.substr(0, 400) << "\n";
+        }
+        return 2;
+    }
+    std::ofstream file(outFile, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        std::cerr << "Error: cannot write " << outFile.string() << "\n";
+        return 2;
+    }
+    file.write(resource->body.data(), static_cast<std::streamsize>(resource->body.size()));
+    file.close();
+    std::cout << "wrote " << resource->body.size() << " bytes to " << outFile.string()
+              << (resource->status == 0 ? " (no status line)" : "") << "\n";
+    return 0;
+}
+
+int runFtp(const std::string& host, const std::string& path, const std::filesystem::path& outFile) {
+    auto body = harmony::transport::downloadRemoteFileFtp(host, path);
+    if (!body) {
+        std::cerr << "Error: " << body.error().message << "\n";
+        return 2;
+    }
+    std::ofstream file(outFile, std::ios::binary | std::ios::trunc);
+    if (!file) {
+        std::cerr << "Error: cannot write " << outFile.string() << "\n";
+        return 2;
+    }
+    file.write(body->data(), static_cast<std::streamsize>(body->size()));
+    file.close();
+    std::cout << "wrote " << body->size() << " bytes to " << outFile.string() << "\n";
+    return 0;
+}
+
+int runFtpPut(const std::string& host, const std::filesystem::path& inFile, const std::string& path) {
+    std::ifstream file(inFile, std::ios::binary);
+    if (!file) {
+        std::cerr << "Error: cannot read " << inFile.string() << "\n";
+        return 2;
+    }
+    file.seekg(0, std::ios::end);
+    const auto size = file.tellg();
+    if (size < 0) {
+        std::cerr << "Error: cannot size " << inFile.string() << "\n";
+        return 2;
+    }
+    std::string body(static_cast<std::size_t>(size), '\0');
+    file.seekg(0, std::ios::beg);
+    if (!body.empty()) {
+        file.read(body.data(), static_cast<std::streamsize>(body.size()));
+    }
+    file.close();
+
+    auto sent = harmony::transport::uploadRemoteFileFtp(
+        host, path,
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(body.data()), body.size()));
+    if (!sent) {
+        std::cerr << "Error: " << sent.error().message << "\n";
+        return 2;
+    }
+    std::cout << "wrote " << body.size() << " bytes to " << path << "\n";
     return 0;
 }
 

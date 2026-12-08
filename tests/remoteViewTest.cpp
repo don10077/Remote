@@ -1,4 +1,5 @@
 #include "../app/src/modern/remoteView.h"
+#include "../app/src/modern/deviceIcon.h"
 #include "../app/src/modern/remotePanel.h"
 #include "../app/src/modern/modernShell.h"
 #include "../app/src/remoteResources.h"
@@ -519,6 +520,23 @@ TEST(RemoteView, DevicesButtonShowsThreeDevicesPerPageOn900) {
     view.grab();
     click(view, first);
     EXPECT_EQ(device, 0); // страница сброшена, когда список стал короче
+}
+
+TEST(RemoteView, DeviceTilesTakeTheirIconsFromTheDeviceSet) {
+    // Набор устройств: по одному PNG на тип из конфига; тип без файла — значка нет,
+    // и плитка рисуется без значка (решение владельца 08.12).
+    EXPECT_FALSE(harmony::app::devicePixmap("Television").isNull());
+    EXPECT_FALSE(harmony::app::devicePixmap("Receiver").isNull());
+    EXPECT_TRUE(harmony::app::devicePixmap("NoSuchDeviceType").isNull());
+    // Экран принимает типы устройств и рисует экран без ошибок.
+    harmony::app::RemoteView view;
+    view.setRemoteProfile("900");
+    view.resize(view.sizeHint());
+    view.setDevices({{"TV", "Television", false}, {"Unknown", "NoSuchDeviceType", false}});
+    ASSERT_TRUE(view.screenModes().contains("devices"));
+    click(view, {285, 420}); // Devices
+    EXPECT_EQ(view.screen(), harmony::app::RemoteView::Screen::Devices);
+    view.grab();
 }
 
 TEST(RemotePanel, PreviewOmitsNotSentEntriesAndKeepsConfigurationIndices) {

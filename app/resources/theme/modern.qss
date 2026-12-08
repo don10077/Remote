@@ -414,6 +414,38 @@ QGroupBox::title {
   color: #4d5866;
 }
 
+/* ── accordion groups (zone editor) ──────────────────────────────────────
+ * Карточки без рамок и фона (решение владельца 08.12.2026): между разделами —
+ * только линия-разделитель над заголовком группы. Цвет #dde3ea перекрашивается
+ * в тёмную тему вместе с остальными рамками (kDarkColors). */
+
+QGroupBox[accordion="true"] {
+  background: transparent;
+  border: none;
+  border-top: 1px solid #dde3ea;
+  margin-top: 6px;
+  padding: 6px 2px 8px 2px;
+}
+
+/* Строка заголовка — полоска чуть темнее светло-серой страницы (08.12.2026); цвет
+ * #dde3ea — рамка светлой темы, в тёмной перекрашивается (kDarkColors).
+ * WA_StyledBackground ставится в коде AccordionGroup. */
+QWidget#accordionHeader {
+  background: #dde3ea;
+  border-radius: 4px;
+}
+
+/* Прокрутка вкладок редактора зон: фон берётся у панели вкладки (белый), а не цвет окна —
+ * иначе страница выглядит бежевой вставкой (замечание владельца 08.12.2026). */
+QScrollArea#zoneScroll {
+  border: none;
+  background: transparent;
+}
+
+QScrollArea#zoneScroll > QWidget {
+  background: transparent;
+}
+
 /* ── tabs ─────────────────────────────────────────────────────────────── */
 
 QTabWidget::pane {
@@ -421,6 +453,18 @@ QTabWidget::pane {
   border: 1px solid #dde3ea;
   border-radius: 8px;
   top: -1px;
+}
+
+/* Редактор зон: белой карточки-рамки нет (владелец 08.12.2026) — панель
+ * прозрачная, фон вкладке задаёт палитра страницы (#e8ecf1). */
+QTabWidget#zoneTabs::pane {
+  background: transparent;
+  border: none;
+  top: 0;
+}
+
+QTabWidget#zoneTabs > QTabBar::tab:selected {
+  background: transparent;
 }
 
 QTabBar::tab {

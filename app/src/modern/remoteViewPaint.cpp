@@ -10,6 +10,7 @@
 #include "../theme.h"
 
 #include "activityIcon.h"
+#include "deviceIcon.h"
 
 #include <QFontMetricsF>
 #include <QJsonObject>
@@ -33,6 +34,19 @@ using namespace harmony::app::remoteViewDetail;
 namespace {
 
 using harmony::app::activityPixmap;
+using harmony::app::devicePixmap;
+
+/// Значок плитки списка: экран устройств берёт свой набор (по типу устройства),
+/// остальные экраны — набор активностей (по типу активности).
+QPixmap listIcon(RemoteView::Screen screen, const QString& type) {
+    return screen == RemoteView::Screen::Devices ? devicePixmap(type) : activityPixmap(type);
+}
+
+/// Есть ли у плитки значок в данных: от этого зависит выравнивание текста (`V6f`).
+/// Устройство без картинки в наборе рисуется без значка — текст по центру.
+bool hasListIcon(RemoteView::Screen screen, const QString& type) {
+    return screen == RemoteView::Screen::Devices ? !devicePixmap(type).isNull() : !type.isEmpty();
+}
 
 /**
  * Общий фон экрана пульта (радиальный градиент). Единственное место, где он рисуется:
@@ -186,43 +200,42 @@ void drawPanelLabel(QPainter& p, const QRectF& rect, const QString& text, const 
     drawFittedText(p, rect, text, colour, true, 1.0, std::min(startFactor, 0.40), 0.16);
 }
 
-/** Значок активности из прошивки (у остальных кнопок значки уже на картинке экрана). */
-void drawCellIcon(QPainter& p, const QRectF& rect, const CellContent& cell, qreal opacity) {
-    if (rect.isEmpty()) return;
-    if (!cell.activityType.isEmpty()) {
-        const QPixmap& pixmap = activityPixmap(cell.activityType);
-        if (pixmap.isNull()) return;
-        const QSizeF scaled = QSizeF(pixmap.size()).scaled(rect.size(), Qt::KeepAspectRatio);
-        // у значков прошивки прозрачные поля неравные (слева шире), поэтому по горизонтали
-        // центрируется непрозрачная часть, а не вся картинка
-        // cacheKey → сдвиг центра в долях ширины; после перечитывания ресурсов значки новые, кэш сбрасывается
-        static QHash<qint64, qreal> shifts;
-        static quint64 version = 0;
-        if (version != resources::revision()) { shifts.clear(); version = resources::revision(); }
-        auto shift = shifts.constFind(pixmap.cacheKey());
-        if (shift == shifts.cend()) {
-            const QImage alpha = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
-            int left = alpha.width(), right = -1;
-            for (int y = 0; y < alpha.height(); ++y) {
-                const auto* line = reinterpret_cast<const QRgb*>(alpha.constScanLine(y));
-                for (int x = 0; x < alpha.width(); ++x) {
-                    if (qAlpha(line[x]) <= 32) continue;
-                    left = std::min(left, x);
-                    right = std::max(right, x);
-                }
+/**
+ * Значок плитки из набора прошивки (тип устройства или активности); у остальных кнопок
+ * значки уже на картинке экрана. Пустая картинка — значка нет.
+ */
+void drawCellIcon(QPainter& p, const QRectF& rect, const QPixmap& pixmap, qreal opacity) {
+    if (rect.isEmpty() || pixmap.isNull()) return;
+    const QSizeF scaled = QSizeF(pixmap.size()).scaled(rect.size(), Qt::KeepAspectRatio);
+    // у значков прошивки прозрачные поля неравные (слева шире), поэтому по горизонтали
+    // центрируется непрозрачная часть, а не вся картинка
+    // cacheKey → сдвиг центра в долях ширины; после перечитывания ресурсов значки новые, кэш сбрасывается
+    static QHash<qint64, qreal> shifts;
+    static quint64 version = 0;
+    if (version != resources::revision()) { shifts.clear(); version = resources::revision(); }
+    auto shift = shifts.constFind(pixmap.cacheKey());
+    if (shift == shifts.cend()) {
+        const QImage alpha = pixmap.toImage().convertToFormat(QImage::Format_ARGB32);
+        int left = alpha.width(), right = -1;
+        for (int y = 0; y < alpha.height(); ++y) {
+            const auto* line = reinterpret_cast<const QRgb*>(alpha.constScanLine(y));
+            for (int x = 0; x < alpha.width(); ++x) {
+                if (qAlpha(line[x]) <= 32) continue;
+                left = std::min(left, x);
+                right = std::max(right, x);
             }
-            const qreal value = right < left ? 0.0
-                : ((left + right + 1) / 2.0 - alpha.width() / 2.0) / alpha.width();
-            shift = shifts.insert(pixmap.cacheKey(), value);
         }
-        const QRectF target(rect.center().x() - scaled.width() / 2.0 - *shift * scaled.width(),
-                            rect.center().y() - scaled.height() / 2.0,
-                            scaled.width(), scaled.height());
-        p.save();
-        p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
-        p.drawPixmap(target, pixmap, QRectF(pixmap.rect()));
-        p.restore();
+        const qreal value = right < left ? 0.0
+            : ((left + right + 1) / 2.0 - alpha.width() / 2.0) / alpha.width();
+        shift = shifts.insert(pixmap.cacheKey(), value);
     }
+    const QRectF target(rect.center().x() - scaled.width() / 2.0 - *shift * scaled.width(),
+                        rect.center().y() - scaled.height() / 2.0,
+                        scaled.width(), scaled.height());
+    p.save();
+    p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
+    p.drawPixmap(target, pixmap, QRectF(pixmap.rect()));
+    p.restore();
 }
 
 /// Отношение ширины к высоте картинки значка; пустая картинка — квадрат (шаг V6d, решение
@@ -788,7 +801,8 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
             }
         }
         // Есть ли у плитки значок в данных: от этого зависит выравнивание текста (`V6f`).
-        const bool iconData = !itemType.isEmpty();
+        // Устройство без картинки в наборе устройств рисуется без значка — текст по центру.
+        const bool iconData = hasListIcon(currentScreen, itemType);
         const auto style = remoteSchema::resolveCellStyle(zone, layout, styleRemote, iconData);
         const auto labelFont = remoteSchema::resolveFont(zone, layout, styleRemote);
         const qreal radius = zone.value("radius").toDouble(style.radius);
@@ -809,11 +823,11 @@ void RemoteView::paintGridScreen(QPainter& p, const QJsonObject& layout) {
             // широкой строки списка и доля rect для остальных) убраны.
             QFont tileFont = screenFont(p, labelFont.bold);
             const auto tileLayout = remoteSchema::layoutTile(rect, style, iconData, label, tileFont,
-                                                             iconData ? iconAspect(activityPixmap(itemType)) : 1.0);
+                                                             iconData ? iconAspect(listIcon(currentScreen, itemType)) : 1.0);
             tileFont.setPixelSize(tileLayout.pixels);
 
             if (!tileLayout.icon.isEmpty()) {
-                const QPixmap& pix = activityPixmap(itemType);
+                const QPixmap pix = listIcon(currentScreen, itemType);
                 if (!pix.isNull()) {
                     p.save();
                     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -979,14 +993,15 @@ bool RemoteView::paintComposedScreen(QPainter& p, const QJsonObject& layout) {
                 // Раскладка содержимого — `layoutTile()` (шаг V6a): значок и строки из стиля,
                 // две строки забирают место у значка. Размер шрифта — правило схемы (шаг `V6e`):
                 // число из данных, иначе доля группы вида, иначе встроенная доля.
-                const bool iconData = !cell.activityType.isEmpty();
+                const bool iconData = hasListIcon(currentScreen, cell.activityType);
+                const QPixmap cellPixmap = listIcon(currentScreen, cell.activityType);
                 const auto tileLayout = remoteSchema::layoutTile(rect, tile, iconData, cell.label, tileFont,
-                                                                 iconData ? iconAspect(activityPixmap(cell.activityType)) : 1.0);
+                                                                 iconData ? iconAspect(cellPixmap) : 1.0);
                 QFont font = tileFont;
                 font.setPixelSize(tileLayout.pixels);
                 const QColor ink = tileText.isValid() ? tileText : QColor(Qt::white);
 
-                if (!tileLayout.icon.isEmpty()) drawCellIcon(p, tileLayout.icon, cell, 1.0);
+                if (!tileLayout.icon.isEmpty()) drawCellIcon(p, tileLayout.icon, cellPixmap, 1.0);
                 if (!tileLayout.lines.isEmpty()) {
                     // Тень под подписью — только у светлого текста (как раньше).
                     if (!tileText.isValid()) {
