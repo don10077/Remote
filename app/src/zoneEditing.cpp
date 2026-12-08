@@ -479,7 +479,7 @@ QList<Issue> checkBody(const QJsonArray& zones, const QSizeF& photo, const std::
 }
 
 QList<Issue> checkScreen(const QJsonArray& zones, const QSizeF& ref, const QSet<QString>& bodyIds,
-                         const QSet<QString>& modes) {
+                         const QSet<QString>& modes, const QRectF& header, const QRectF& footer) {
     QList<Issue> issues;
     const QRectF bounds(QPointF(0, 0), ref);
     const auto error = [&issues](int zone, const QString& text) {
@@ -507,6 +507,16 @@ QList<Issue> checkScreen(const QJsonArray& zones, const QSizeF& ref, const QSet<
             warning(i, tr("%1: the remote has no button \"%2\"").arg(name, button));
         if (const QString target = zone.value("goto").toString(); !target.isEmpty() && !modes.contains(target))
             warning(i, tr("%1: this remote has no screen \"%2\", the key stays a picture").arg(name, target));
+        // Шапка и подвал: остаток между ними — максимум для плиток (владелец 08.12.2026).
+        // Плитка, заходящая на полосу, — предупреждение; допуск 0.01 — значения округлены
+        // до сотых, касание краями полосы допустимо.
+        if (kind == QLatin1String("ScreenSlot") && r.isValid()) {
+            constexpr qreal kEps = 0.01;
+            if (header.isValid() && r.top() < header.bottom() - kEps)
+                warning(i, tr("%1: overlaps the screen header").arg(name));
+            if (footer.isValid() && r.bottom() > footer.top() + kEps)
+                warning(i, tr("%1: overlaps the screen footer").arg(name));
+        }
         if (!r.isValid() || !isClickableScreenKind(kind)) continue;
         for (int j = 0; j < i; ++j) {
             const auto other = zones[j].toObject();

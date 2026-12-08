@@ -445,6 +445,16 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>%1: устаревшее имя, правильное — %2</translation>
     </message>
     <message>
+      <location filename="../../../app/src/zoneEditing.cpp" />
+      <source>%1: overlaps the screen footer</source>
+      <translation>%1: заходит на подвал экрана</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/zoneEditing.cpp" />
+      <source>%1: overlaps the screen header</source>
+      <translation>%1: заходит на шапку экрана</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/formats/irTables.cpp" />
       <source>%1: protocol %2 is damaged</source>
       <translation>%1: протокол %2 повреждён</translation>
@@ -1177,6 +1187,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Все ресурсы</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>All screens already have the same labels</source>
+      <translation>На всех экранах и так такие же надписи</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
       <source>Already taken, kept: %1.</source>
       <translation>Уже заняты, оставлены: %1.</translation>
@@ -1300,6 +1315,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Applied to the connected remote: %1.</source>
       <translation>Применено на подключённом пульте: %1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Apply to all screens</source>
+      <translation>Применить ко всем экранам</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
@@ -1648,6 +1668,16 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Auto (remote's text size)</source>
+      <translation>Авто (размер текста пульта)</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Auto text size for %1</source>
+      <translation>Авто-размер текста для %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorZones.cpp" />
       <source>Auto zones</source>
       <translation>Авто-зоны</translation>
@@ -1946,6 +1976,11 @@ Add a device?</source>
       <translation>Вручную — пульт его не включает</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>By pages</source>
+      <translation>Постранично</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Cable box</source>
       <translation>Кабельная приставка</translation>
@@ -2059,6 +2094,11 @@ Add a device?</source>
       <location filename="../../../app/src/labels.cpp" />
       <source>CD/radio/cassette</source>
       <translation>CD/радио/кассета</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Cell caption</source>
+      <translation>Подпись ячейки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -2979,6 +3019,11 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Copy the checkboxes and values of the open screen's labels to every screen; a screen can still be adjusted on its own afterwards (an exception).</source>
+      <translation>Скопировать флажки и значения надписей открытого экрана на все экраны; экран можно будет подправить отдельно (исключение).</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Copy the folder of the model above and replace its id. An existing profile is not overwritten.</source>
       <translation>Копирует папку модели выше и заменяет её id. Существующий файл профиля не перезаписывается.</translation>
     </message>
@@ -3700,6 +3745,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Diode</source>
       <translation>Diode</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Direction of paging or scrolling: up-down or left-right.</source>
+      <translation>Направление листания или скролла: вверх-вниз или влево-вправо.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -4850,6 +4900,11 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>How the screen changes: by pages or by scrolling. The preview stays static; the value is written to the profile.</source>
+      <translation>Как меняется экран: постранично или скроллом. Предпросмотр остаётся статичным; значение пишется в профиль.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>How the screen panel is drawn when the screen has no pictures; its colour is set on the Screens tab.</source>
       <translation>Как рисуется панель на экране без картинок; её цвет задаётся на вкладке «Экраны».</translation>
     </message>
@@ -5404,6 +5459,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Left of the text</source>
       <translation>Слева от текста</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Left-right</source>
+      <translation>Влево-вправо</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
@@ -6649,6 +6709,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Paging direction:</source>
+      <translation>Направление листания:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Paging:</source>
+      <translation>Листание:</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Panel colour:</source>
       <translation>Цвет панелей:</translation>
     </message>
@@ -6665,6 +6735,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Parameters</source>
       <translation>Параметры</translation>
     </message>
@@ -6861,11 +6932,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Position on this screen, in screen units.</source>
       <translation>Положение на этом экране, в единицах экрана.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Position:</source>
-      <translation>Положение:</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowButtons.cpp" />
@@ -7104,8 +7170,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Properties</source>
       <translation>Свойства</translation>
     </message>
@@ -7482,7 +7546,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/modern/remotePanel.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Remote</source>
       <translation>Пульт</translation>
     </message>
@@ -7755,6 +7818,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Remove the text from this cell.</source>
       <translation>Убрать текст из этой ячейки.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Remove this label's own size; the text inherits the remote's size.</source>
+      <translation>Убрать свой размер надписи; текст наследует размер пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -8278,6 +8346,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Листать передачи страницами</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Scrolling</source>
+      <translation>Скроллом</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/helpDialog.cpp" />
       <source>Search help</source>
       <translation>Поиск по справке</translation>
@@ -8367,6 +8440,16 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Service labels</source>
       <translation>Служебные надписи</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Service labels applied to all screens</source>
+      <translation>Служебные надписи применены ко всем экранам</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Service labels on all screens</source>
+      <translation>Служебные надписи на всех экранах</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -8826,9 +8909,19 @@ Translate the strings and restart the program — the language will appear in th
       <translation>Цвет надписей:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Text size %1 for %2</source>
+      <translation>Размер текста %1 для %2</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Text size in pixels for this cell.</source>
       <translation>Размер текста в пикселях для этой ячейки.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text size of this label on this screen. auto — the shared size of the remote.</source>
+      <translation>Размер текста этой надписи на этом экране. авто — общий размер пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10588,6 +10681,11 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Tile style</source>
+      <translation>Стиль плитки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Tiles</source>
       <translation>Плитки</translation>
     </message>
@@ -10595,6 +10693,16 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Tiles are pictures on these screens, so the tile colour and border are not visible there: %1.</source>
       <translation>На этих экранах плитки — картинки, цвет и рамка плиток там не видны: %1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Tiles of all screens</source>
+      <translation>Плитки всех экранов</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Creates this model's profile file by copying the folder of the sample selected above. Only needed while the model has no profile of its own: an existing profile is never overwritten.</source>
+      <translation>Создаёт файл профиля этой модели копированием папки образца, выбранного выше. Нужно только пока у модели нет своего профиля: существующий профиль никогда не перезаписывается.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10923,6 +11031,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/startStepsEditor.cpp" />
       <source>Up</source>
       <translation>Вверх</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Up-down</source>
+      <translation>Вверх-вниз</translation>
     </message>
     <message>
       <location filename="../../../app/src/appUpdater.cpp" />
@@ -11444,11 +11557,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Редактор зон — %1</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Zones</source>
-      <translation>Зоны</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
       <source>—</source>
       <translation>—</translation>
@@ -11624,41 +11732,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/checkDialog.cpp" />
       <source>✓ — fixes itself (“Fix”, “Fix all”)</source>
       <translation>✓ — исправляется само («Исправить», «Исправить всё»)</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorShared.h" />
-      <source>Show the group settings.</source>
-      <translation>Показать настройки группы.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Text size of this label on this screen. auto — the shared size of the remote.</source>
-      <translation>Размер текста этой надписи на этом экране. авто — общий размер пульта.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Text size %1 for %2</source>
-      <translation>Размер текста %1 для %2</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>Auto text size for %1</source>
-      <translation>Авто-размер текста для %1</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>The text size this label is actually drawn with. auto: the renderer fits the text to the label's box.</source>
-      <translation>Размер, которым надпись рисуется на самом деле. «авто» — текст подгоняется под размер своей ячейки.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Auto (remote's text size)</source>
-      <translation>Авто (размер текста пульта)</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Remove this label's own size; the text inherits the remote's size.</source>
-      <translation>Убрать свой размер надписи; текст наследует размер пульта.</translation>
     </message>
   </context>
 </TS>

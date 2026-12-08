@@ -552,6 +552,42 @@ TEST(ZoneEditorDialog, ServiceLabelsArePerScreen) {
     EXPECT_GT(size->value(), 0) << "после «авто» поле снова показывает унаследованный размер";
 }
 
+// П. 2.4 (владелец 08.12.2026): «Применить ко всем экранам» копирует флажок и значения
+// надписи открытого экрана на все экраны; исключения остаются поштучными правками.
+TEST(ZoneEditorDialog, ServiceLabelsApplyToAllScreens) {
+    ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
+    ASSERT_TRUE(harmony::app::remoteResources::reload().isEmpty());
+    harmony::app::ZoneEditorDialog dialog("900");
+    auto* layer = dialog.findChild<QComboBox*>("zoneLayer");
+    auto* canvas = dialog.findChild<harmony::app::ZoneCanvas*>();
+    ASSERT_NE(layer, nullptr);
+    ASSERT_NE(canvas, nullptr);
+    ASSERT_GE(layer->count(), 3) << "у 900 корпус и три экрана";
+    auto* battery = dialog.findChild<QCheckBox*>("zoneServiceBattery");
+    auto* applyAll = dialog.findChild<QPushButton*>("zoneServiceApplyAll");
+    ASSERT_NE(battery, nullptr);
+    ASSERT_NE(applyAll, nullptr);
+
+    layer->setCurrentIndex(1);
+    QApplication::processEvents();
+    battery->setChecked(true);
+    auto* x = dialog.findChild<QDoubleSpinBox*>("zoneServiceBatteryX");
+    ASSERT_NE(x, nullptr);
+    x->setValue(37);
+    ASSERT_TRUE(QMetaObject::invokeMethod(x, "editingFinished", Qt::DirectConnection));
+    applyAll->click();
+    QApplication::processEvents();
+
+    for (int i = 1; i < layer->count(); ++i) {
+        layer->setCurrentIndex(i);
+        QApplication::processEvents();
+        EXPECT_TRUE(battery->isChecked()) << "экран " << i;
+        auto* bx = dialog.findChild<QDoubleSpinBox*>("zoneServiceBatteryX");
+        ASSERT_NE(bx, nullptr);
+        EXPECT_NEAR(bx->value(), 37, 0.5) << "экран " << i;
+    }
+}
+
 TEST(ZoneEditorDialog, CommonTileAreaMovesTilesOnAllScreens) {
     // Диалог читает рабочую папку: её готовит запуск программы (S1), reload перечитывает её.
     ASSERT_TRUE(harmony::testpaths::startup().isEmpty());
@@ -1002,6 +1038,34 @@ TEST_F(ContentFieldsTest, TextOnlyTileShowsCenteredAlignEvenWhenTheIconPositionI
     EXPECT_EQ(box->currentData().toString(), "center");
 }
 
+// П. 1.5 (владелец 08.12.2026): «Листание» и «Направление листания» пишут `display.navigation`.
+TEST_F(ContentFieldsTest, NavigationFieldsWriteDisplayNavigation) {
+    open({}, {});
+    auto* mode = dialog->findChild<QComboBox*>("zoneNavMode");
+    auto* axis = dialog->findChild<QComboBox*>("zoneNavAxis");
+    ASSERT_NE(mode, nullptr);
+    ASSERT_NE(axis, nullptr);
+    EXPECT_EQ(mode->currentData().toString(), "pages");
+    EXPECT_EQ(axis->currentData().toString(), "vertical");
+    mode->setCurrentIndex(1);
+    ASSERT_TRUE(QMetaObject::invokeMethod(mode, "activated", Qt::DirectConnection, Q_ARG(int, 1)));
+    axis->setCurrentIndex(1);
+    ASSERT_TRUE(QMetaObject::invokeMethod(axis, "activated", Qt::DirectConnection, Q_ARG(int, 1)));
+    const auto nav = savedProfile().value("display").toObject().value("navigation").toObject();
+    EXPECT_EQ(nav.value("mode").toString(), "scroll");
+    EXPECT_EQ(nav.value("axis").toString(), "horizontal");
+}
+
+// Стили ячейки («Стиль плитки», «Содержимое ячейки», «Подпись ячейки») переехали на
+// вкладку «Экраны» (решение владельца 08.12.2026): проверки их видимости включаются на ней.
+static void openScreensTab(harmony::app::ZoneEditorDialog& dialog) {
+    auto* tabs = dialog.findChild<QTabWidget*>("zoneTabs");
+    EXPECT_NE(tabs, nullptr);
+    if (tabs == nullptr) return;
+    tabs->setCurrentIndex(1);
+    QApplication::processEvents();
+}
+
 // Решение владельца 29.11: один шрифт на весь текст пульта. Старые роли в файле сводятся
 // к одному значению, а правка поля заменяет блок `fonts` одним объектом `{size, weight}`.
 TEST_F(ContentFieldsTest, OneFontFieldShowsAndWritesTheSingleFont) {
@@ -1029,6 +1093,7 @@ TEST_F(ContentFieldsTest, OneFontFieldShowsAndWritesTheSingleFont) {
 // цвета можно выбрать картинку. Пустое поле убирает ключ, значение снова по каскаду.
 TEST_F(ContentFieldsTest, ButtonColoursAndPictureAreWrittenToTheCell) {
     open({}, {});
+    openScreensTab(*dialog); // стили ячейки — на вкладке «Экраны»
     expandAccordionGroups(dialog); // поля групп видны: группа «Положение и размер» развёрнута
     auto* fill = dialog->findChild<QLineEdit*>("zoneColor");
     auto* border = dialog->findChild<QLineEdit*>("zoneBorder");
@@ -1153,7 +1218,7 @@ TEST_F(ContentFieldsTest, RemoteTileStyleGoesToTheTilesLevel) {
     open({}, {});
     auto* tabs = dialog->findChild<QTabWidget*>("zoneTabs");
     ASSERT_NE(tabs, nullptr);
-    tabs->setCurrentIndex(2); // «Пульт»
+    tabs->setCurrentIndex(3); // «Параметры»
     QApplication::processEvents();
 
     auto* fill = dialog->findChild<QLineEdit*>("remoteTileColor");
@@ -1203,24 +1268,28 @@ TEST_F(ContentFieldsTest, TileStyleSourceShowsTheLevelForEveryTab) {
     EXPECT_EQ(sourceOf("screenTileColorSource"), "screen") << "уровень экрана от ячейки не зависит";
 }
 
-// Владелец 29.11: свойства сгруппированы, и по щелчку на кнопке видно, чьи это свойства.
+// Владелец 29.11: свойства сгруппированы. Владелец 08.12: заголовок «Свойства · имя» убран
+// (имя и тип видны в списке зон), группы «Кнопка» и «Положение и размер» всегда раскрыты.
 TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
     open({}, {});
+    openScreensTab(*dialog); // группы стилей ячейки — на вкладке «Экраны»
     expandAccordionGroups(dialog); // видимость групп проверяется ниже: группы развёрнуты
     for (const char* name : {"zoneButtonGroup", "zoneGeometryGroup", "zoneColoursGroup", "zoneContentGroup"}) {
         EXPECT_NE(dialog->findChild<QGroupBox*>(name), nullptr) << name;
     }
-    auto* title = dialog->findChild<QLabel*>("zonePropertiesTitle");
-    ASSERT_NE(title, nullptr) << "нет заголовка свойств выбранной кнопки";
+    EXPECT_EQ(dialog->findChild<QLabel*>("zonePropertiesTitle"), nullptr)
+        << "заголовок «Свойства» с дублем имени убран (решение владельца 08.12.2026)";
+    auto* buttonGroup = qobject_cast<harmony::app::zoneEditorDetail::AccordionGroup*>(
+        dialog->findChild<QGroupBox*>(QStringLiteral("zoneButtonGroup")));
+    ASSERT_NE(buttonGroup, nullptr);
+    EXPECT_TRUE(buttonGroup->isExpanded()) << "группа «Кнопка» раскрыта сразу, без заголовка";
 
     selectZone("ScreenSlot", "slot1");
-    EXPECT_TRUE(title->text().contains("slot1")) << title->text().toStdString();
     auto* colours = dialog->findChild<QGroupBox*>("zoneColoursGroup");
     ASSERT_NE(colours, nullptr);
     EXPECT_TRUE(colours->isVisible()) << "у плитки есть заливка, рамка и текст";
 
     selectZone("ScreenLabel", "Title");
-    EXPECT_TRUE(title->text().contains("Title")) << title->text().toStdString();
     EXPECT_FALSE(colours->isVisible()) << "у подписи нет заливки и рамки";
 }
 
@@ -1228,6 +1297,7 @@ TEST_F(ContentFieldsTest, PropertiesAreGroupedAndFollowTheClickedButton) {
 // а на слое «Корпус» полей содержимого нет вовсе.
 TEST_F(ContentFieldsTest, ContentGroupHidesWhenNoFieldIsVisible) {
     open({}, {});
+    openScreensTab(*dialog); // группа содержимого — на вкладке «Экраны»
     expandAccordionGroups(dialog); // видимость группы проверяется ниже: группы развёрнуты
     auto* group = dialog->findChild<QGroupBox*>("zoneContentGroup");
     ASSERT_NE(group, nullptr);
@@ -1720,3 +1790,5 @@ TEST(ZoneEditorDialog, CanvasBandDragWritesTheLevelTheCheckboxChooses) {
               baseHeader);
 }
 
+
+// Временный визуальный снапшот (диагностика 08.12): низ вкладки «Экраны» — перенесённые

@@ -183,6 +183,15 @@ public:
         clickExpands_ = on;
     }
 
+    /// Группа без строки заголовка: раскрыта всегда, сворачивания нет (решение владельца
+    /// 08.12.2026: «убрать заголовки — и сразу раскрыть список, спокойно его показывать»).
+    /// Рамка карточки остаётся: поля по-прежнему отделены от соседних блоков.
+    void setAlwaysOpen() {
+        setClickExpands(false);
+        header_->setVisible(false);
+        setExpanded(true);
+    }
+
     void setExpanded(bool on) {
         expanded_ = on;
         content_->setVisible(on);

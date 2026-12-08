@@ -121,9 +121,14 @@ QList<Issue> checkBody(const QJsonArray& zones, const QSizeF& photo, const std::
  * @param ref Система координат раскладки.
  * @param bodyIds id зон корпуса модели (для поля `button`).
  * @param modes Режимы экрана модели (для поля `goto`).
+ * @param header Полоса шапки экрана в единицах `ref` (пустая — шапки нет).
+ * @param footer Полоса подвала экрана в единицах `ref` (пустой — подвала нет).
+ *
+ * Владелец 08.12.2026: остаток экрана между шапкой и подвалом — максимум для плиток;
+ * плитка, заходящая на полосу шапки или подвала, получает предупреждение.
  */
 QList<Issue> checkScreen(const QJsonArray& zones, const QSizeF& ref, const QSet<QString>& bodyIds,
-                         const QSet<QString>& modes);
+                         const QSet<QString>& modes, const QRectF& header = {}, const QRectF& footer = {});
 
 /// Одна зона одной строкой в стиле файлов ресурсов: `{"id": "Off", "rect": [79, 40, 38, 38], ...}`.
 QByteArray zoneLine(const QJsonObject& zone);

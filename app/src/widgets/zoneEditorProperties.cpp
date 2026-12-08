@@ -104,7 +104,8 @@ void ZoneEditorDialog::refreshProperties() {
               : tr("Several zones selected. Move them together or use Align selected."));
     actionPanel_->setVisible(zone && !layer().body() &&
         (zoneAt(item).value("kind") == "ScreenKey" || zoneAt(item).value("kind") == "ScreenSide"));
-    propertiesTitle_->setText(zone ? tr("Properties") + QStringLiteral(" · ") + zoneAt(item).value("id").toString() : tr("Properties"));
+    // Заголовка «Свойства · имя» больше нет (решение владельца 08.12.2026): имя и тип
+    // видны в списке зон, дубль под списком убран.
     idEdit_->setEnabled(zone);
     kindBox_->setEnabled(zone);
     radiusBox_->setEnabled(zone);
@@ -245,27 +246,40 @@ void ZoneEditorDialog::refreshContext() {
 }
 
 void ZoneEditorDialog::refreshCheck() {
-    const auto issues = issuesOf(layer());
-    checkList_->clear();
-    QHash<int, zoneEditing::Issue::Level> marks;
-    int errors = 0;
-    int warnings = 0;
-    for (const auto& issue : issues) {
-        const bool error = issue.level == zoneEditing::Issue::Level::Error;
-        if (error) ++errors;
-        else ++warnings;
-        auto* item = new QListWidgetItem((error ? tr("Error: ") : tr("Warning: ")) + issue.text, checkList_);
-        item->setForeground(error ? QColor(0xff, 0x4d, 0x4f) : QColor(0xc0, 0x80, 0x00));
-        item->setData(Qt::UserRole, issue.zone);
-        if (issue.zone >= 0 && (error || !marks.contains(issue.zone))) marks.insert(issue.zone, issue.level);
-    }
-    canvas_->setMarks(marks);
-    QString text = issues.isEmpty() ? tr("Check: no problems")
-                                    : tr("Check: %1 errors, %2 warnings").arg(errors).arg(warnings);
-    // Ошибка, из-за которой загрузчик пропустил этот пульт.
-    if (const QString problem = remoteResources::modelError(model_); !problem.isEmpty())
-        text += QStringLiteral("\n\n") + tr("Configuration error of this remote: %1").arg(problem);
-    checkLabel_->setText(text);
+    // Две «Проверки» (решение владельца 08.12.2026): корпус и открытый экран. Метки на
+    // холсте — у слоя активной верхней вкладки.
+    const auto fill = [this](QListWidget* list, QLabel* label, const Layer& l, bool withModelError) {
+        list->clear();
+        QHash<int, zoneEditing::Issue::Level> marks;
+        int errors = 0;
+        int warnings = 0;
+        for (const auto& issue : issuesOf(l)) {
+            const bool error = issue.level == zoneEditing::Issue::Level::Error;
+            if (error) ++errors;
+            else ++warnings;
+            auto* item = new QListWidgetItem((error ? tr("Error: ") : tr("Warning: ")) + issue.text, list);
+            item->setForeground(error ? QColor(0xff, 0x4d, 0x4f) : QColor(0xc0, 0x80, 0x00));
+            item->setData(Qt::UserRole, issue.zone);
+            if (issue.zone >= 0 && (error || !marks.contains(issue.zone))) marks.insert(issue.zone, issue.level);
+        }
+        QString text = errors + warnings == 0
+                           ? tr("Check: no problems")
+                           : tr("Check: %1 errors, %2 warnings").arg(errors).arg(warnings);
+        // Ошибка, из-за которой загрузчик пропустил этот пульт (только на «Проверке» корпуса).
+        if (withModelError)
+            if (const QString problem = remoteResources::modelError(model_); !problem.isEmpty())
+                text += QStringLiteral("\n\n") + tr("Configuration error of this remote: %1").arg(problem);
+        label->setText(text);
+        return marks;
+    };
+    const auto bodyMarks = fill(checkList_, checkLabel_, layers_.front(), true);
+    const Layer& screenLayer = hasLayer() && !layer().body() ? layer()
+                                                             : layers_.size() > 1 ? layers_[1] : layers_.front();
+    const auto screenMarks = fill(screenCheckList_, screenCheckLabel_, screenLayer, false);
+    // Метки на холсте — у слоя, который сейчас на холсте: на вкладке «Проверка» это
+    // последний выбранный слой («Корпус» или открытый экран).
+    const bool bodyOnCanvas = !hasLayer() || layer().body();
+    canvas_->setMarks(bodyOnCanvas ? bodyMarks : screenMarks);
 }
 
 // ── Правка свойств ────────────────────────────────────────────────────────────

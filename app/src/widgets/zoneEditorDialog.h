@@ -393,6 +393,9 @@ private:
      * @param index Номер элемента в списке `serviceItems()`.
      */
     void setServiceScreen(int index, bool on);
+    /// Копия флажков и полей надписей открытого экрана на все экраны (п. 2.4 владельца
+    /// 08.12.2026: значения задаются сразу для всех; исключения — правка на конкретном экране).
+    void applyServicesToAll();
     /**
      * @brief Положение служебной надписи открытого экрана: поля — единицы этого экрана.
      * @param index Номер элемента в списке `serviceItems()`.
@@ -511,6 +514,8 @@ private:
     QComboBox* sampleBox_ = nullptr;            ///< модель-образец для «Создать по образцу…» (V4.1)
     QPushButton* createFromSampleButton_ = nullptr;
     QCheckBox* touchCheck_ = nullptr;           ///< capabilities.touch
+    QComboBox* navModeBox_ = nullptr;           ///< display.navigation.mode: pages/scroll (п. 1.5)
+    QComboBox* navAxisBox_ = nullptr;           ///< display.navigation.axis: vertical/horizontal (п. 1.5)
     QSpinBox* fontSizeBox_ = nullptr;           ///< fonts.size: один размер текста на весь пульт
     QCheckBox* fontBoldCheck_ = nullptr;        ///< fonts.weight: bold | normal
     QLabel* tilesHint_ = nullptr;               ///< на каких экранах цвет плиток не виден
@@ -524,7 +529,6 @@ private:
     QDoubleSpinBox* hBox_ = nullptr;
     QDoubleSpinBox* radiusBox_ = nullptr;
     QComboBox* panelRoleBox_ = nullptr;         ///< role подложки ScreenPanel
-    QLabel* propertiesTitle_ = nullptr;         ///< заголовок свойств: чьи свойства показаны
     QFormLayout* buttonForm_ = nullptr;         ///< группа «Кнопка»: id, вид, действие
     QFormLayout* geometryForm_ = nullptr;       ///< группа «Положение и размер»
     QFormLayout* contentForm_ = nullptr;        ///< группа «Содержимое ячейки»: поля содержимого
@@ -550,6 +554,8 @@ private:
     QLabel* selectionHint_ = nullptr;
     QLabel* checkLabel_ = nullptr;
     QListWidget* checkList_ = nullptr;
+    QLabel* screenCheckLabel_ = nullptr;   ///< заголовок секции «Экран» на вкладке «Проверка»
+    QListWidget* screenCheckList_ = nullptr; ///< список проблем открытого экрана
     ElidedLabel* statusLabel_ = nullptr;
     ElidedLabel* noteLabel_ = nullptr;
     QPushButton* saveButton_ = nullptr;

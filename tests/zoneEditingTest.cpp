@@ -108,6 +108,35 @@ TEST(ZoneEditing, CheckScreenDetectsInvalidButton) {
     EXPECT_TRUE(foundButtonWarning);
 }
 
+// Владелец 08.12.2026: остаток экрана между шапкой и подвалом — максимум для плиток;
+// плитка, заходящая на полосу, получает предупреждение, внутри остатка — нет.
+TEST(ZoneEditing, TileZoneOverHeaderOrFooterWarns) {
+    QJsonArray zones;
+    const auto slot = [](const char* id, qreal y) {
+        QJsonObject z;
+        z["id"] = id;
+        z["kind"] = "ScreenSlot";
+        z["rect"] = QJsonArray{10, y, 40, 20};
+        return z;
+    };
+    zones.append(slot("Top", 5));      // заходит в шапку высотой 20
+    zones.append(slot("Bottom", 75));  // заходит в подвал: от 85 до 100
+    zones.append(slot("Middle", 30));  // внутри остатка 20..85
+
+    const QRectF header(0, 0, 100, 20);
+    const QRectF footer(0, 85, 100, 15);
+    const auto issues = ze::checkScreen(zones, QSizeF(100, 100), {}, {}, header, footer);
+    bool top = false, bottom = false, middle = false;
+    for (const auto& issue : issues) {
+        if (issue.text.contains("Top")) top = true;
+        if (issue.text.contains("Bottom")) bottom = true;
+        if (issue.text.contains("Middle")) middle = true;
+    }
+    EXPECT_TRUE(top) << "плитка на шапке предупреждается";
+    EXPECT_TRUE(bottom) << "плитка на подвале предупреждается";
+    EXPECT_FALSE(middle) << "плитка внутри остатка не тревожит";
+}
+
 // UI4: три типа кнопки корпуса (решение владельца 08.12); тип плюс имя дают вид файла (правило Р3а).
 TEST(ZoneEditing, BodyTypesCoverAllFileKinds) {
     using ze::BodyType;

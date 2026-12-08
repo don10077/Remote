@@ -382,6 +382,51 @@ void ZoneEditorDialog::setServiceSize(int index) {
     refreshServices();
 }
 
+void ZoneEditorDialog::applyServicesToAll() {
+    // П. 2.4 (владелец 08.12.2026): положения/размеры служебных надписей задаются сразу для
+    // всех экранов одной кнопкой; исключения остаются — их правят на конкретном экране.
+    // Прямоугольники пересчитываются под `ref` каждого экрана, одна отмена — на весь набор.
+    if (!hasLayer() || layer().body() || layer().draft) return;
+    const QSizeF from = layer().ref;
+    if (from.isEmpty()) return;
+    QList<LayerChange> changes;
+    for (int i = 1; i < layers_.size(); ++i) {
+        Layer& l = layers_[i];
+        if (l.draft || i == current_) continue;
+        State after = l.current;
+        for (int s = 0; s < serviceControls_.size() && s < serviceItems().size(); ++s) {
+            const ServiceItem& item = serviceItems()[s];
+            const ServiceControls& c = serviceControls_[s];
+            for (qsizetype k = after.zones.size() - 1; k >= 0; --k) {
+                const QJsonObject zone = after.zones[k].toObject();
+                if (zone.value(QStringLiteral("kind")).toString() == QLatin1String("ScreenLabel") &&
+                    item.ids.contains(zone.value(QStringLiteral("id")).toString()))
+                    after.zones.removeAt(k);
+            }
+            if (!c.check->isChecked()) continue;
+            const qreal sx = l.ref.width() / from.width();
+            const qreal sy = l.ref.height() / from.height();
+            QJsonObject zone;
+            zone.insert(QStringLiteral("id"), item.ids.first());
+            zoneEditing::setRect(zone, QRectF(c.x->value() * sx, c.y->value() * sy,
+                                              c.w->value() * sx, c.h->value() * sy));
+            zone.insert(QStringLiteral("radius"), 0);
+            zone.insert(QStringLiteral("kind"), QStringLiteral("ScreenLabel"));
+            if (c.size->value() > 0) zone.insert(QStringLiteral("textSize"), c.size->value());
+            after.zones.append(zone);
+        }
+        if (after == l.current) continue;
+        changes.append({l.key, l.current, after});
+    }
+    if (changes.isEmpty()) {
+        note(tr("All screens already have the same labels"));
+        return;
+    }
+    editLayers(tr("Service labels on all screens"), changes);
+    note(tr("Service labels applied to all screens"));
+    refreshServices();
+}
+
 void ZoneEditorDialog::refreshServices() {
     // Флажки и поля — по открытом экрану; на корпусе группа выключена, поля показывают
     // первый экран, чтобы в отключённых полях было что показать.

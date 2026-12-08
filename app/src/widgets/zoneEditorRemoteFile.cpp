@@ -170,6 +170,7 @@ bool ZoneEditorDialog::save() {
 
 void ZoneEditorDialog::refreshRemote() {
     const QList<QObject*> widgets{fontSizeBox_, fontBoldCheck_, nameEdit_, driverBox_, touchCheck_,
+                                  navModeBox_, navAxisBox_,
                                   remoteHeaderHeightBox_, remoteHeaderColorEdit_, remoteHeaderImageEdit_,
                                   remoteHeaderPinnedCheck_, remoteFooterHeightBox_, remoteFooterColorEdit_,
                                   remoteFooterImageEdit_};
@@ -177,6 +178,16 @@ void ZoneEditorDialog::refreshRemote() {
     const auto font = remoteSchema::resolveFont({}, {}, remote_);
     fontSizeBox_->setValue(font.size.value_or(0));
     fontBoldCheck_->setChecked(font.bold);
+    // П. 1.5: `display.navigation` — способ листания и направление (пусто — по умолчанию).
+    const auto nav = remote_.value(QStringLiteral("display")).toObject()
+                         .value(QStringLiteral("navigation")).toObject();
+    const auto selectNav = [](QComboBox* box, const QString& value, const char* fallback) {
+        const QString want = value.isEmpty() ? QString::fromLatin1(fallback) : value;
+        for (int i = 0; i < box->count(); ++i)
+            if (box->itemData(i).toString() == want) box->setCurrentIndex(i);
+    };
+    selectNav(navModeBox_, nav.value(QStringLiteral("mode")).toString(), "pages");
+    selectNav(navAxisBox_, nav.value(QStringLiteral("axis")).toString(), "vertical");
     nameEdit_->setText(remote_.value(QStringLiteral("name")).toString());
 
     // W3: `connection.driver` — способ подключения, заданный пользователем; без поля в файле
@@ -255,7 +266,14 @@ void ZoneEditorDialog::createProfileFromSample() {
 
 void ZoneEditorDialog::refreshProfileActions() {
     const QDir dir(QDir(remoteResources::folder()).filePath(remoteResources::kRemotesDir + QLatin1Char('/') + model_));
-    createFromSampleButton_->setEnabled(!QFileInfo::exists(remoteResources::profileFilePath(dir)));
+    const bool hasProfile = QFileInfo::exists(remoteResources::profileFilePath(dir));
+    createFromSampleButton_->setEnabled(!hasProfile);
+    // Почему кнопка неактивна — прямо в подсказке (владелец 08.12.2026: «почему не
+    // работает»): у всех моделей, кроме новых, профиль уже есть, и копирование его
+    // не перезаписывает (решение 02.12).
+    createFromSampleButton_->setToolTip(hasProfile
+        ? tr("This model already has its own profile file; copying a sample does not overwrite it.")
+        : tr("Copy the folder of the model above and replace its id. An existing profile is not overwritten."));
 }
 
 // ── Запись полей profile.json ──────────────────────────────────────────────────
