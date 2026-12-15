@@ -37,6 +37,7 @@ add_library(harmony_core
     src/formats/digest.cpp
     src/formats/container.cpp
     src/formats/arch14Build.cpp
+    src/formats/arch14Compile.cpp
     src/formats/binaryHid.cpp
     src/formats/ezhex.cpp
     src/formats/gspm.cpp

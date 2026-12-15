@@ -1,9 +1,32 @@
 #include "harmony/transport/hidChannel.h"
 #include <hidapi.h>
 #include <algorithm>
+#include <cstdio>
+#include <string>
 
 namespace harmony::transport {
 namespace {
+/// UTF-16 строка HIDAPI → UTF-8; суррогатные пары не разбираются и заменяются на «?».
+std::string narrow(const wchar_t* text) {
+    if (text == nullptr) return {};
+    std::string out;
+    for (; *text != 0; ++text) {
+        const auto code = static_cast<std::uint32_t>(*text);
+        if (code < 0x80) {
+            out.push_back(static_cast<char>(code));
+        } else if (code < 0x800) {
+            out.push_back(static_cast<char>(0xC0 | (code >> 6)));
+            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+        } else if (code >= 0xD800 && code <= 0xDFFF) {
+            out.push_back('?');
+        } else {
+            out.push_back(static_cast<char>(0xE0 | (code >> 12)));
+            out.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
+            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+        }
+    }
+    return out;
+}
 /// HIDAPI отвечает только за системный USB-доступ; протокол реализован в нашем reader.
 class NativeHidChannel final : public HidChannel {
 public:
@@ -57,5 +80,36 @@ Result<std::unique_ptr<HidChannel>> openHarmonyHid() {
         if (auto sent = channel->send(request); !sent) return std::unexpected(sent.error());
     }
     return std::unique_ptr<HidChannel>(std::move(channel));
+}
+
+std::vector<std::string> harmonyHidDevices() {
+    std::vector<std::string> lines;
+    if (hid_init() != 0) {
+        lines.emplace_back("error: USB HID initialization failed");
+        return lines;
+    }
+    // Всё, что hidapi видит с идентификаторами Logitech, а не только знакомые пульты:
+    // иначе тестировщик не отличит «пульт не найден» от «пульт нашёлся под другим номером».
+    const std::unique_ptr<hid_device_info, decltype(&hid_free_enumeration)> devices(
+        hid_enumerate(0, 0), hid_free_enumeration);
+    for (auto* device = devices.get(); device != nullptr; device = device->next) {
+        const bool logitech = device->vendor_id == 0x046d ||
+                              (device->vendor_id == 0x0400 && device->product_id == 0xc359);
+        if (!logitech) continue;
+        char ids[16]{};
+        std::snprintf(ids, sizeof(ids), "%04x:%04x", device->vendor_id, device->product_id);
+        std::string line(ids);
+        line += " \"" + narrow(device->manufacturer_string) + "\" \"" + narrow(device->product_string) +
+                "\" interface " + std::to_string(device->interface_number) +
+                " usage_page 0x" + [&device] {
+                    char text[8]{};
+                    std::snprintf(text, sizeof(text), "%04x", device->usage_page);
+                    return std::string(text);
+                }();
+        if (device->serial_number != nullptr) line += " serial \"" + narrow(device->serial_number) + "\"";
+        if (device->path != nullptr) line += std::string(" path ") + device->path;
+        lines.push_back(std::move(line));
+    }
+    return lines;
 }
 } // namespace harmony::transport

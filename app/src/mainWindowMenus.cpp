@@ -5,6 +5,7 @@
 
 #include "mainWindow.h"
 #include "widgets/configTransferDialog.h"
+#include "widgets/remoteDiagnosisDialog.h"
 #include "harmony/core/remoteCatalog.h"
 #include "harmony/core/remoteProfile.h"
 #include "appSettings.h"
@@ -124,6 +125,18 @@ void MainWindow::createActions() {
     });
     chooseRemoteAction_ = connectionMenu->addAction(tr("Change target remote…"));
     connect(chooseRemoteAction_, &QAction::triggered, this, &MainWindow::chooseRemote);
+    // Диагностика: снять, записать то же обратно и снять снова — с отчётом и журналом в одну папку.
+    QAction* diagnosisAction = connectionMenu->addAction(tr("Diagnostics for the remote…"));
+    diagnosisAction->setToolTip(tr("Reads the configuration into two files, writes the same file back, reads "
+                                   "it again and saves everything with the program journal in one folder"));
+    connect(diagnosisAction, &QAction::triggered, this, [this] {
+        if (remote_->busy()) {
+            QMessageBox::information(this, tr("Remote"), tr("Wait for the current remote operation to finish."));
+            return;
+        }
+        RemoteDiagnosisDialog dialog(this);
+        dialog.exec();
+    });
     readRemoteAction_ = connectionMenu->addAction(tr("Read configuration from remote"));
     readRemoteAction_->setToolTip(tr("Reads the configuration from any connected remote and saves it as one "
                                      "file; the remote is not changed"));

@@ -30,4 +30,11 @@ public:
 /// Открывает единственный классический Harmony HID; несколько устройств — ошибка.
 Result<std::unique_ptr<HidChannel>> openHarmonyHid();
 
+/**
+ * @brief Перечень USB HID-устройств Harmony для диагностики, без открытия устройства.
+ * @return Строки вида «046d:c11d "Logitech" "Harmony 665" interface 0 path …»; пусто — ничего
+ *         не найдено. Если перечисление не удалось, единственная строка начинается с «error:».
+ */
+std::vector<std::string> harmonyHidDevices();
+
 } // namespace harmony::transport

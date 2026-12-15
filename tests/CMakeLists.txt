@@ -36,6 +36,7 @@ add_executable(harmony_tests
     importTargetRemoteTest.cpp
     formats/containerTest.cpp
     formats/arch14BuildTest.cpp
+    formats/arch14CompileTest.cpp
     formats/binaryHidImportTest.cpp
     formats/digestTest.cpp
     formats/ezhexTest.cpp
@@ -212,6 +213,9 @@ if(HARMONY_BUILD_APP)
         remoteReadOutcomeTest.cpp
         ../app/src/remoteReadOutcome.cpp
         ../app/src/remoteReadOutcome.h
+        remoteDiagnosisTest.cpp
+        ../app/src/remoteDiagnosis.cpp
+        ../app/src/remoteDiagnosis.h
     )
     set_target_properties(harmony_gui_tests PROPERTIES AUTOMOC ON)
     # Те же пути, что у harmony_tests: фикстуры в git и настоящие дампы (тесты на них пропускаются).

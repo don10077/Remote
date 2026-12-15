@@ -10,6 +10,8 @@ qt_add_executable(harmony_app
     src/windowsUsbConnection.h
     src/widgets/configTransferDialog.cpp
     src/widgets/configTransferDialog.h
+    src/widgets/remoteDiagnosisDialog.cpp
+    src/widgets/remoteDiagnosisDialog.h
     src/main.cpp
     src/singleInstance.cpp
     src/singleInstance.h
@@ -54,6 +56,8 @@ qt_add_executable(harmony_app
     src/configLibrary.h
     src/remoteSession.cpp
     src/remoteSession.h
+    src/remoteDiagnosis.cpp
+    src/remoteDiagnosis.h
     src/documentSource.cpp
     src/documentSource.h
     src/icons.cpp

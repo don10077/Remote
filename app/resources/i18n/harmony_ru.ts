@@ -350,8 +350,8 @@ The configuration from %1 will be copied into this archive.</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
-      <source>%1, %2 bytes; SHA-256 and container checksum are correct.</source>
-      <translation>%1, %2 байт; SHA-256 и контрольная сумма контейнера верны.</translation>
+      <source>%1, %2 bytes; SHA-256 and container checksum are correct. Saved too: %3</source>
+      <translation>%1, %2 байт; SHA-256 и сумма контейнера верны. Сохранён также %3</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
@@ -596,6 +596,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>1 строка</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>1. Read the configuration</source>
+      <translation>1. Прочитать конфигурацию</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>12-hour</source>
       <translation>12 часов</translation>
@@ -606,9 +611,19 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>2 строки</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>2. Write the same file back</source>
+      <translation>2. Записать этот же файл обратно</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>24-hour</source>
       <translation>24 часа</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>3. Read the configuration again</source>
+      <translation>3. Прочитать конфигурацию ещё раз</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -1337,6 +1352,126 @@ Add a device?</source>
       <translation>Применить на пульте</translation>
     </message>
     <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: carried block %1 was not placed verbatim</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: expected an arch 14 image at base 0x030000</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: internal error, block %1 was not placed</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: pointer read past the end of the image</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: runtime builder returned unexpected blocks</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: screen builder returned unexpected blocks</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: section %1 is required to rebuild</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: section 4 header entry %1 does not follow firstStatusScreen</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: section 4 header magic is %1, expected 30</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: section 4 header mark %1 is out of order</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: section 4 is shorter than its 125-byte header</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot %1 has no count byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot %1 table crosses its section</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot %1 target %2 lies outside the prefix and cannot be carried</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 15 has no count byte</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 15 points into slot 14, which is absent</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 15 table crosses its section</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 15 target %1 lies outside slot 14</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 15 target %1 lies outside the image</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 7 is shorter than its count</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 7 table crosses its section</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 7 target %1 lies outside the carried slot 6 region</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: slot 7 target %1 lies outside the image</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../core/src/formats/arch14Compile.cpp" />
+      <source>arch14 compile: unexpected populated slot %1</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../core/src/formats/arch14Build.cpp" />
       <source>arch14: alignment exceeds image capacity</source>
       <translation>arch14: выравнивание превышает ёмкость образа</translation>
@@ -1711,6 +1846,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
       <source>Automatic detection</source>
       <translation>Автоматическое определение</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>automatic detection</source>
+      <translation>определение автоматически</translation>
     </message>
     <message>
       <location filename="../../../app/src/versionStore.cpp" />
@@ -2309,6 +2449,11 @@ Add a device?</source>
       <translation>Выберите конфигурацию: из недавних или файл (.EZHex, UserConfiguration.xml).</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Choose a folder for the files first.</source>
+      <translation>Сначала выберите папку для файлов.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Choose a picture</source>
       <translation>Выбор картинки</translation>
@@ -2374,6 +2519,11 @@ Add a device?</source>
       <translation>В меню подключения выберите «Настроить WinUSB…» и подтвердите запрос Windows. Скачивать драйвер не нужно. В этом же меню можно вернуть предыдущий драйвер, если Windows его сохранила.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Choose…</source>
+      <translation>Выбрать…</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
       <source>Clear</source>
       <translation>Очистить</translation>
@@ -2423,6 +2573,7 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
       <source>Close</source>
       <translation>Закрыть</translation>
@@ -2869,8 +3020,8 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
-      <source>Connect the remote by USB and read its configuration into one file (*.remote.json). The model is detected automatically and the file is checked after saving; the remote is not changed. Remotes paired with a Hub (Elite, Ultimate, Touch, 950, Companion) are read with the Hub button instead.</source>
-      <translation>Подключите пульт по USB и снимите его конфигурацию в один файл (*.remote.json). Модель определяется сама, файл после сохранения проверяется; пульт не изменяется. Пульты, привязанные к хабу (Elite, Ultimate, Touch, 950, Companion), читаются кнопкой хаба.</translation>
+      <source>Connect the remote by USB and read its configuration into two files: one with the remote's details (*.remote.json) and the configuration itself (*.EZHex). The model is detected automatically and the files are checked after saving; the remote is not changed. Remotes paired with a Hub (Elite, Ultimate, Touch, 950, Companion) are read with the Hub button instead.</source>
+      <translation>Подключите пульт по USB и снимите его конфигурацию в два файла: один со сведениями о пульте (*.remote.json), второй — сама конфигурация (*.EZHex). Модель определяется автоматически, после сохранения файлы проверяются; пульт не изменяется. Пульты, сопряжённые с Hub (Elite, Ultimate, Touch, 950, Companion), читаются кнопкой Hub.</translation>
     </message>
     <message>
       <location filename="../../../app/src/windowsUsbConnection.cpp" />
@@ -2913,6 +3064,7 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
       <location filename="../../../app/src/widgets/findByRemoteDialog.cpp" />
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Connecting to the remote…</source>
       <translation>Подключаюсь к пульту…</translation>
     </message>
@@ -2955,6 +3107,12 @@ Add a device?</source>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>container checksum</source>
       <translation>сумма контейнера</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
+      <source>Container saved too: %1 (%2 bytes)</source>
+      <translation>Контейнер сохранён также: %1 (%2 байт)</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -3164,6 +3322,11 @@ Add a device?</source>
       <translation>не удалось создать файл: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Could not create the folder %1.</source>
+      <translation>Не удалось создать папку %1.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/irDatabaseService.cpp" />
       <source>Could not create the folder: %1</source>
       <translation>Не удалось создать папку: %1</translation>
@@ -3252,6 +3415,11 @@ Add a device?</source>
       <translation>не удалось прочитать конфигурацию</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <source>Could not read the container for the second format: %1</source>
+      <translation>Не удалось прочитать контейнер для второго формата: %1</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Could not read the resources of remote %1.</source>
       <translation>Не удалось прочитать ресурсы пульта %1.</translation>
@@ -3291,6 +3459,12 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
       <source>Could not save the configuration file.</source>
       <translation>Не удалось сохранить файл конфигурации.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
+      <source>Could not save the container %1</source>
+      <translation>Не удалось сохранить контейнер %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -3773,6 +3947,46 @@ Copy saved: %2</source>
       <translation>устройство|устройства|устройств</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>Diagnostics for the remote…</source>
+      <translation>Диагностика пульта…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics — %1: %2</source>
+      <translation>Диагностика — %1: %2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: could not create the folder %1</source>
+      <translation>Диагностика: не удалось создать папку %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: could not save diagnostics.txt</source>
+      <translation>Диагностика: не удалось сохранить diagnostics.txt</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: reading the remote again after the write</source>
+      <translation>Диагностика: повторное чтение пульта после записи</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: reading the remote, folder %1</source>
+      <translation>Диагностика: чтение пульта, папка %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: the report and the journal are saved in %1</source>
+      <translation>Диагностика: отчёт и журнал сохранены в %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Diagnostics: writing the same configuration back to the remote</source>
+      <translation>Диагностика: запись той же конфигурации обратно на пульт</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/compareConfigsDialog.cpp" />
       <source>Differ: %1, %2. “−” — only in “%3”, “+” — only in the open one, “●” — what changed from “%3” to the open one.</source>
       <translation>Отличаются: %1, %2. «−» — только в «%3», «+» — только в открытой, «●» — что изменилось от «%3» к открытой.</translation>
@@ -3781,6 +3995,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/compareDevicesDialog.cpp" />
       <source>different</source>
       <translation>разные</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>DIFFERENT from step 1</source>
+      <translation>ОТЛИЧАЕТСЯ от шага 1</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -3847,6 +4066,17 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <source>Done</source>
       <translation>Готово</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Done.
+%1
+
+Send the whole folder to the developers: %2</source>
+      <translation>Готово.
+%1
+
+Отправьте всю папку разработчикам: %2</translation>
     </message>
     <message>
       <location filename="../../../app/src/linuxUsbSetup.cpp" />
@@ -4326,6 +4556,7 @@ Copy saved: %2</source>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Finishing the write…</source>
       <translation>Завершение записи…</translation>
     </message>
@@ -4396,6 +4627,16 @@ Copy saved: %2</source>
       <translation>Папка</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Folder for the files</source>
+      <translation>Папка для файлов</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Folder for the files:</source>
+      <translation>Папка для файлов:</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Footer</source>
@@ -4430,6 +4671,15 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
       <source>For example, Living room</source>
       <translation>Например, Гостиная</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>For sending to the developers: the program reads the remote's configuration into two files (*.remote.json and *.EZHex), then writes exactly the same file back, then reads the remote again. Everything is saved in one folder, and every step is written to the program journal (Help → Program journal).
+
+Connect only one Harmony remote by USB and close other remote software. The write step asks for confirmation: the remote will restart, and the previous configuration is saved next to the files first.</source>
+      <translation>Для отправки разработчикам: программа читает конфигурацию пульта в два файла (*.remote.json и *.EZHex), затем записывает обратно ровно тот же файл и снова читает пульт. Всё сохраняется в одну папку, и каждый шаг попадает в журнал программы (Справка → Журнал программы).
+
+Подключите один Harmony по USB и закройте другие программы для пульта. Шаг записи запрашивает подтверждение: пульт перезапустится, а прежняя конфигурация сохранится рядом с файлами.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/irDatabasePanel.cpp" />
@@ -5034,6 +5284,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Значки на кнопках экрана</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>identical to step 1</source>
+      <translation>совпадает с шагом 1</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/aboutDialog.cpp" />
       <source>If Harmony is useful to you, you can support the further development of the project.</source>
       <translation>Если Harmony вам пригодилась, можно поддержать дальнейшее развитие проекта.</translation>
@@ -5478,6 +5733,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Learning a command…</source>
       <translation>Обучение команды…</translation>
     </message>
@@ -6440,6 +6696,21 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>OK</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>ok: %1 bytes, %2 s</source>
+      <translation>успех: %1 байт, %2 с</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>ok: %1 bytes, %2 s — data %3</source>
+      <translation>успех: %1 байт, %2 с — данные %3</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>ok: %1 s, backup %2</source>
+      <translation>успех: %1 с, резервная копия %2</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>On</source>
       <translation>Вкл.</translation>
@@ -6630,6 +6901,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>Open the editor after reading from the remote</source>
       <translation>Открыть редактор после чтения с пульта</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Open the folder</source>
+      <translation>Открыть папку</translation>
     </message>
     <message>
       <location filename="../../../app/src/appUpdater.cpp" />
@@ -7429,9 +7705,27 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Прочитать Harmony Hub по сети…</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Read. Saved:
+%1
+%2
+
+Step 2: write exactly this file back.</source>
+      <translation>Прочитано. Сохранено:
+%1
+%2
+
+Шаг 2: запишите обратно ровно этот файл.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/remoteSession.cpp" />
       <source>Reading %1: model %2, architecture %3, protocol %4, skin %5, transport %6</source>
       <translation>Чтение %1: модель %2, архитектура %3, протокол %4, skin %5, транспорт %6</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Reading after the write failed: %1</source>
+      <translation>Не удалось прочитать после записи: %1</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -7451,12 +7745,18 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Чтение конфигурации…</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Reading failed: %1</source>
+      <translation>Не удалось прочитать: %1</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>Reading from the remote failed</source>
       <translation>Не удалось прочитать пульт</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Reading the configuration from the remote…</source>
       <translation>Чтение конфигурации с пульта…</translation>
     </message>
@@ -7481,6 +7781,16 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Читает конфигурацию с любого подключённого пульта и сохраняет её одним файлом; пульт не изменяется</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>Reads the configuration into two files, writes the same file back, reads it again and saves everything with the program journal in one folder</source>
+      <translation>Снимает конфигурацию в два файла, записывает тот же файл обратно, читает снова и сохраняет всё вместе с журналом программы в одной папке</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Reads the remote after the write and compares the data with step 1.</source>
+      <translation>Читает пульт после записи и сравнивает данные с шагом 1.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/activityDialog.cpp" />
       <source>Reassign remote buttons by role</source>
       <translation>Назначить кнопки пульта заново по ролям</translation>
@@ -7493,6 +7803,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
       <source>Receiving configuration (%1 KB)…</source>
+      <translation>Получение конфигурации (%1 КБ)…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Receiving the configuration (%1 KB)…</source>
       <translation>Получение конфигурации (%1 КБ)…</translation>
     </message>
     <message>
@@ -7704,6 +8019,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Remote description %1 is in an old format and was converted on load. It is updated on disk the next time it is saved in the zone editor.</source>
       <translation>Описание пульта %1 в старом формате и переведено на новый при загрузке. Файл на диске обновится при следующем сохранении в редакторе зон.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Remote diagnostics</source>
+      <translation>Диагностика пульта</translation>
     </message>
     <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
@@ -8198,6 +8518,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Сохранить журнал пульта</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Save the report and the journal</source>
+      <translation>Сохранить отчёт и журнал</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/remoteSettingsDialog.cpp" />
       <source>Save to configuration</source>
       <translation>Сохранить в конфигурацию</translation>
@@ -8237,6 +8562,20 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Сохранено: %1
 %2
 Пульт не изменялся. Этот файл можно отправить разработчикам.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Saved: diagnostics.txt, %1 and the program journal.
+Send the whole folder:
+%2</source>
+      <translation>Сохранено: diagnostics.txt, %1 и журнал программы.
+Отправьте всю папку:
+%2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Saves two files: *.remote.json with the remote's details and *.EZHex with the configuration itself. The remote is not changed.</source>
+      <translation>Сохраняет два файла: *.remote.json со сведениями о пульте и *.EZHex с самой конфигурацией. Пульт не изменяется.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
@@ -8561,6 +8900,7 @@ The remote was not changed. You can send this file to the developers.</source>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Setting the clock…</source>
       <translation>Установка часов…</translation>
     </message>
@@ -8839,6 +9179,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Start page</source>
       <translation>Начальная страница</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Step 1: read the remote's configuration.</source>
+      <translation>Шаг 1: прочитайте конфигурацию пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -9227,6 +9572,16 @@ These buttons and start steps will be deleted together with the command.</source
 Эти кнопки и шаги запуска будут удалены вместе с командой.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The configuration after the write DIFFERS from step 1.</source>
+      <translation>Конфигурация после записи ОТЛИЧАЕТСЯ от шага 1.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The configuration after the write is identical to step 1.</source>
+      <translation>Конфигурация после записи совпадает с шагом 1.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>The configuration and remote information are saved in one file. Send this file for analysis.
 
@@ -9470,6 +9825,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
       <source>The file name must be harmony_&lt;code&gt;.ts, for example harmony_de.ts.</source>
       <translation>Имя файла должно быть harmony_&lt;код&gt;.ts, например harmony_de.ts.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The file to write is missing. Read the configuration first.</source>
+      <translation>Файл для записи отсутствует. Сначала прочитайте конфигурацию.</translation>
     </message>
     <message>
       <location filename="../../../transport/src/remoteServices.cpp" />
@@ -9872,6 +10232,21 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Программа хранит прежние состояния конфигурации: раз в несколько минут, пока есть несохранённые правки, перед каждым сохранением и по вашей просьбе. Справа — что изменится, если восстановить выбранную версию.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The program will write to the remote exactly the file saved in step 1:
+%1
+
+The remote will restart when the write finishes. Before writing, the program reads the remote again and saves the previous configuration in the same folder. Without a successful read there will be no write.
+
+Write now?</source>
+      <translation>Программа запишет на пульт ровно тот файл, который сохранён на шаге 1:
+%1
+
+Когда запись закончится, пульт перезапустится. Перед записью программа снова читает пульт и сохраняет прежнюю конфигурацию в той же папке. Без удачного чтения записи не будет.
+
+Записать сейчас?</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/formats/remoteCapture.cpp" />
       <source>the project config cannot be written</source>
       <translation>не удалось записать конфигурацию проекта</translation>
@@ -10178,6 +10553,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Пульт перезапускается и устанавливает конфигурацию — не отключайте его…</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The remote is restarting and installing the configuration…</source>
+      <translation>Пульт перезапускается и устанавливает конфигурацию…</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>the remote itself defines the “turn everything off” setup</source>
       <translation>состав «выключить всё» задаёт сам пульт</translation>
@@ -10346,6 +10726,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/configDocumentCheck.cpp" />
       <source>the screen button sends “%1”, %2 has no such command</source>
       <translation>экранная кнопка шлёт «%1», а у «%2» такой команды нет</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>The second read is saved, but comparing failed: %1</source>
+      <translation>Второе чтение сохранено, но сравнить не удалось: %1</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/protocolCommandDialog.cpp" />
@@ -10571,6 +10956,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/replaceDeviceDialog.cpp" />
       <source>There is no other device to put in its place — add the new device first.</source>
       <translation>Нет другого устройства на его место — сначала добавьте новое.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>There is nothing to open yet: the folder will appear after the first step.</source>
+      <translation>Пока нечего открыть: папка появится после первого шага.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
@@ -11330,6 +11720,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Дождитесь окончания текущей операции с пультом.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Waiting for the remote and connecting…</source>
+      <translation>Ждём пульт и подключаемся…</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
       <source>warning</source>
       <translation>предупреждение</translation>
@@ -11498,6 +11893,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Всё равно записать</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Write the same file back</source>
+      <translation>Записать тот же файл обратно</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <location filename="../../../app/src/widgets/appHeader.cpp" />
       <location filename="../../../app/src/widgets/writePreviewDialog.cpp" />
@@ -11508,6 +11908,16 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Write to remote…</source>
       <translation>Записать на пульт…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Writes diagnostics.txt into the folder and copies the program journal next to it.</source>
+      <translation>Пишет diagnostics.txt в папку и копирует рядом журнал программы.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Writes exactly the *.EZHex saved in step 1. The program reads the remote first and keeps the previous configuration as a backup.</source>
+      <translation>Пишет ровно тот *.EZHex, что сохранён на шаге 1. Сначала программа читает пульт и сохраняет прежнюю конфигурацию как резервную копию.</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -11530,6 +11940,13 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Запись отменена. Резервная копия сохранена: %1</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Writing failed: %1
+Nothing was changed if the remote did not start writing; the folder keeps everything saved so far.</source>
+      <translation>Не удалось записать: %1
+Если пульт не начал запись, ничего не изменилось; в папке осталось всё, что уже сохранено.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/labels.cpp" />
       <source>Writing is confirmed on the real remote</source>
       <translation>Запись подтверждена на настоящем пульте</translation>
@@ -11546,6 +11963,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
       <source>Writing the configuration to the remote…</source>
       <translation>Запись конфигурации на пульт…</translation>
     </message>
@@ -11563,6 +11981,15 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>Written by the remote itself</source>
       <translation>Пишет сам пульт</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/remoteDiagnosisDialog.cpp" />
+      <source>Written, the remote restarted. The previous configuration is kept: %1
+
+Step 3: read the configuration again and compare.</source>
+      <translation>Записано, пульт перезапустился. Прежняя конфигурация сохранена: %1
+
+Шаг 3: прочитайте конфигурацию ещё раз и сравните.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />

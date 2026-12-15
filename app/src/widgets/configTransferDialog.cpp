@@ -1,5 +1,6 @@
 #include "configTransferDialog.h"
 #include "../appSettings.h"
+#include "../journal.h"
 #include "../labels.h"
 #include "../configLibrary.h"
 #include "harmony/core/formats/remoteCapture.h"
@@ -28,7 +29,12 @@ ConfigTransferDialog::ConfigTransferDialog(QWidget* parent) : QDialog(parent) {
     setWindowTitle(tr("Read configuration — all remote models"));
     resize(680, 350);
     auto* layout = new QVBoxLayout(this);
-    auto* description = new QLabel(tr("Connect the remote by USB and read its configuration into one file (*.remote.json). The model is detected automatically and the file is checked after saving; the remote is not changed. Remotes paired with a Hub (Elite, Ultimate, Touch, 950, Companion) are read with the Hub button instead."), this);
+    auto* description = new QLabel(tr("Connect the remote by USB and read its configuration into two files: "
+                                      "one with the remote's details (*.remote.json) and the configuration "
+                                      "itself (*.EZHex). The model is detected automatically and the files are "
+                                      "checked after saving; the remote is not changed. Remotes paired with a "
+                                      "Hub (Elite, Ultimate, Touch, 950, Companion) are read with the Hub "
+                                      "button instead."), this);
     description->setWordWrap(true);
     layout->addWidget(description);
     models_ = new QComboBox(this);
@@ -133,9 +139,27 @@ void ConfigTransferDialog::readToFile() {
                         if (!parsed) error = labels::errorText(parsed.error());
                         else if (const auto check = transport::inspectCapture(*parsed); !check)
                             error = labels::errorText(check.error());
-                        else summary = tr("%1, %2 bytes; SHA-256 and container checksum are correct.")
-                                           .arg(QString::fromStdString(connected->remote.model))
-                                           .arg(static_cast<qulonglong>(capture.data.size()));
+                        else {
+                            // Второй формат рядом с файлом: сам контейнер (*.EZHex), как его отдаёт пульт.
+                            // В него пишут и сторонние инструменты; из того же снимка — файлы не разойдутся.
+                            const QString container = QFileInfo(filename).absolutePath() + QStringLiteral("/") +
+                                                      QFileInfo(filename).baseName() + QStringLiteral(".EZHex");
+                            const QByteArray ezhex(reinterpret_cast<const char*>(capture.data.data()),
+                                                   static_cast<qsizetype>(capture.data.size()));
+                            QSaveFile second(container);
+                            if (!second.open(QIODevice::WriteOnly) || second.write(ezhex) != ezhex.size() ||
+                                !second.commit()) {
+                                error = tr("Could not save the container %1").arg(QDir::toNativeSeparators(container));
+                            } else {
+                                journal::info(tr("Container saved too: %1 (%2 bytes)")
+                                                  .arg(QDir::toNativeSeparators(container))
+                                                  .arg(static_cast<qulonglong>(ezhex.size())));
+                                summary = tr("%1, %2 bytes; SHA-256 and container checksum are correct. Saved too: %3")
+                                              .arg(QString::fromStdString(connected->remote.model))
+                                              .arg(static_cast<qulonglong>(capture.data.size()))
+                                              .arg(QDir::toNativeSeparators(container));
+                            }
+                        }
                     }
                 }
             }

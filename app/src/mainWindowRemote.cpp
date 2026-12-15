@@ -51,6 +51,37 @@
 
 namespace harmony::app {
 
+namespace {
+
+/**
+ * @brief Второй формат рядом со снятым файлом: сам контейнер (*.EZHex), как его отдаёт пульт.
+ *
+ * Берётся из того же JSON, что уже сохранён, — два файла не разойдутся. Ошибка не отменяет
+ * снятие: *.remote.json уже на диске, а контейнер можно снять ещё раз.
+ * @param container Путь готового файла контейнера (имя уже решено вызывающим).
+ */
+bool saveContainerBeside(const QString& container, const QByteArray& json) {
+    const std::string text(json.constData(), static_cast<std::size_t>(json.size()));
+    const auto parsed = formats::parseRemoteCapture(text);
+    if (!parsed) {
+        journal::warning(QObject::tr("Could not read the container for the second format: %1")
+                             .arg(labels::errorText(parsed.error())));
+        return false;
+    }
+    const QByteArray bytes(reinterpret_cast<const char*>(parsed->data.data()),
+                           static_cast<qsizetype>(parsed->data.size()));
+    QSaveFile out(container);
+    if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
+        journal::warning(QObject::tr("Could not save the container %1").arg(QDir::toNativeSeparators(container)));
+        return false;
+    }
+    journal::info(QObject::tr("Container saved too: %1 (%2 bytes)")
+                      .arg(QDir::toNativeSeparators(container), QString::number(bytes.size())));
+    return true;
+}
+
+} // namespace
+
 bool MainWindow::remoteReady(const std::function<void()>& retry) {
     if (property("usbRecoveryRunning").toBool()) {
         statusBar()->showMessage(tr("USB connection recovery is still running. Wait for it to finish."), 5000);
@@ -241,6 +272,10 @@ void MainWindow::saveCapture(const QByteArray& backup, const QString& modelId, c
     }
     journal::info(tr("Remote backup saved: %1").arg(QDir::toNativeSeparators(file)));
     journal::info(tr("File check passed: %1").arg(check));
+    // Второй формат — рядом с копией: контейнер (*.EZHex) из того же снимка.
+    const QString container = QDir(library::backupFolder()).filePath(
+        QFileInfo(file).baseName() + QStringLiteral(".EZHex"));
+    saveContainerBeside(container, backup);
     const QString suffix = QString::fromLatin1(formats::kRemoteCaptureExtension);
     QString destination = QFileDialog::getSaveFileName(this, tr("Save remote backup to send"),
         QDir(library::lastDialogDir()).filePath(name), tr("Remote capture (*.remote.json)"));
@@ -259,6 +294,10 @@ void MainWindow::saveCapture(const QByteArray& backup, const QString& modelId, c
             return;
         }
         saved = destination;
+        // Второй формат — рядом с тем файлом, который тестировщик отправит.
+        saveContainerBeside(QFileInfo(destination).absolutePath() + QStringLiteral("/") +
+                                QFileInfo(destination).baseName() + QStringLiteral(".EZHex"),
+                            backup);
     }
     // I4: галочка пользователя. Решает, что открывается в редакторе, вход `ConfigDocument::open()`
     // (таблица читателей I1) — здесь нет ни списка форматов, ни модели.
