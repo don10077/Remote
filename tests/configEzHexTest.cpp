@@ -9,6 +9,7 @@
 #include "harmony/core/formats/userConfiguration.h"
 #include "harmony/core/formats/zipArchive.h"
 #include "harmony/core/undo/documentEdit.h"
+#include "harmony/core/writePolicy.h"
 #include "dumpFiles.h"
 
 #include <gtest/gtest.h>
@@ -242,8 +243,10 @@ TEST(ConfigEzHex, ImportsNativeHidWaveformWithoutAnExternalRuntime) {
 }
 
 // Имя модели — ответ каталога по skin, а не имя из файла: skins 62 и 63 отвечают `1100`,
-// skin 64 — строку `1100i` (24.11, решение о переносе skin 64). Право записи решает каталог.
-TEST_F(ConfigEzHexDump, RecognizesModelBySkinButDoesNotEnableWriting) {
+// skin 64 — строку `1100i` (24.11, решение о переносе skin 64). Право записи решает каталог:
+// 1100 подтверждён реальными записями (08–11.12.2026), 1100i — та же плата без RF-модуля
+// (решение владельца), поэтому обе строки каталога разрешают запись.
+TEST_F(ConfigEzHexDump, RecognizesModelBySkinAndTheCatalogEnablesWriting) {
     for (const auto& [skin, modelId] : {std::pair{62, "1100"}, std::pair{63, "1100"}, std::pair{64, "1100i"}}) {
         auto container = formats::parseEzHex(readFile(kSample));
         ASSERT_TRUE(container);
@@ -262,7 +265,7 @@ TEST_F(ConfigEzHexDump, RecognizesModelBySkinButDoesNotEnableWriting) {
         auto reopened = ConfigDocument::fromEzHex(*rewritten, "Cognac roundtrip");
         ASSERT_TRUE(reopened) << reopened.error().message;
         EXPECT_EQ(normalized(reopened->model()), normalized(document->model())) << skin;
-        EXPECT_FALSE(document->toEzHex(true));
+        EXPECT_EQ(harmony::canWriteTo(*document).verdict, harmony::WriteVerdict::Allowed) << skin;
     }
 }
 

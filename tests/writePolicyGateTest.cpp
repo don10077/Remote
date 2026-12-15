@@ -63,10 +63,10 @@ TEST(WritePolicyGate, RefusalTextIsTheDecisionReason) {
     check("650 binary import", *binary, harmony::WriteVerdict::WrongFormat);
 
     // Формат пишется, но на этой модели запись не подтверждена.
-    const auto xml1100 = ConfigDocument::fromEzHex(harmony::test::zipEzHex(harmony::test::kConfigXml,
-                                                                          {.architecture = 11, .skin = 63}), "1100");
-    ASSERT_TRUE(xml1100) << xml1100.error().message;
-    check("1100 xml", *xml1100, harmony::WriteVerdict::Experimental);
+    const auto xml1000 = ConfigDocument::fromEzHex(harmony::test::zipEzHex(harmony::test::kConfigXml,
+                                                                          {.architecture = 15, .skin = 49}), "1000");
+    ASSERT_TRUE(xml1000) << xml1000.error().message;
+    check("1000 xml", *xml1000, harmony::WriteVerdict::Experimental);
 
     // Skin документа не принадлежит выбранной модели.
     const auto mismatch = documentWithTarget("1100");
@@ -82,36 +82,55 @@ TEST(WritePolicyGate, RefusalTextIsTheDecisionReason) {
 // Узкий механизм D3: разрешение называет одну модель и один прогон. Каталог оно не меняет
 // и не отменяет другие правила права записи.
 TEST(WritePolicyGate, ExperimentalGrantAllowsOnlyTheNamedModelOfThisRun) {
-    const auto xml1100 = ConfigDocument::fromEzHex(harmony::test::zipEzHex(harmony::test::kConfigXml,
-                                                                          {.architecture = 11, .skin = 63}), "1100");
-    ASSERT_TRUE(xml1100) << xml1100.error().message;
+    // Неподтверждённая модель с писателем XML — 1000 (та же архитектура 15, что у 900).
+    const auto xml1000 = ConfigDocument::fromEzHex(harmony::test::zipEzHex(harmony::test::kConfigXml,
+                                                                          {.architecture = 15, .skin = 49}), "1000");
+    ASSERT_TRUE(xml1000) << xml1000.error().message;
 
     // Без разрешения — прежнее решение.
-    const auto plain = harmony::canWriteTo(*xml1100);
+    const auto plain = harmony::canWriteTo(*xml1000);
     EXPECT_EQ(plain.verdict, harmony::WriteVerdict::Experimental);
 
-    const auto granted = harmony::canWriteTo(*xml1100, "1100");
+    const auto granted = harmony::canWriteTo(*xml1000, "1000");
     EXPECT_EQ(granted.verdict, harmony::WriteVerdict::ExperimentalGranted);
-    EXPECT_NE(granted.reason.find("1100"), std::string::npos) << "в решении названа модель прогона";
+    EXPECT_NE(granted.reason.find("1000"), std::string::npos) << "в решении названа модель прогона";
 
-    // Гейт пройден: отказ уже не по праву записи. Эта фикстура не собирает пакет для
-    // Device Sequence (у команды нет <Press>), поэтому сборка останавливается на данных —
-    // это отдельная проверка D1, здесь важен сам переход через гейт.
-    const auto bytes = xml1100->toEzHex(true, "1100");
-    ASSERT_FALSE(bytes);
-    EXPECT_NE(bytes.error().message, plain.reason) << "отказ по данным, не по решению о праве записи";
+    // Гейт пройден: если сборка и останавливается, то на данных, а не на праве записи.
+    const auto bytes = xml1000->toEzHex(true, "1000");
+    if (!bytes) {
+        EXPECT_NE(bytes.error().message, plain.reason) << "отказ по данным, не по решению о праве записи";
+    }
 
-    // Разрешение на другую модель этот документ не писает.
-    EXPECT_EQ(harmony::canWriteTo(*xml1100, "900").verdict, harmony::WriteVerdict::Experimental);
-    const auto other = xml1100->toEzHex(true, "900");
+    // Разрешение на другую модель этот документ не пишет.
+    EXPECT_EQ(harmony::canWriteTo(*xml1000, "900").verdict, harmony::WriteVerdict::Experimental);
+    const auto other = xml1000->toEzHex(true, "900");
     ASSERT_FALSE(other);
     EXPECT_EQ(other.error().code, ErrorCode::Unsupported);
-    EXPECT_EQ(other.error().message, harmony::canWriteTo(*xml1100, "900").reason)
+    EXPECT_EQ(other.error().message, harmony::canWriteTo(*xml1000, "900").reason)
         << "отказ остаётся решением ядра, cli его не повторяет";
 
     // Каталог остаётся прежним: решение без разрешения снова Experimental.
-    EXPECT_FALSE(harmony::catalogModel("1100")->configWriteTested);
-    EXPECT_EQ(harmony::canWriteTo(*xml1100).verdict, harmony::WriteVerdict::Experimental);
+    EXPECT_FALSE(harmony::catalogModel("1000")->configWriteTested);
+    EXPECT_EQ(harmony::canWriteTo(*xml1000).verdict, harmony::WriteVerdict::Experimental);
+}
+
+// Запись на 1100 подтверждена реальными прогонами (08–11.12.2026: запись, перезапуск,
+// установка часов, чтение после записи совпало). 1100i — та же плата без радиомодуля
+// (решение владельца), RF-часть программа не поддерживает.
+TEST(WritePolicyGate, ConfirmedOneThousandSeriesModelsAreWritten) {
+    for (const auto& [skin, modelId] : {std::pair{63, "1100"}, std::pair{64, "1100i"}}) {
+        const auto document = ConfigDocument::fromEzHex(
+            harmony::test::zipEzHex(harmony::test::kConfigXml, {.architecture = 11, .skin = skin}), modelId);
+        ASSERT_TRUE(document) << document.error().message;
+        EXPECT_EQ(document->targetRemote(), modelId) << skin;
+        EXPECT_TRUE(harmony::catalogModel(modelId)->configWriteTested) << modelId;
+        EXPECT_EQ(harmony::canWriteTo(*document).verdict, harmony::WriteVerdict::Allowed) << modelId;
+    }
+    // Skin 62 — вторая идентичность 1100 из каталога.
+    const auto second = ConfigDocument::fromEzHex(
+        harmony::test::zipEzHex(harmony::test::kConfigXml, {.architecture = 11, .skin = 62}), "1100");
+    ASSERT_TRUE(second) << second.error().message;
+    EXPECT_EQ(harmony::canWriteTo(*second).verdict, harmony::WriteVerdict::Allowed);
 }
 
 TEST(WritePolicyGate, ExperimentalGrantDoesNotBypassOtherRules) {
@@ -134,6 +153,9 @@ TEST(WritePolicyGate, ExperimentalGrantDoesNotBypassOtherRules) {
 // Диалог выбора модели решает без открытого документа: только каталог.
 TEST(WritePolicyGate, ModelDecisionWithoutDocument) {
     EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("900")).verdict, harmony::WriteVerdict::Allowed);
+    EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("1100")).verdict, harmony::WriteVerdict::Allowed);
+    EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("1100i")).verdict, harmony::WriteVerdict::Allowed);
+    EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("1000")).verdict, harmony::WriteVerdict::Experimental);
     EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("525")).verdict, harmony::WriteVerdict::Experimental);
     EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("")).verdict, harmony::WriteVerdict::UnknownModel);
     EXPECT_EQ(harmony::canWriteTo(harmony::modelInfo("no-such")).verdict, harmony::WriteVerdict::UnknownModel);
