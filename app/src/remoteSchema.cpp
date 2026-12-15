@@ -1,7 +1,7 @@
 ﻿/**
  * @file remoteSchema.cpp
  * @brief Каскад стиля ячейки экрана (`zoneEditor:C3`): значения берутся по уровням
- *        cell → `cell` экрана → `tiles` пульта → группа вида → встроенный дефолт.
+ *        для всех плиток экрана: `cell` экрана → `tiles` пульта → группа вида → встроенный дефолт.
  *
  * Группа вида — строка таблицы каталога (решение владельца 28.11): дефолты оформления плитки
  * одинаковы у моделей одной группы, поэтому значения лежат в таблице, а не в списке моделей
@@ -192,11 +192,31 @@ QJsonObject oneFont(const QJsonObject& remote) {
     return font;
 }
 
+/// Старые поля оформления в cells[] оставляем в файле, но для плиток берём только общий вид.
+/// Боковые и служебные надписи сохраняют свои параметры независимо от оформления плиток.
+struct StyleSources {
+    QJsonObject cell;
+    QJsonObject screenCell;
+    QJsonObject tiles;
+
+    StyleSources(const QJsonObject& zone, const QJsonObject& screen, const QJsonObject& remote) {
+        const auto kind = zone.value("kind").toString();
+        if (kind == "ScreenLabel" || kind == "ScreenSide") {
+            cell = zone;
+            screenCell = screen.value("panel").toObject();
+            return;
+        }
+        if (kind != "ScreenSlot" && kind != "ScreenKey" && !(kind.isEmpty() && zone.contains("rect")))
+            cell = zone;
+        screenCell = screen.value("cell").toObject();
+        tiles = remote.value("tiles").toObject();
+    }
+};
+
 } // namespace
 
-Font resolveFont(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote) {
-    const QJsonObject screenCell = screen.value("cell").toObject();
-    const QJsonObject tiles = remote.value("tiles").toObject();
+Font resolveFont(const QJsonObject& zone, const QJsonObject& screen, const QJsonObject& remote) {
+    const auto [cell, screenCell, tiles] = StyleSources(zone, screen, remote);
     const std::array<const QJsonObject*, 3> levels = {&cell, &screenCell, &tiles};
 
     Font font;
@@ -226,10 +246,9 @@ Font resolveFont(const QJsonObject& cell, const QJsonObject& screen, const QJson
     return font;
 }
 
-CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
+CellStyle resolveCellStyle(const QJsonObject& zone, const QJsonObject& screen,
                            const QJsonObject& remote, std::optional<bool> hasIconData) {
-    const QJsonObject screenCell = screen.value("cell").toObject();
-    const QJsonObject tiles = remote.value("tiles").toObject();
+    const auto [cell, screenCell, tiles] = StyleSources(zone, screen, remote);
     const QJsonObject group = groupLevel(groupOf(remote));
     const Levels levels = {&cell, &screenCell, &tiles, &group};
 
@@ -255,9 +274,12 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
     }
     // Значок или текст без значка (`V6f`, решение владельца 29.11): текст плитки без значка —
     // по центру; положение значка `left` выравнивает текст влево, только когда значок
-    // показывается. Если значок неизвестен (редактор), решаем по `content`: `text` значит
+    // показывается. Значок не показан и при `content: text` (даже если картинка в данных
+    // есть). Если значок неизвестен (редактор), решаем по `content`: `text` значит
     // текста без значка, `icon-text` и `icon` — значок есть.
-    const bool noIcon = hasIconData.has_value() ? !*hasIconData : style.content == kContentText;
+    const bool iconShown = hasIconData.has_value() ? style.showsIcon(*hasIconData)
+                                                   : style.content != kContentText;
+    const bool noIcon = !iconShown;
     // У плитки без значка числа строк и выравнивание из группы вида не берутся: группа
     // записана для плиток «значок+текст» (у 900/One это `left` и одна строка), и без значка
     // она прижимала подпись влево и обрезала её (решение владельца 08.12: без картинки —
@@ -279,16 +301,15 @@ CellStyle resolveCellStyle(const QJsonObject& cell, const QJsonObject& screen,
 
     // Шрифт подписи: прямые ключи по уровням, затем именованная группа, затем дефолт.
     // Встроенного размера нет: отсутствие числа — решение «подобрать по rect» (правило 9).
-    const Font font = resolveFont(cell, screen, remote);
+    const Font font = resolveFont(zone, screen, remote);
     style.textSize = font.size;
     style.bold = font.bold;
     return style;
 }
 
-QString styleLevel(const QJsonObject& cell, const QJsonObject& screen, const QJsonObject& remote,
+QString styleLevel(const QJsonObject& zone, const QJsonObject& screen, const QJsonObject& remote,
                    const QString& key) {
-    const QJsonObject screenCell = screen.value("cell").toObject();
-    const QJsonObject tiles = remote.value("tiles").toObject();
+    const auto [cell, screenCell, tiles] = StyleSources(zone, screen, remote);
     // Размер текста (`V6f`): число уровня, иначе группа шрифта, иначе для плитки доля
     // группы вида. Пусто — правило подбора по rect (у подписи) или встроенная доля.
     if (key == QLatin1String("textSize")) {
@@ -298,11 +319,10 @@ QString styleLevel(const QJsonObject& cell, const QJsonObject& screen, const QJs
             std::pair{QStringLiteral("tiles"), tiles}};
         for (const auto& [level, values] : numberLevels)
             if (values.value(key).isDouble()) return level;
-        if (resolveFont(cell, screen, remote).size) return QStringLiteral("fonts");
+        if (resolveFont(zone, screen, remote).size) return QStringLiteral("fonts");
         // Плитка — те же виды, что у `isTileCell()` редактора: Slot, Key и Side.
-        const QString kind = cell.value("kind").toString(QStringLiteral("ScreenSlot"));
-        const bool tile = kind == QLatin1String("ScreenSlot") || kind == QLatin1String("ScreenKey")
-            || kind == QLatin1String("ScreenSide");
+        const QString kind = zone.value("kind").toString(QStringLiteral("ScreenSlot"));
+        const bool tile = kind == QLatin1String("ScreenSlot") || kind == QLatin1String("ScreenKey");
         if (const auto* row = groupOf(remote); tile && row != nullptr && row->textRatio > 0.0)
             return QStringLiteral("view group");
         return {};
@@ -435,7 +455,10 @@ TileLayout layoutTile(QRectF rect, const CellStyle& style, bool hasIcon, const Q
             if (caption) layout.text = QRectF(layout.icon.right() + gap, content.top(),
                                                content.right() - layout.icon.right() - gap, content.height());
         } else {
-            layout.icon = QRectF(content.center().x() - width / 2.0, content.top(), width, height);
+            // Значок сверху: с подписью — от верхнего края, без подписи («только картинка») —
+            // по центру поля, как и текст без значка.
+            const qreal top = caption ? content.top() : content.center().y() - height / 2.0;
+            layout.icon = QRectF(content.center().x() - width / 2.0, top, width, height);
             if (caption) {
                 layout.text = height > 0 ? QRectF(content.left(), layout.icon.bottom() + gap, content.width(),
                                                    content.bottom() - layout.icon.bottom() - gap)

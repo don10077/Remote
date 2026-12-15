@@ -153,7 +153,7 @@ void MainWindow::createActions() {
     connectionMenu->addSeparator();
     QAction* checkAction = connectionMenu->addAction(tr("Test connection"));
     connect(checkAction, &QAction::triggered, this, [this] {
-        remote_->probe();
+        probeWithDriverSetup();
     });
     QAction* backupsAction = connectionMenu->addAction(tr("Backups folder"));
     connect(backupsAction, &QAction::triggered, this,
@@ -165,6 +165,7 @@ void MainWindow::createActions() {
         connect(usbSetupAction_, &QAction::triggered, this, [this] { linuxUsb::install(this); });
     }
     if (windowsUsb::available()) {
+        connectionMenu->addAction(tr("Set up WinUSB…"), this, [this] { probeWithDriverSetup(true); });
         usbSetupAction_ = connectionMenu->addAction(tr("Recover USB connection…"));
         usbSetupAction_->setToolTip(tr("Enable or restart only the Harmony USB network adapter. Windows will request administrator permission."));
         connect(usbSetupAction_, &QAction::triggered, this, &MainWindow::recoverUsbConnection);
@@ -560,15 +561,12 @@ void MainWindow::showConnectionHelp() {
             box.setInformativeText(tr("On Linux press “Set up USB” once (administrator password needed)."));
         }
     } else {
-        box.setText(tr("<b>Remotes with a USB network (%1) connect via USB and show up as a network "
-                       "adapter.</b>")
+        box.setText(tr("<b>Connect the remote (%1) by USB.</b>")
                         .arg(labels::modelListForLink(LinkKind::UsbNet)));
         box.setInformativeText(
-            tr("The program finds the remote at %1 by itself — the state is shown at "
-               "the top right.<br><br><b>Windows:</b> you need the driver from "
-               "Logitech Harmony Remote Software 7.8 (Logitech's servers are closed, "
-               "the installer is available in archives, e.g. on archive.org). You "
-               "don't need to run the Logitech program itself.<br><br><b>Linux:</b> "
+            tr("The connection status is shown at the top right.<br><br><b>Windows:</b> "
+               "choose “Set up WinUSB…” in the connection menu. No download is needed. "
+               "The legacy network driver uses %1.<br><br><b>Linux:</b> "
                "the remote waits for an address via DHCP. Press “Set up USB” once "
                "(administrator password needed), then reconnect the remote.<br><br>After connecting wait a few seconds: "
                "the remote is not ready immediately. Before any write the program "
@@ -599,6 +597,16 @@ void MainWindow::showConnectionHelp() {
     } else if (recover != nullptr && box.clickedButton() == recover) {
         recoverUsbConnection();
     }
+}
+
+void MainWindow::probeWithDriverSetup(bool manual) {
+    if (property("usbRecoveryRunning").toBool()) return;
+    if (manual && !remoteReady([this] { probeWithDriverSetup(true); })) return;
+    if (remote_->busy()) return;
+    const auto probe = [this] {
+        if (!remote_->busy() && !property("usbRecoveryRunning").toBool()) remote_->probe();
+    };
+    if (!windowsUsb::setupDriver(this, manual, probe) && !manual) probe();
 }
 
 void MainWindow::recoverUsbConnection() {

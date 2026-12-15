@@ -87,6 +87,8 @@ public:
     void setShowIds(bool on);
     /// Подпись рамки (элемент SCREEN_ITEM): «Область экрана» на корпусе, «Зона плиток» на экране.
     void setFrameCaption(const QString& caption);
+    /// @param radius Радиус контуров всех плиток текущего экрана, без изменения данных ячеек.
+    void setTileRadius(qreal radius) { tileRadius_ = radius; update(); }
     /**
      * @brief Границы шапки и подвала фона экрана (`background.header/footer`), единицы слоя.
      *
@@ -180,6 +182,7 @@ private:
     bool screenLayer_ = false;
 
     QJsonArray zones_;
+    std::optional<qreal> tileRadius_;
     std::optional<QRectF> screen_;
     QString frameCaption_; ///< подпись рамки; пусто — «Область экрана»
     QList<Context> context_;

@@ -6,7 +6,7 @@ add_library(harmony_zip INTERFACE)
 # Без libusb проект собирается как раньше — только TCP-путь.
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_check_modules(CONCORD_LIBUSB IMPORTED_TARGET libusb-1.0)
+    pkg_check_modules(CONCORD_LIBUSB IMPORTED_TARGET GLOBAL libusb-1.0)
 endif()
 if(APPLE)
     # Build both slices for the universal application; Homebrew libraries are native-only.

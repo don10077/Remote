@@ -36,7 +36,7 @@ inline const QColor DEFAULT_BORDER_COLOUR = remoteSchema::kDefaultBorderColour;
 
 /** pill with the look of the Harmony LCD buttons */
 inline void paintPill(QPainter& p, const QRectF& r, bool selected, bool hover,
-               const QColor& base = DEFAULT_TILE_COLOUR, const QColor& border = DEFAULT_BORDER_COLOUR) {
+               const QColor& base = DEFAULT_TILE_COLOUR, const QColor& border = DEFAULT_BORDER_COLOUR, qreal radius = 6.0) {
     // Цвета по умолчанию (из profile.json) дают классический вид пульта; другой цвет плитки
     // и рамки перекрашивает плитку, сохраняя объём (светлый верх, тёмный низ).
     const bool customFill = base.isValid() && base != DEFAULT_TILE_COLOUR;
@@ -48,13 +48,13 @@ inline void paintPill(QPainter& p, const QRectF& r, bool selected, bool hover,
         // soft glow around the selected pill
         p.setPen(QPen(QColor(140, 196, 232, 110), 6.0));
         p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(r, 6.0, 6.0);
+        p.drawRoundedRect(r, radius, radius);
     }
     const QColor line = customBorder ? border : QColor("#bcd3db");
     p.setPen(QPen(selected ? QColor("#ffffff") : (hover ? line.lighter(120) : line),
                   selected ? 2.5 : 2.0));
     p.setBrush(fill);
-    p.drawRoundedRect(r, 6.0, 6.0);
+    p.drawRoundedRect(r, radius, radius);
 }
 
 } // namespace harmony::app::remoteViewDetail

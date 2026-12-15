@@ -172,6 +172,15 @@ struct RemoteResource {
  */
 [[nodiscard]] Result<std::string> readRemoteLog(const std::string& host, const ChannelFactory& factory = {});
 
+/**
+ * @brief Перезапускает пульт: команда ZReset на порту протокола 3074 — та самая,
+ *        что поток записи конфигурации посылает в конце (пульт пропадает на десятки секунд).
+ * @param host Адрес пульта.
+ * @param factory Как подключаться; пусто — USB/TCP к host:3074.
+ * @return Успех после отправки; ErrorCode::Io — пульт не отвечает.
+ */
+[[nodiscard]] Result<void> resetRemote(const std::string& host, const ChannelFactory& factory = {});
+
 /// Значение из ответа службы настроек: содержимое <Value>, иначе тело ответа.
 [[nodiscard]] std::string settingValue(std::string_view response);
 

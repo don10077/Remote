@@ -435,6 +435,92 @@ QWidget#accordionHeader {
   border-radius: 4px;
 }
 
+/* Карточка (редактор зон, 08.12.2026): белый лист с рамкой, заголовок без тёмной полосы.
+ * Так оформлены все вкладки редактора; свёрнутая карточка (только флажок в заголовке)
+ * остаётся строкой. Цвета — из палитры kDarkColors, чтобы тёмная тема перекрасила их сама. */
+QGroupBox[accordion="true"][card="true"] {
+  background: #ffffff;
+  border: 1px solid #dde3ea;
+  border-radius: 8px;
+  margin-top: 0;
+  padding: 8px 6px 8px 6px;
+}
+
+QGroupBox[accordion="true"][card="true"] QWidget#accordionHeader {
+  background: transparent;
+}
+
+/* Метка области действия: «этот экран» (акцент) и «все экраны» (зелёная). */
+QLabel#scopeChip {
+  background: #e6eefd;
+  color: #1d4ed8;
+  border-radius: 9px;
+  padding: 1px 8px;
+  font-size: 9pt;
+}
+
+QLabel#scopeChip[all="true"] {
+  background: #e2efe7;
+  color: #2e6b46;
+}
+
+/* Переключатель разделов вкладки «Экраны»: сегменты на светло-серой подложке. */
+QWidget#zoneSections {
+  background: #e8ecf1;
+  border-radius: 8px;
+}
+
+QPushButton[segment="true"] {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 4px;
+  color: #4d5866;
+}
+
+QPushButton[segment="true"]:hover {
+  color: #161b22;
+  background: #f4f6f9;
+}
+
+QPushButton[segment="true"]:checked {
+  background: #ffffff;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+/* Список экранов: строки-карточки с миниатюрой сетки; выбранная — акцентная. */
+QListWidget#zoneScreenList {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+QListWidget#zoneScreenList::item {
+  background: #ffffff;
+  border: 1px solid #dde3ea;
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+}
+
+QListWidget#zoneScreenList::item:hover {
+  background: #eef3fd;
+  border-color: #2563eb;
+}
+
+QListWidget#zoneScreenList::item:selected {
+  background: #e6eefd;
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+/* Пустое состояние страницы («выберите экран»): крупная приглушённая подпись по центру. */
+QLabel#zoneEmptyState {
+  color: #838d99;
+  padding: 24px 12px;
+}
+
 /* Прокрутка вкладок редактора зон: фон берётся у панели вкладки (белый), а не цвет окна —
  * иначе страница выглядит бежевой вставкой (замечание владельца 08.12.2026). */
 QScrollArea#zoneScroll {

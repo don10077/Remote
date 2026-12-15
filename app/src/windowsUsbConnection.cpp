@@ -2,6 +2,8 @@
 #include "journal.h"
 
 #include <QDir>
+#include <QCoreApplication>
+#include <QSettings>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -19,6 +21,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include "harmonyUsbDevice.h"
 #endif
 
 namespace harmony::app::windowsUsb {
@@ -64,6 +67,7 @@ Status parseStatus(const QByteArray& json) {
     const auto object = QJsonDocument::fromJson(json).object();
     const QString state = object.value("state").toString();
     if (state == "absent") status.state = State::Absent;
+    else if (state == "direct") status.state = State::Direct;
     else if (state == "driver-missing") status.state = State::DriverMissing;
     else if (state == "disabled") status.state = State::Disabled;
     else if (state == "no-address") status.state = State::NoAddress;
@@ -100,6 +104,7 @@ QString describe(const Status& status) {
     QString text;
     switch (status.state) {
     case State::Absent: return QObject::tr("No Harmony USB network device is connected.");
+    case State::Direct: return QObject::tr("WinUSB is installed, but the remote is not responding.");
     case State::DriverMissing: text = QObject::tr("Harmony is connected by USB, but its USB network driver is missing."); break;
     case State::Disabled: text = QObject::tr("Harmony is connected by USB, but its network adapter is disabled."); break;
     case State::NoAddress: text = QObject::tr("Harmony is connected by USB; waiting for its network adapter to obtain an IP address."); break;
@@ -113,41 +118,34 @@ QString describe(const Status& status) {
     return text;
 }
 
-void recover(QWidget* parent, std::function<void()> done) {
 #ifdef Q_OS_WIN
-    if (parent->property("usbRecoveryRunning").toBool()) {
-        QMessageBox::information(parent, QObject::tr("USB connection"),
-                                 QObject::tr("Windows is still processing the previous USB recovery request."));
-        return;
-    }
-    const QString command = encodedScript("usb-recover.ps1");
-    if (command.isEmpty()) {
-        QMessageBox::warning(parent, QObject::tr("USB connection"), QObject::tr("The USB recovery script is missing."));
-        return;
-    }
-    const std::wstring executable = QDir::toNativeSeparators(powershell()).toStdWString();
-    const std::wstring arguments = ("-NoProfile -NonInteractive -EncodedCommand " + command).toStdWString();
+/// Запускает только служебную операцию с UAC, блокируя повторные обращения к USB до её окончания.
+static void runElevated(QWidget* parent, const std::wstring& executable, const std::wstring& arguments,
+                        bool driver, std::function<void()> done) {
     SHELLEXECUTEINFOW info{};
     info.cbSize = sizeof(info);
-    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
     info.hwnd = reinterpret_cast<HWND>(parent->winId());
     info.lpVerb = L"runas";
     info.lpFile = executable.c_str();
     info.lpParameters = arguments.c_str();
     info.nShow = SW_HIDE;
-    if (!ShellExecuteExW(&info)) {
+    if (!ShellExecuteExW(&info) || !info.hProcess) {
         const DWORD error = GetLastError();
+        parent->setProperty("usbRecoveryRunning", false);
         if (error != ERROR_CANCELLED) QMessageBox::warning(parent, QObject::tr("USB connection"),
             QObject::tr("Could not start USB connection recovery (Windows error %1).").arg(error));
         return;
     }
     auto handle = std::shared_ptr<void>(info.hProcess, [](void* value) { CloseHandle(value); });
     parent->setProperty("usbRecoveryRunning", true);
-    auto* progress = new QProgressDialog(QObject::tr("Recovering the Harmony USB connection…"), QString(), 0, 0, parent);
+    const auto title = driver ? QObject::tr("Changing the Harmony USB driver…")
+                              : QObject::tr("Recovering the Harmony USB connection…");
+    auto* progress = new QProgressDialog(title, QString(), 0, 0, parent);
     progress->setWindowTitle(QObject::tr("USB connection"));
     progress->setWindowModality(Qt::WindowModal);
     progress->setMinimumDuration(0);
-    journal::info(QObject::tr("Recovering the Harmony USB connection…"));
+    journal::info(title);
     // Windows can block inside the network driver. Release the modal window while
     // keeping the process handle and the guard until the original request finishes.
     QTimer::singleShot(30000, progress, [parent, progress, handle] {
@@ -163,29 +161,87 @@ void recover(QWidget* parent, std::function<void()> done) {
     });
     auto* timer = new QTimer(parent);
     timer->setInterval(300);
-    QObject::connect(timer, &QTimer::timeout, parent, [parent, timer, progress, handle, done = std::move(done)] {
+    QObject::connect(timer, &QTimer::timeout, parent, [parent, timer, progress, handle, driver, done = std::move(done)] {
         if (WaitForSingleObject(handle.get(), 0) != WAIT_OBJECT_0) return;
         timer->stop();
         parent->setProperty("usbRecoveryRunning", false);
         timer->deleteLater();
         progress->deleteLater();
         DWORD code = 0;
-        GetExitCodeProcess(handle.get(), &code);
-        if (code != 0) {
+        if (!GetExitCodeProcess(handle.get(), &code)) code = GetLastError();
+        if (driver && code == ERROR_SUCCESS_REBOOT_REQUIRED) {
+            QMessageBox::information(parent, "WinUSB", QObject::tr("Restart Windows to finish changing the USB driver."));
+        } else if (code != 0) {
             QString message;
-            if (code == 2) message = QObject::tr("Connect the remote by USB before recovering its connection.");
+            if (driver) message = QObject::tr("Could not change the USB driver (Windows error %1). The previous driver may not be available for rollback.").arg(code);
+            else if (code == 2) message = QObject::tr("Connect the remote by USB before recovering its connection.");
             else if (code == 3) message = QObject::tr("Connect only one Harmony USB network device before recovering its connection.");
             else if (code == 4) message = QObject::tr("The Harmony USB network driver is missing or its adapter could not be found.");
             else message = QObject::tr("USB connection recovery failed (code %1).").arg(code);
             journal::error(message);
             QMessageBox::warning(parent, QObject::tr("USB connection"), message);
-        } else {
+        } else if (!driver) {
             journal::info(QObject::tr("The Harmony USB adapter was enabled or restarted. Waiting for the remote…"));
         }
         // Драйвер и DHCP поднимаются после завершения системной команды.
         QTimer::singleShot(1500, parent, done);
     });
     timer->start();
+}
+#endif
+
+bool setupDriver(QWidget* parent, bool manual, std::function<void()> done) {
+#ifdef Q_OS_WIN
+    if (parent->property("usbRecoveryRunning").toBool()) return true;
+    QSettings preferences("HKEY_CURRENT_USER\\Software\\Harmony\\USB", QSettings::NativeFormat);
+    if (!manual && preferences.value("SkipOffer", 0).toInt()) return false;
+    harmony::usb::Device remote;
+    if (!remote.find()) {
+        if (manual) QMessageBox::information(parent, "WinUSB", QObject::tr(
+            "Connect and enable one Harmony 900, 1000 or 1100 before setting up WinUSB."));
+        return false;
+    }
+    const auto id = QString::fromWCharArray(remote.id);
+    if (!manual && (remote.direct || parent->property("usbOffered").toString() == id)) return false;
+    parent->setProperty("usbOffered", id);
+    parent->setProperty("usbRecoveryRunning", true);
+    const QString prompt = remote.direct
+        ? QObject::tr("WinUSB is active. Restore the previous driver if Windows has kept it?")
+        : QObject::tr("Set up direct USB access using Windows' built-in WinUSB driver? This replaces the current driver. Logitech software may stop detecting the remote. You can change the driver from the connection menu.");
+    if (QMessageBox::question(parent, "WinUSB", prompt, QMessageBox::Yes | QMessageBox::No,
+                              QMessageBox::No) != QMessageBox::Yes) {
+        if (!manual) preferences.setValue("SkipOffer", 1);
+        parent->setProperty("usbRecoveryRunning", false);
+        return false;
+    }
+    preferences.setValue("SkipOffer", remote.direct ? 1 : 0);
+    const auto path = QCoreApplication::applicationDirPath() + "/harmony-usb.exe";
+    const QString action = remote.direct ? "--rollback" : "--install";
+    runElevated(parent, QDir::toNativeSeparators(path).toStdWString(),
+                (action + " \"" + id + '"').toStdWString(), true, std::move(done));
+    return parent->property("usbRecoveryRunning").toBool();
+#else
+    Q_UNUSED(parent)
+    Q_UNUSED(manual)
+    Q_UNUSED(done)
+    return false;
+#endif
+}
+
+void recover(QWidget* parent, std::function<void()> done) {
+#ifdef Q_OS_WIN
+    if (parent->property("usbRecoveryRunning").toBool()) {
+        QMessageBox::information(parent, QObject::tr("USB connection"),
+                                 QObject::tr("Windows is still processing the previous USB recovery request."));
+        return;
+    }
+    const QString command = encodedScript("usb-recover.ps1");
+    if (command.isEmpty()) {
+        QMessageBox::warning(parent, QObject::tr("USB connection"), QObject::tr("The USB recovery script is missing."));
+        return;
+    }
+    runElevated(parent, QDir::toNativeSeparators(powershell()).toStdWString(),
+                ("-NoProfile -NonInteractive -EncodedCommand " + command).toStdWString(), false, std::move(done));
 #else
     Q_UNUSED(parent)
     Q_UNUSED(done)

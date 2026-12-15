@@ -50,12 +50,13 @@ inline QString roleText(std::string_view value) {
 }
 
 /**
- * @brief Команда истории для регионов profile.json (UI6 п. 5).
+ * @brief Команда истории для точечных правок profile.json (UI6 п. 5).
  *
- * `StateCommand` хранит только зоны слоя, а правки `display.regions` / `screen.regions`
- * (включая перенос v1-полосы и снятие флажка «свой») отменяются этой командой: она применяет
- * набор точечных правок одной записью файла — redo пишет `after`, undo возвращает `before`.
- * Запись немедленная, как у других полей экрана (`modifyRemote`).
+ * `StateCommand` хранит только зоны слоя, а правки полей («Пульт»/«Экраны»: `display.regions`,
+ * `screen.regions`, `tiles`, `cell`, `fonts` — включая перенос v1-полосы и снятие флажка «свой»)
+ * отменяется этой командой: она применяет набор точечных правок к черновику модели — redo
+ * даёт `after`, undo возвращает `before`. Запись отложенная: файл пишется при «Сохранить
+ * изменения» (`applyRegionChanges` → `pending_`), а не сразу.
  */
 class RegionCommand final : public QUndoCommand {
 public:
@@ -65,8 +66,8 @@ public:
         setText(text);
     }
 
-    void undo() override { dialog_->applyRegionChanges(screenId_, before_, QString()); }
-    void redo() override { dialog_->applyRegionChanges(screenId_, after_, QString()); }
+    void undo() override { dialog_->applyRegionChanges(screenId_, before_); }
+    void redo() override { dialog_->applyRegionChanges(screenId_, after_); }
 
 private:
     ZoneEditorDialog* dialog_;
@@ -189,7 +190,39 @@ public:
     void setAlwaysOpen() {
         setClickExpands(false);
         header_->setVisible(false);
+        setProperty("card", true);
         setExpanded(true);
+    }
+
+    /**
+     * @brief Карточка вместо аккордеона: белая рамка, заголовок-название и метка области действия.
+     *
+     * Не сворачивается щелчком (раскрытием управляют чекбоксы заголовка и код), заголовок без
+     * тёмной полосы. Метка — «этот экран» / «все экраны»: сразу видно, на что действует правка.
+     * @param scope Текст метки; пусто — метки нет.
+     * @param allScreens Метка «для всех»: другой цвет, чем у метки «этого экрана».
+     */
+    void setCard(const QString& scope = QString(), bool allScreens = false) {
+        setClickExpands(false);
+        toggle_->setCursor(Qt::ArrowCursor);
+        setProperty("card", true);
+        setScope(scope, allScreens);
+        setExpanded(true);
+    }
+
+    /// Поменять метку области действия карточки; пустой текст прячет её.
+    void setScope(const QString& text, bool allScreens = false) {
+        if (scope_ == nullptr) {
+            scope_ = new QLabel(header_);
+            scope_->setObjectName(QStringLiteral("scopeChip"));
+            scope_->setAttribute(Qt::WA_StyledBackground, true);
+            headerRow_->insertWidget(1, scope_); // сразу после названия, до распорки
+        }
+        scope_->setText(text);
+        scope_->setVisible(!text.isEmpty());
+        scope_->setProperty("all", allScreens);
+        scope_->style()->unpolish(scope_);
+        scope_->style()->polish(scope_);
     }
 
     void setExpanded(bool on) {
@@ -222,6 +255,7 @@ private:
     QHBoxLayout* headerRow_ = nullptr;
     QWidget* header_ = nullptr;
     QLabel* toggle_ = nullptr;
+    QLabel* scope_ = nullptr; ///< метка области действия («этот экран»), создаётся в setScope()
     QWidget* headerSlot_ = nullptr;
     QWidget* content_ = nullptr;
     QFormLayout* form_ = nullptr;
@@ -251,16 +285,6 @@ inline void setValueAt(QJsonObject& object, const QStringList& keys, const QJson
 
 /// Значение из списка констант ядра как QString.
 inline QString fromView(std::string_view value) { return QString::fromLatin1(value.data(), static_cast<qsizetype>(value.size())); }
-
-/// Прежнее имя поля «Плитки» слоя «Зоны» (UI7): имена сохранены, чтобы тесты и снимки
-/// UI3–UI5 не потеряли поля; для новых ключей — пусто.
-inline QString tileFieldName(const QString& key) {
-    if (key == QLatin1String("color")) return QStringLiteral("zoneColor");
-    if (key == QLatin1String("border")) return QStringLiteral("zoneBorder");
-    if (key == QLatin1String("textColor")) return QStringLiteral("zoneTextColor");
-    if (key == QLatin1String("image")) return QStringLiteral("zoneCellImage");
-    return QString();
-}
 
 /// Зона — плитка экрана (а не заголовок, боковая кнопка или панель).
 inline bool isSlot(const QJsonObject& zone) {

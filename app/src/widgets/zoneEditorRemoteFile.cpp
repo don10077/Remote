@@ -139,6 +139,13 @@ bool ZoneEditorDialog::save() {
             remote = *patched;
         }
     }
+    // Отложенные точечные правки полей («Пульт»/«Экраны»): ложатся в файл поверх зон.
+    // Пути правок не пересекаются с зонами и сеткой, порядок применения не важен.
+    for (const PendingEdit& edit : pending_) {
+        const auto patched = zoneEditing::patchValue(remote, edit.screenId, edit.keys, edit.value);
+        if (!patched) return fail(path);
+        remote = *patched;
+    }
     if (commonChanged && common) {
         const auto withCommon = zoneEditing::patchValue(remote, {}, {QStringLiteral("tiles"), QStringLiteral("area")},
                                                         rectArray(*common));
@@ -162,7 +169,10 @@ bool ZoneEditorDialog::save() {
     // Старый файл рядом с новым (оба были в папке) убирается в .bak: дальше читается profile.json.
     if (const QString error = remoteResources::archiveLegacyProfile(model_); !error.isEmpty()) note(error);
 
-    reloadModel(hasLayer() ? layer().key : QString(), true); // превью слоёв строится из снимка
+    // История правок переживает сохранение: команды ключуются по строкам (screenId, ключ
+    // слоя) и после перечитывания модели валидны, а «Отмена» должна возвращать и правки,
+    // сделанные до этой записи (иначе отменить сохранённое было бы нельзя).
+    reloadModel(hasLayer() ? layer().key : QString(), true, true); // превью слоёв строится из снимка
     note(tr("Saved"));
     emit resourcesSaved();
     return true;
@@ -321,19 +331,30 @@ bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bo
         disk = file.readAll();
     }
     // Правка точечная и ложится на текущий файл: внешние изменения в остальных местах сохраняются.
-    const auto text = change(remoteResources::currentSchema(disk, model_));
-    if (!text) {
+    QByteArray text = remoteResources::currentSchema(disk, model_);
+    // Отложенные правки полей записываются вместе со структурной: перечитывание модели
+    // после записи уничтожило бы их, а терять правки владельца нельзя.
+    for (const PendingEdit& edit : pending_) {
+        const auto patched = zoneEditing::patchValue(text, edit.screenId, edit.keys, edit.value);
+        if (!patched) {
+            QMessageBox::warning(this, windowTitle(), tr("Could not update %1: the file structure is not recognised.").arg(path));
+            return false;
+        }
+        text = *patched;
+    }
+    const auto changed = change(text);
+    if (!changed) {
         QMessageBox::warning(this, windowTitle(), tr("Could not update %1: the file structure is not recognised.").arg(path));
         return false;
     }
-    if (*text == disk) return true;
+    if (*changed == disk) return true;
     QJsonParseError parseError;
-    QJsonDocument::fromJson(*text, &parseError);
+    QJsonDocument::fromJson(*changed, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
         QMessageBox::warning(this, windowTitle(), tr("%1: the result is not valid JSON (%2). Nothing was saved.").arg(path, parseError.errorString()));
         return false;
     }
-    if (const auto error = zoneEditing::saveFiles(remoteResources::folder(), {{path, disk}}, {{path, *text}}); !error.isEmpty()) {
+    if (const auto error = zoneEditing::saveFiles(remoteResources::folder(), {{path, disk}}, {{path, *changed}}); !error.isEmpty()) {
         QMessageBox::warning(this, windowTitle(), error);
         return false;
     }
@@ -343,34 +364,45 @@ bool ZoneEditorDialog::modifyRemote(const TextChange& change, QString target, bo
     return true;
 }
 
-bool ZoneEditorDialog::writeField(const QString& screenId, const QStringList& keys, const QJsonValue& value,
-                                  QString target) {
-    return modifyRemote([screenId, keys, value](const QByteArray& text) {
-        return zoneEditing::patchValue(text, screenId, keys, value);
-    }, std::move(target));
+QJsonValue ZoneEditorDialog::originalValueFor(const QString& screenId, const QStringList& keys) const {
+    if (screenId.isEmpty()) return valueAt(baseRemote_, keys);
+    for (const auto& value : baseRemote_.value(QStringLiteral("screens")).toArray()) {
+        const auto screen = value.toObject();
+        if (screen.value(QStringLiteral("id")).toString() == screenId) return valueAt(screen, keys);
+    }
+    return QJsonValue();
 }
 
-bool ZoneEditorDialog::writeRegionChanges(const QString& screenId, const QList<RegionChange>& changes,
-                                          const QString& target) {
-    // keepHistory: запись выполняется во время redo/undo команды — очистка истории здесь
-    // уничтожила бы саму команду (UI6 п. 5).
-    return modifyRemote([screenId, changes](const QByteArray& text) -> std::optional<QByteArray> {
-        QByteArray out = text;
-        for (const RegionChange& change : changes) {
-            const auto patched = zoneEditing::patchValue(out, screenId, change.keys, change.value);
-            if (!patched) return std::nullopt;
-            out = *patched;
-        }
-        return out;
-    }, target, true, true);
-}
-
-void ZoneEditorDialog::applyRegionChanges(const QString& screenId, const QList<RegionChange>& changes,
-                                          const QString& target) {
+void ZoneEditorDialog::applyRegionChanges(const QString& screenId, const QList<RegionChange>& changes) {
     if (changes.isEmpty()) return;
-    const QString shown = target.isEmpty() && hasLayer() ? layer().key : target;
-    // Ошибка записи — вернуть поля к файлу: как у setRemoteField/setScreenField.
-    if (!writeRegionChanges(screenId, changes, shown)) refreshAll();
+    for (const RegionChange& change : changes) {
+        bool draft = false;
+        if (screenId.isEmpty()) {
+            setValueAt(remote_, change.keys, change.value);
+        } else {
+            for (Layer& l : layers_) {
+                if (l.key != screenId) continue;
+                draft = l.draft;
+                setValueAt(l.screen, change.keys, change.value);
+                break;
+            }
+        }
+        // Черновика в файле ещё нет: откладывать для него нечего — «Создать экран» запишет весь объект.
+        if (draft) continue;
+        // Значение, равное файловому, — не правка: убрать его из pending_, чтобы отмена всей
+        // команды не оставляла модель «грязной» и «Сохранить изменения» не писало то же самое.
+        const QString key = pendingKey(screenId, change.keys);
+        if (change.value == originalValueFor(screenId, change.keys)) pending_.remove(key);
+        else pending_.insert(key, PendingEdit{screenId, change.keys, change.value});
+    }
+    liveScreen_.reset(); // введённый цвет стал частью черновика: превью рисуется по нему
+    liveTiles_.reset();
+    if (hasLayer()) refreshAll();
+    else {
+        refreshRemote();
+        saveButton_->setEnabled(isDirty());
+        updateTitle();
+    }
 }
 
 void ZoneEditorDialog::setRemoteBandField(const QString& band, const QStringList& suffix, const QJsonValue& value,
@@ -391,7 +423,10 @@ void ZoneEditorDialog::setRemoteBandField(const QString& band, const QStringList
 
 void ZoneEditorDialog::setRemoteField(const QStringList& keys, const QJsonValue& value) {
     if (writing_ || model_.isEmpty() || valueAt(remote_, keys) == value) return;
-    if (!writeField(QString(), keys, value, hasLayer() ? layer().key : QString())) refreshAll(); // вернуть поля к файлу
+    const QJsonValue before = valueAt(remote_, keys);
+    // Отложенная запись: черновик и история правок — файл ждёт «Сохранить изменения».
+    undo_.push(new RegionCommand(this, QString(), {RegionChange{keys, before}},
+                                 {RegionChange{keys, value}}, tr("Change setting")));
 }
 
 void ZoneEditorDialog::setScreenField(const QStringList& keys, const QJsonValue& value) {
@@ -406,8 +441,10 @@ void ZoneEditorDialog::setScreenField(const QStringList& keys, const QJsonValue&
         refreshRemote();
         return;
     }
-    const QString screenId = l.layout; // копии: l указывает в layers_, которые запись перечитает
-    if (!writeField(screenId, keys, value, l.key)) refreshAll();
+    const QString screenId = l.layout;
+    const QJsonValue before = valueAt(l.screen, keys);
+    undo_.push(new RegionCommand(this, screenId, {RegionChange{keys, before}},
+                                 {RegionChange{keys, value}}, tr("Change setting")));
 }
 
 void ZoneEditorDialog::previewScreenField(const QStringList& keys, const QString& text) {

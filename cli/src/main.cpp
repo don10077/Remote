@@ -19,6 +19,7 @@
 #include "remoteCommands.h"
 #include "transferCommands.h"
 #include "harmony/core/version.h"
+#include "harmony/transport/remoteServices.h"
 #include "harmony/transport/usbNetLink.h"
 #include "harmony/transport/remoteLink.h"
 
@@ -148,6 +149,8 @@ void printUsage(std::ostream& out) {
         << "                                   or in a configuration file (applied when written)\n"
         << "  harmony-cli log                  the remote's own system log (why it rejected a\n"
         << "                                   configuration, what it sent)\n"
+        << "  harmony-cli reset                restart the remote (the same restart that follows\n"
+        << "                                   a configuration write)\n"
         << "  harmony-cli shell <command…>     run a command in the remote's console (telnet)\n"
         << "  harmony-cli pair [<seconds>]\n"
         << "                                   pair an RF extender (Z-Wave) with the connected\n"
@@ -375,6 +378,16 @@ int main(int argc, char* argv[]) {
     }
     if (command == "log") {
         return runShell({}, host);
+    }
+    if (command == "reset") {
+        std::cout << "Sending the reset command to the remote...\n";
+        auto result = harmony::transport::resetRemote(host);
+        if (!result) {
+            std::cerr << "Error: " << result.error().message << "\n";
+            return 2;
+        }
+        std::cout << "Reset sent; the remote will be available again in a couple of minutes.\n";
+        return 0;
     }
     if (command == "pair") {
         int waitSeconds = 45;

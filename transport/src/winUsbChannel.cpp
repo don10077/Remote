@@ -24,6 +24,11 @@ namespace harmony::transport {
 
 namespace {
 
+/// Сколько каналов используют общий линк (UsbNetLink_Open закрывает предыдущий).
+/// FTP держит управляющее и data-соединение одновременно — второй open не должен
+/// рвать первое; линк закрывается с разрывом последнего канала.
+int g_linkUsers = 0;
+
 /// Канал поверх прямого USB-соединения (libusb): один TCP-поток к порту протокола.
 class WinUsbChannel final : public Channel {
 public:
@@ -33,7 +38,9 @@ public:
             UsbNetLink_Disconnect(connection_);
             connection_ = -1;
         }
-        UsbNetLink_Close();
+        if (g_linkUsers > 0 && --g_linkUsers == 0) {
+            UsbNetLink_Close();
+        }
     }
 
     WinUsbChannel(const WinUsbChannel&) = delete;
@@ -81,14 +88,19 @@ Result<std::unique_ptr<Channel>> connectWinUsb(std::uint16_t port) {
     constexpr unsigned kOpenTimeoutMs = 15000;
     constexpr unsigned kConnectTimeoutMs = 10000;
 
-    if (UsbNetLink_Open(kOpenTimeoutMs) != 0) {
-        return makeError(ErrorCode::Io, "the remote is not reachable over direct USB (WinUSB/libusb)");
+    if (g_linkUsers == 0) {
+        if (UsbNetLink_Open(kOpenTimeoutMs) != 0) {
+            return makeError(ErrorCode::Io, "the remote is not reachable over direct USB (WinUSB/libusb)");
+        }
     }
     const int connection = UsbNetLink_Connect(port, kConnectTimeoutMs);
     if (connection < 0) {
-        UsbNetLink_Close();
+        if (g_linkUsers == 0) {
+            UsbNetLink_Close();
+        }
         return makeError(ErrorCode::Io, "the remote did not accept a USB connection (direct USB)");
     }
+    ++g_linkUsers;
     return std::unique_ptr<Channel>(std::make_unique<WinUsbChannel>(connection));
 }
 

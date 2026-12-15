@@ -19,7 +19,10 @@ out="$2"
 shift 2
 
 mkdir -p "$out"
-cp -f "$exe" "$@" "$out/"
+cp -f "$exe" "$(dirname "$exe")/harmony-usb.exe" "$@" "$out/"
+cp -f /ucrt64/bin/libusb-1.0.dll "$out/"
+mkdir -p "$out/licenses/libusb"
+cp -f /ucrt64/share/licenses/libusb/COPYING "$out/licenses/libusb/"
 
 # Где лежат плагины Qt: спрашиваем у самого Qt, при неудаче берём путь MSYS2 по умолчанию.
 plugins="$(qtpaths6 --query QT_INSTALL_PLUGINS 2>/dev/null \

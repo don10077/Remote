@@ -330,6 +330,39 @@ TEST(TileLayout, TextWithoutAnIconIsCenteredByDefault) {
     EXPECT_EQ(style.textAlign, static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter));
 }
 
+TEST(TileLayout, ContentTextIsCenteredEvenWhenIconDataExists) {
+    // «Только текст»: при `content: text` значок не показывается даже если картинка
+    // в данных есть — текст по центру и с переносом, а не по левому краю группы.
+    const auto style = resolveCellStyle(level("content", QString("text")), QJsonObject(),
+                                        QJsonObject(), true);
+    EXPECT_EQ(style.textAlign, static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter));
+    EXPECT_EQ(style.textLines, kDefaultTextLines);
+
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
+    EXPECT_TRUE(layout.icon.isEmpty()) << "content: text не рисует значок";
+    EXPECT_FALSE(layout.lines.empty());
+}
+
+TEST(TileLayout, IconOnlyIsCenteredInTheTile) {
+    // «Только картинка»: подписи нет — значок стоит по центру поля, а не у верхнего края.
+    const auto style = resolveCellStyle(level("content", QString("icon")), QJsonObject(), QJsonObject());
+    const auto layout = draw(kTile, style, kHasIcon, kTwoLineLabel, kSquare);
+
+    ASSERT_FALSE(layout.icon.isEmpty());
+    EXPECT_TRUE(layout.lines.empty()) << "у режима «только картинка» подписи нет";
+    EXPECT_NEAR(layout.icon.center().x(), kTile.center().x(), kEpsilon);
+    EXPECT_NEAR(layout.icon.center().y(), kTile.center().y(), kEpsilon);
+}
+
+TEST(TileLayout, TextWithoutIconIsCenteredVertically) {
+    // «Только текст»: блок строк стоит по центру плитки — у края не остаётся пустого места.
+    const auto style = resolveCellStyle(QJsonObject(), QJsonObject(), QJsonObject(), false);
+    const auto layout = draw(kTile, style, false, kTwoLineLabel, kSquare);
+
+    ASSERT_FALSE(layout.lines.empty());
+    EXPECT_NEAR(layout.text.center().y(), kTile.center().y(), kEpsilon);
+}
+
 TEST(TileLayout, TextWithAnIconOnTheLeftIsLeftAlignedByDefault) {
     // Измерено на One: значок 51×48 в строке 164×50, подпись сразу после значка.
     const auto style = resolveCellStyle(level("iconPosition", QString("left")), QJsonObject(),

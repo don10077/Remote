@@ -309,6 +309,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>%1 · запуск</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>%1 · tiles: %2</source>
+      <translation>%1 · плиток: %2</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/modern/remoteViewInput.cpp" />
       <source>%1 — free</source>
       <translation>%1 — свободна</translation>
@@ -337,11 +342,6 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
       <source>%1 — press “Repeat” or “Skip”.</source>
       <translation>%1 — нажмите «Повторить» или «Пропустить».</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
-      <source>%1 — zones: %2</source>
-      <translation>%1 — зон: %2</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/deviceStatesDialog.cpp" />
@@ -631,6 +631,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>&lt;b&gt;Сравнить&lt;/b&gt;: команды двух устройств рядом; отмеченные можно скопировать из одного в другое.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>&lt;b&gt;Connect the remote (%1) by USB.&lt;/b&gt;</source>
+      <translation>&lt;b&gt;Подключите пульт (%1) по USB.&lt;/b&gt;</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>&lt;b&gt;Create new&lt;/b&gt;: an empty configuration, no remote needed.</source>
       <translation>&lt;b&gt;Создать новую&lt;/b&gt;: пустая конфигурация, пульт не нужен.</translation>
@@ -689,11 +694,6 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/helpContent.cpp" />
       <source>&lt;b&gt;Remote&lt;/b&gt;: the remote's address, the connection check every 10 seconds and how long to wait for a signal when learning, the backups folder.</source>
       <translation>&lt;b&gt;Пульт&lt;/b&gt;: адрес пульта, проверка связи каждые 10 секунд и сколько ждать сигнала при обучении, папка резервных копий.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/mainWindowMenus.cpp" />
-      <source>&lt;b&gt;Remotes with a USB network (%1) connect via USB and show up as a network adapter.&lt;/b&gt;</source>
-      <translation>&lt;b&gt;Пульты с USB-сетью (%1) подключаются по USB и показываются как сетевой адаптер.&lt;/b&gt;</translation>
     </message>
     <message>
       <location filename="../../../app/src/helpContent.cpp" />
@@ -1177,6 +1177,11 @@ The configuration from %1 will be copied into this archive.</source>
       <translation>Все файлы уже в папке.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>All labels</source>
+      <translation>Все надписи</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
       <source>All records</source>
       <translation>Все записи</translation>
@@ -1185,6 +1190,11 @@ The configuration from %1 will be copied into this archive.</source>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>All resources</source>
       <translation>Все ресурсы</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>All screens</source>
+      <translation>Все экраны</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
@@ -1858,11 +1868,6 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Border colour of this tile, like #2a6fdb. Empty: the border common to the screen.</source>
-      <translation>Цвет рамки этой плитки, например #2a6fdb. Пусто: рамка, общая для экрана.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Border:</source>
       <translation>Рамка:</translation>
     </message>
@@ -2097,6 +2102,11 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Cell</source>
+      <translation>Ячейка</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Cell caption</source>
       <translation>Подпись ячейки</translation>
     </message>
@@ -2119,11 +2129,6 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Change button action</source>
       <translation>Изменить действие кнопки</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Change button colour</source>
-      <translation>Изменить цвет кнопки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -2166,6 +2171,11 @@ Add a device?</source>
       <translation>Сменить пульт</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
+      <source>Change setting</source>
+      <translation>Изменить настройку</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowRemote.cpp" />
       <source>Change target remote</source>
       <translation>Смена целевого пульта</translation>
@@ -2194,6 +2204,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Change tile style</source>
       <translation>Изменить оформление плитки</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Changing the Harmony USB driver…</source>
+      <translation>Смена USB-драйвера Harmony…</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -2352,6 +2367,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Choose the model to copy the profile from.</source>
       <translation>Выберите модель, чей файл профиля копируется.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>Choose “Set up WinUSB…” in the connection menu and confirm the Windows prompt. No driver download is needed. The same menu allows rollback if Windows kept the previous driver.</source>
+      <translation>В меню подключения выберите «Настроить WinUSB…» и подтвердите запрос Windows. Скачивать драйвер не нужно. В этом же меню можно вернуть предыдущий драйвер, если Windows его сохранила.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/journalDialog.cpp" />
@@ -2662,6 +2682,11 @@ Add a device?</source>
       <translation>Общая зона плиток</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
+      <source>Common tile look</source>
+      <translation>Общий вид плиток</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/configView.cpp" />
       <source>Compare</source>
       <translation>Сравнить</translation>
@@ -2818,6 +2843,11 @@ Add a device?</source>
       <translation>Настройка пультов Logitech Harmony без программы и облака Logitech.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Connect and enable one Harmony 900, 1000 or 1100 before setting up WinUSB.</source>
+      <translation>Для настройки WinUSB подключите и включите один пульт Harmony 900, 1000 или 1100.</translation>
+    </message>
+    <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>Connect exactly one Harmony HID remote</source>
       <translation>Подключите только один HID-пульт Harmony</translation>
@@ -2831,6 +2861,11 @@ Add a device?</source>
       <location filename="../../../app/src/widgets/welcomePage.cpp" />
       <source>Connect remote</source>
       <translation>Подключить пульт</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/helpContent.cpp" />
+      <source>Connect the remote (%1) by USB. With a network adapter the remote uses %2. The connection status is shown at the top right. Its menu has “Test connection” and the other remote commands.</source>
+      <translation>Подключите пульт (%1) по USB. При подключении через сетевой адаптер пульт использует адрес %2. Состояние подключения видно справа вверху. В меню есть «Проверить соединение» и другие команды пульта.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/configTransferDialog.cpp" />
@@ -3024,6 +3059,7 @@ Add a device?</source>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Copy the folder of the model above and replace its id. An existing profile is not overwritten.</source>
       <translation>Копирует папку модели выше и заменяет её id. Существующий файл профиля не перезаписывается.</translation>
     </message>
@@ -3076,6 +3112,11 @@ Add a device?</source>
       <location filename="../../../app/src/zoneEditing.cpp" />
       <source>Could not back up %1. Nothing was saved.</source>
       <translation>Не удалось создать резервную копию %1. Ничего не сохранено.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Could not change the USB driver (Windows error %1). The previous driver may not be available for rollback.</source>
+      <translation>Не удалось сменить USB-драйвер (ошибка Windows %1). Возможно, Windows не сохранила предыдущий драйвер для отката.</translation>
     </message>
     <message>
       <location filename="../../../app/src/appUpdater.cpp" />
@@ -3364,6 +3405,11 @@ Copy saved: %2</source>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>Create “%1”</source>
       <translation>Создать «%1»</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Creates this model's profile file by copying the folder of the sample selected above. Only needed while the model has no profile of its own: an existing profile is never overwritten.</source>
+      <translation>Создаёт файл профиля этой модели копированием папки образца, выбранного выше. Нужно только пока у модели нет своего профиля: существующий профиль никогда не перезаписывается.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/buttonDialog.cpp" />
@@ -4011,6 +4057,11 @@ Copy saved: %2</source>
       <translation>Включить или перезапустить только сетевой USB-адаптер Harmony. Windows запросит права администратора.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Enable to style all tiles on this screen together. Disable to use the common tile settings.</source>
+      <translation>Включите, чтобы настроить все плитки этого экрана вместе. Выключите, чтобы использовать общее оформление пульта.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowEdit.cpp" />
       <source>Enabled %n disabled command(s) for remote %1. Undo — %2</source>
       <translation>Включено команд для пульта %1: %n. Отменить — %2</translation>
@@ -4226,11 +4277,6 @@ Copy saved: %2</source>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Fill colour of the tiles, like #2a6fdb. Empty: the built-in colour.</source>
       <translation>Цвет заливки плиток, например #2a6fdb. Пусто: встроенный цвет.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen.</source>
-      <translation>Цвет заливки этой кнопки или плитки, например #2a6fdb. Пусто: общий цвет экрана.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
@@ -5345,6 +5391,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Подпись:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Labels</source>
+      <translation>Надписи</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Language</source>
       <translation>Язык</translation>
@@ -5383,6 +5434,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
       <source>Layer %1 has errors, the program would reject these resources: %2</source>
       <translation>В слое «%1» есть ошибки, программа не сможет загрузить эти ресурсы: %2</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Layout</source>
+      <translation>Макет</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/learnWizardDialog.cpp" />
@@ -5529,6 +5585,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/addDeviceDialog.cpp" />
       <source>Logitech database</source>
       <translation>База Logitech</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Look</source>
+      <translation>Вид</translation>
     </message>
     <message>
       <location filename="../../../app/src/labels.cpp" />
@@ -5907,6 +5968,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Новое имя:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>New screen</source>
       <translation>Новый экран</translation>
@@ -5943,6 +6005,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>No</source>
       <translation>Нет</translation>
     </message>
@@ -6347,6 +6410,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Off: the area is common to all screens of the remote.</source>
+      <translation>Выключено: область общая для всех экранов пульта.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Off: the tile area is common to all screens of the remote, and moving it moves the tiles on every screen without an own area. On: the area of this screen only, for example narrower because of side panels.</source>
       <translation>Снят: зона плиток общая для всех экранов пульта, и её перемещение двигает плитки на всех экранах без своей зоны. Установлен: зона только этого экрана, например более узкая из-за боковых панелей.</translation>
     </message>
@@ -6665,6 +6733,11 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Own tile area for this screen</source>
       <translation>Своя зона плиток у этого экрана</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Own tile look on this screen</source>
+      <translation>Свой вид плиток на этом экране</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
@@ -7546,6 +7619,7 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <location filename="../../../app/src/modern/remotePanel.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
       <location filename="../../../app/src/widgets/settingsDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Remote</source>
       <translation>Пульт</translation>
     </message>
@@ -7760,11 +7834,6 @@ The file holds the Hub's answer as it is — device names, models and commands, 
       <translation>Пульт: %1</translation>
     </message>
     <message>
-      <location filename="../../../app/src/helpContent.cpp" />
-      <source>Remotes with a USB network (%1) connect by USB and show up as a network adapter. The program finds the remote at %2 by itself; the state is shown at the top right. Its menu has “Test connection” and the other remote commands.</source>
-      <translation>Пульты с USB-сетью (%1) подключаются по USB и показываются как сетевой адаптер. Программа сама находит пульт по адресу %2; состояние показано в правом верхнем углу. В его меню есть «Проверить соединение» и другие команды пульта.</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Remove</source>
       <translation>Удалить</translation>
@@ -7804,12 +7873,12 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Удалить экран «%1»? Его зоны будут удалены.</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Remove the key from this cell: the value then comes from the screen, the remote, or the default.</source>
       <translation>Убрать ключ из этой ячейки: тогда значение берётся с экрана, с пульта или по умолчанию.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Remove the key from this level: the value then comes from the level above or the default.</source>
       <translation>Убрать ключ с этого уровня: тогда значение берётся с уровня выше или по умолчанию.</translation>
@@ -7959,11 +8028,6 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Сбросить содержимое плитки</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Reset tile style</source>
-      <translation>Сбросить оформление плитки</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneCanvas.cpp" />
       <source>Resize zone</source>
       <translation>Изменить размер зоны</translation>
@@ -7986,6 +8050,11 @@ Their buttons and start steps in this activity, including input switching, will 
       <translation>Ресурсы не обновлены. Продолжают использоваться предыдущие ресурсы.
 
 %1</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Restart Windows to finish changing the USB driver.</source>
+      <translation>Перезапустите Windows, чтобы завершить смену USB-драйвера.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/versionsDialog.cpp" />
@@ -8207,7 +8276,6 @@ The remote was not changed. You can send this file to the developers.</source>
     <message>
       <location filename="../../../app/src/labels.cpp" />
       <location filename="../../../app/src/widgets/configView.cpp" />
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Screen</source>
       <translation>Экран</translation>
     </message>
@@ -8397,6 +8465,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Выбран %1, но подключён %2 (skin %3)</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Selected cell</source>
+      <translation>Выбранная ячейка</translation>
+    </message>
+    <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>Send Play when the activity starts.</source>
       <translation>Отправлять Play при запуске активности.</translation>
@@ -8437,11 +8510,6 @@ The remote was not changed. You can send this file to the developers.</source>
       <translation>Служебные</translation>
     </message>
     <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Service labels</source>
-      <translation>Служебные надписи</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Service labels applied to all screens</source>
       <translation>Служебные надписи применены ко всем экранам</translation>
@@ -8450,6 +8518,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Service labels on all screens</source>
       <translation>Служебные надписи на всех экранах</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>Set up direct USB access using Windows' built-in WinUSB driver? This replaces the current driver. Logitech software may stop detecting the remote. You can change the driver from the connection menu.</source>
+      <translation>Настроить прямое подключение через встроенный в Windows драйвер WinUSB? Он заменит текущий драйвер. Программа Logitech может перестать видеть пульт. Сменить драйвер можно в меню подключения.</translation>
     </message>
     <message>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
@@ -8465,6 +8538,11 @@ The remote was not changed. You can send this file to the developers.</source>
       <location filename="../../../app/src/mainWindowMenus.cpp" />
       <source>Set up USB connection…</source>
       <translation>Настроить связь по USB…</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>Set up WinUSB…</source>
+      <translation>Настроить WinUSB…</translation>
     </message>
     <message>
       <location filename="../../../core/src/propertyCatalog.cpp" />
@@ -8904,6 +8982,11 @@ Translate the strings and restart the program — the language will appear in th
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Text and paging</source>
+      <translation>Текст и листание</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Text colour:</source>
       <translation>Цвет надписей:</translation>
@@ -8912,11 +8995,6 @@ Translate the strings and restart the program — the language will appear in th
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Text size %1 for %2</source>
       <translation>Размер текста %1 для %2</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Text size in pixels for this cell.</source>
-      <translation>Размер текста в пикселях для этой ячейки.</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -9207,6 +9285,11 @@ Checked: %1
       <translation>Подключённый пульт определяется сам; в файле записано, с какого пульта он снят.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/mainWindowMenus.cpp" />
+      <source>The connection status is shown at the top right.&lt;br&gt;&lt;br&gt;&lt;b&gt;Windows:&lt;/b&gt; choose “Set up WinUSB…” in the connection menu. No download is needed. The legacy network driver uses %1.&lt;br&gt;&lt;br&gt;&lt;b&gt;Linux:&lt;/b&gt; the remote waits for an address via DHCP. Press “Set up USB” once (administrator password needed), then reconnect the remote.&lt;br&gt;&lt;br&gt;After connecting wait a few seconds: the remote is not ready immediately. Before any write the program saves a backup of the remote's current configuration to the folder “%2”.</source>
+      <translation>Состояние подключения видно справа вверху.&lt;br&gt;&lt;br&gt;&lt;b&gt;Windows:&lt;/b&gt; выберите «Настроить WinUSB…» в меню подключения. Скачивать драйвер не нужно. Старый сетевой драйвер использует адрес %1.&lt;br&gt;&lt;br&gt;&lt;b&gt;Linux:&lt;/b&gt; пульт ждёт адрес по DHCP. Один раз нажмите «Настроить USB» (понадобится пароль администратора) и переподключите пульт.&lt;br&gt;&lt;br&gt;После подключения подождите несколько секунд: пульт готов не сразу. Перед любой записью программа сама сохраняет резервную копию текущей конфигурации пульта в папку «%2».</translation>
+    </message>
+    <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>The container is architecture %1, while the remote reads %2 configurations</source>
       <translation>Контейнер архитектуры %1, а пульт читает конфигурации архитектуры %2</translation>
@@ -9235,6 +9318,11 @@ Checked: %1
       <location filename="../../../app/src/widgets/newConfigDialog.cpp" />
       <source>The copy must use a different file from the base.</source>
       <translation>Файл копии должен отличаться от исходного.</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the data connection ended after %1 of %2 bytes</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../core/src/ir/irEncode.cpp" />
@@ -9769,11 +9857,6 @@ They will not be sent to the remote either. When the device is made active again
       <translation>текст профиля не является JSON</translation>
     </message>
     <message>
-      <location filename="../../../app/src/mainWindowMenus.cpp" />
-      <source>The program finds the remote at %1 by itself — the state is shown at the top right.&lt;br&gt;&lt;br&gt;&lt;b&gt;Windows:&lt;/b&gt; you need the driver from Logitech Harmony Remote Software 7.8 (Logitech's servers are closed, the installer is available in archives, e.g. on archive.org). You don't need to run the Logitech program itself.&lt;br&gt;&lt;br&gt;&lt;b&gt;Linux:&lt;/b&gt; the remote waits for an address via DHCP. Press “Set up USB” once (administrator password needed), then reconnect the remote.&lt;br&gt;&lt;br&gt;After connecting wait a few seconds: the remote is not ready immediately. Before any write the program saves a backup of the remote's current configuration to the folder “%2”.</source>
-      <translation>Программа находит пульт по адресу %1 сама — состояние видно справа вверху.&lt;br&gt;&lt;br&gt;&lt;b&gt;Windows:&lt;/b&gt; нужен драйвер из Logitech Harmony Remote Software 7.8 (серверы Logitech закрыты, установщик есть в архивах, например на archive.org). Саму программу Logitech запускать не нужно.&lt;br&gt;&lt;br&gt;&lt;b&gt;Linux:&lt;/b&gt; пульт ждёт адрес по DHCP. Один раз нажмите «Настроить USB» (понадобится пароль администратора) и переподключите пульт.&lt;br&gt;&lt;br&gt;После подключения подождите несколько секунд: пульт готов не сразу. Перед любой записью программа сама сохраняет резервную копию текущей конфигурации пульта в папку «%2».</translation>
-    </message>
-    <message>
       <location filename="../../../app/src/widgets/disclaimerDialog.cpp" />
       <source>The program is provided “as is”, without any warranty, under the GNU General Public License version 3. The authors are not liable for any damage to remotes, devices or data, or for any other loss resulting from its use.</source>
       <translation>Программа распространяется «как есть», без каких-либо гарантий, по лицензии GNU General Public License версии 3. Авторы не несут ответственности за повреждение пультов, устройств или данных и за любые другие потери от её использования.</translation>
@@ -9948,6 +10031,21 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
       <source>The remote chooses its built-in icon from the device type.</source>
       <translation>Пульт выбирает встроенный значок по типу устройства.</translation>
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote closed the connection at the FTP greeting</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote closed the connection while answering «%1»</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
+      <location filename="../../../transport/src/remoteServices.cpp" />
+      <source>the remote closed the connection while reporting the transfer end</source>
+      <translation type="unfinished" />
     </message>
     <message>
       <location filename="../../../transport/src/remoteServices.cpp" />
@@ -10574,6 +10672,11 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Этой клавиши нет у целевой модели. Снимите назначение или перенесите его на другую клавишу.</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorRemoteFile.cpp" />
+      <source>This model already has its own profile file; copying a sample does not overwrite it.</source>
+      <translation type="unfinished" />
+    </message>
+    <message>
       <location filename="../../../transport/src/concordTransfer.cpp" />
       <source>This model cannot be backed up; explicit write-without-backup consent is required</source>
       <translation>Нельзя считать резервную копию этой модели; требуется явное подтверждение записи без копии</translation>
@@ -10616,6 +10719,11 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../app/src/widgets/remoteProfileDialog.cpp" />
       <source>This remote model is unknown.</source>
       <translation>Модель этого пульта неизвестна.</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>This screen</source>
+      <translation>Этот экран</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
@@ -10675,14 +10783,14 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Зазор плиток:</translation>
     </message>
     <message>
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
+      <source>Tile look</source>
+      <translation>Вид плиток</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
       <source>Tile picture:</source>
       <translation>Картинка плитки:</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Tile style</source>
-      <translation>Стиль плитки</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10701,8 +10809,8 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
-      <source>Creates this model's profile file by copying the folder of the sample selected above. Only needed while the model has no profile of its own: an existing profile is never overwritten.</source>
-      <translation>Создаёт файл профиля этой модели копированием папки образца, выбранного выше. Нужно только пока у модели нет своего профиля: существующий профиль никогда не перезаписывается.</translation>
+      <source>Tiles of this screen</source>
+      <translation>Плитки этого экрана</translation>
     </message>
     <message>
       <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
@@ -10946,11 +11054,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/configDocumentAdd.cpp" />
       <source>unknown activity type “%1”</source>
       <translation>неизвестный тип активности «%1»</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/widgets/zoneEditorProperties.cpp" />
-      <source>Unknown colour. Use a name or #rrggbb.</source>
-      <translation>Неизвестный цвет. Используйте название или #rrggbb.</translation>
     </message>
     <message>
       <location filename="../../../transport/src/harmonyHidReader.cpp" />
@@ -11364,6 +11467,16 @@ They will not be sent to the remote either. When the device is made active again
       <translation>Windows сообщает о проблеме USB-устройства Harmony (код %1).</translation>
     </message>
     <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>WinUSB is active. Restore the previous driver if Windows has kept it?</source>
+      <translation>Сейчас используется WinUSB. Вернуть предыдущий драйвер, если Windows его сохранила?</translation>
+    </message>
+    <message>
+      <location filename="../../../app/src/windowsUsbConnection.cpp" />
+      <source>WinUSB is installed, but the remote is not responding.</source>
+      <translation>WinUSB установлен, но пульт не отвечает.</translation>
+    </message>
+    <message>
       <location filename="../../../app/src/widgets/zoneEditorScreens.cpp" />
       <source>Without a background picture the screen keeps the default header and footer: the title, page, clock and battery are always drawn there.</source>
       <translation>Без фонового рисунка экран сохраняет обычный верх и низ: заголовок, страница, часы и батарея рисуются там всегда.</translation>
@@ -11473,6 +11586,7 @@ They will not be sent to the remote either. When the device is made active again
     </message>
     <message>
       <location filename="../../../app/src/widgets/propertiesDialog.cpp" />
+      <location filename="../../../app/src/widgets/zoneEditorDialog.cpp" />
       <source>Yes</source>
       <translation>Да</translation>
     </message>
@@ -11480,11 +11594,6 @@ They will not be sent to the remote either. When the device is made active again
       <location filename="../../../core/src/propertyCatalog.cpp" />
       <source>You keep this device switched on; activities do not touch its power.</source>
       <translation>Устройство всегда включено; активности не трогают его питание.</translation>
-    </message>
-    <message>
-      <location filename="../../../app/src/helpContent.cpp" />
-      <source>You need the USB driver from Logitech Harmony Remote Software 7.8. Logitech's servers are closed; the installer is available in archives, for example on archive.org. You don't need to run the Logitech program itself.</source>
-      <translation>Нужен USB-драйвер из Logitech Harmony Remote Software 7.8. Серверы Logitech закрыты; установщик есть в архивах, например на archive.org. Саму программу Logitech запускать не нужно.</translation>
     </message>
     <message>
       <location filename="../../../core/src/formats/zipArchive.cpp" />

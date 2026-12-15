@@ -5,6 +5,8 @@
 
 #include "harmony/transport/remoteServices.h"
 
+#include "harmony/transport/usbnet.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -532,7 +534,9 @@ Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_v
         }
         auto reply = ftpReply(c, deadline);
         if (!reply) {
-            return std::unexpected(std::move(reply.error()));
+            return std::unexpected(makeError(ErrorCode::Io,
+                                             "the remote closed the connection while answering «%1»",
+                                             {std::string(text)}));
         }
         const int code = ftpCode(*reply);
         const bool good = std::ranges::find(ok, code) != ok.end();
@@ -545,7 +549,7 @@ Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_v
 
     auto greeting = ftpReply(c, deadline);
     if (!greeting) {
-        return std::unexpected(std::move(greeting.error()));
+        return std::unexpected(makeError(ErrorCode::Io, "the remote closed the connection at the FTP greeting"));
     }
     if (ftpCode(*greeting) != 220) {
         return makeError(ErrorCode::Remote, "the remote did not greet on FTP: %1", {*greeting});
@@ -580,9 +584,14 @@ Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_v
         return std::unexpected(std::move(sizeReply.error()));
     }
     std::uint64_t size = 0;
-    for (const auto ch : *sizeReply) {
-        if (ch >= '0' && ch <= '9') {
-            size = size * 10 + static_cast<unsigned>(ch - '0');
+    // В ответе «213 123» код и число разделены пробелом; считаем только то,
+    // что стоит после первого пробела, иначе код 213 слипается с размером.
+    const auto space = sizeReply->find(' ');
+    if (space != std::string::npos) {
+        for (const auto ch : sizeReply->substr(space + 1)) {
+            if (ch >= '0' && ch <= '9') {
+                size = size * 10 + static_cast<unsigned>(ch - '0');
+            }
         }
     }
     auto pasv = command("PASV", {227});
@@ -609,14 +618,20 @@ Result<std::string> downloadRemoteFileFtp(const std::string& host, std::string_v
             const auto want = static_cast<std::size_t>(std::min<std::uint64_t>(64U * 1024U, size - body.size()));
             auto chunk = (*data)->receive(want, timeout);
             if (!chunk) {
-                return std::unexpected(std::move(chunk.error()));
+                return std::unexpected(makeError(ErrorCode::Io,
+                                                 "the data connection ended after %1 of %2 bytes",
+                                                 {std::to_string(body.size()), std::to_string(size)}));
             }
             body.append(chunk->begin(), chunk->end());
         }
     } // выход из области закрывает соединение данных — сигнал конца передачи
     // Конец передачи сервер сообщает сам: 226 «transfer complete» на управляющем канале.
     auto finish = ftpReply(c, deadline);
-    if (!finish || (ftpCode(*finish) != 226 && ftpCode(*finish) != 250)) {
+    if (!finish) {
+        return std::unexpected(makeError(ErrorCode::Io,
+                                         "the remote closed the connection while reporting the transfer end"));
+    }
+    if (ftpCode(*finish) != 226 && ftpCode(*finish) != 250) {
         return makeError(ErrorCode::Remote, "the remote did not confirm the transfer end");
     }
     return body;
@@ -638,7 +653,9 @@ Result<void> uploadRemoteFileFtp(const std::string& host, std::string_view path,
         }
         auto reply = ftpReply(c, deadline);
         if (!reply) {
-            return std::unexpected(std::move(reply.error()));
+            return std::unexpected(makeError(ErrorCode::Io,
+                                             "the remote closed the connection while answering «%1»",
+                                             {std::string(text)}));
         }
         const int code = ftpCode(*reply);
         const bool good = std::ranges::find(ok, code) != ok.end();
@@ -651,7 +668,7 @@ Result<void> uploadRemoteFileFtp(const std::string& host, std::string_view path,
 
     auto greeting = ftpReply(c, deadline);
     if (!greeting) {
-        return std::unexpected(std::move(greeting.error()));
+        return std::unexpected(makeError(ErrorCode::Io, "the remote closed the connection at the FTP greeting"));
     }
     if (ftpCode(*greeting) != 220) {
         return makeError(ErrorCode::Remote, "the remote did not greet on FTP: %1", {*greeting});
@@ -702,7 +719,11 @@ Result<void> uploadRemoteFileFtp(const std::string& host, std::string_view path,
     } // выход из области закрывает соединение данных — сигнал конца передачи
 
     auto finish = ftpReply(c, deadline);
-    if (!finish || (ftpCode(*finish) != 226 && ftpCode(*finish) != 250)) {
+    if (!finish) {
+        return std::unexpected(makeError(ErrorCode::Io,
+                                         "the remote closed the connection while reporting the transfer end"));
+    }
+    if (ftpCode(*finish) != 226 && ftpCode(*finish) != 250) {
         return makeError(ErrorCode::Remote, "the remote did not confirm the transfer end");
     }
     return {};
@@ -782,6 +803,23 @@ Result<std::string> runRemoteShell(const std::string& host, std::string_view com
 
 Result<std::string> readRemoteLog(const std::string& host, const ChannelFactory& factory) {
     return runRemoteShell(host, "sloginfo", std::chrono::seconds(30), factory);
+}
+
+Result<void> resetRemote(const std::string& host, const ChannelFactory& factory) {
+    auto channel = open(factory, host, usbnet::kPort);
+    if (!channel) {
+        return std::unexpected(std::move(channel.error()));
+    }
+    auto bytes = usbnet::encode(usbnet::Packet{.command = usbnet::Command::ZReset, .request = true,
+                                               .status = 0, .params = {}, .lengthCodes = {}});
+    if (!bytes) {
+        return std::unexpected(std::move(bytes.error()));
+    }
+    if (auto sent = (*channel)->send(*bytes); !sent) {
+        return std::unexpected(std::move(sent.error()));
+    }
+    // Ответа на ZReset может и не быть: пульт уходит в перезапуск сразу.
+    return {};
 }
 
 } // namespace harmony::transport

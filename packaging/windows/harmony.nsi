@@ -71,6 +71,8 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "Harmony"
 
 LangString SecProgram ${LANG_ENGLISH} "Harmony"
 LangString SecProgram ${LANG_RUSSIAN} "Harmony"
+LangString UsbOffer ${LANG_ENGLISH} "Set up WinUSB for the connected Harmony remote? This replaces its current driver. Logitech software may stop detecting the remote."
+LangString UsbFailed ${LANG_ENGLISH} "WinUSB setup failed. You can retry from the connection menu in Harmony."
 LangString SecDesktop ${LANG_ENGLISH} "Desktop shortcut"
 LangString UpdateCloseFailed ${LANG_ENGLISH} "Harmony did not close in time. Close it and run the installer again."
 LangString Need64Bit  ${LANG_ENGLISH} "Harmony requires 64-bit Windows."
@@ -106,6 +108,21 @@ Section "!$(SecProgram)" SecMain
 
     SetOutPath "$INSTDIR"
     File /r "${SRCDIR}\*.*"
+    ; Не меняем привязку при фоновом обновлении и тихой установке.
+    ${If} $UpdatePid == ""
+    ${AndIfNot} ${Silent}
+        ClearErrors
+        ExecWait '"$INSTDIR\harmony-usb.exe" --setup "$(UsbOffer)"' $1
+        ${If} ${Errors}
+            MessageBox MB_ICONEXCLAMATION "$(UsbFailed)"
+        ${ElseIf} $1 == 3010
+            SetRebootFlag true
+        ${ElseIf} $1 == 1223
+            WriteRegDWORD HKCU "Software\Harmony\USB" "SkipOffer" 1
+        ${ElseIf} $1 != 0
+            MessageBox MB_ICONEXCLAMATION "$(UsbFailed) ($1)"
+        ${EndIf}
+    ${EndIf}
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
     CreateShortcut "$SMPROGRAMS\Harmony.lnk" "$INSTDIR\harmony.exe"

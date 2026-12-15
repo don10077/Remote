@@ -199,8 +199,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     probeTimer->setInterval(10'000);
     connect(probeTimer, &QTimer::timeout, this, [this] {
         // Проверку можно выключить в настройках (например, пульт подключают редко).
-          if (settings::autoProbe() && isActiveWindow() && !remote_->busy()) {
-            remote_->probe();
+        if (settings::autoProbe() && isActiveWindow() && !remote_->busy()) {
+            probeWithDriverSetup();
         }
     });
     probeTimer->start();
@@ -211,7 +211,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     autosaveTimer->start();
     QTimer::singleShot(500, this, [this] {
         if (settings::autoProbe()) {
-            remote_->probe();
+            probeWithDriverSetup();
         }
     });
 

@@ -34,7 +34,7 @@ endif()
 # WinUSB и сетевого драйвера USBLAN нет. Без libusb собирается только TCP-путь.
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_check_modules(TRANSPORT_LIBUSB IMPORTED_TARGET libusb-1.0)
+    pkg_check_modules(TRANSPORT_LIBUSB IMPORTED_TARGET GLOBAL libusb-1.0)
 endif()
 if(TRANSPORT_LIBUSB_FOUND)
     target_compile_definitions(harmony_transport PRIVATE HARMONY_HAVE_USBNET_LINK=1)

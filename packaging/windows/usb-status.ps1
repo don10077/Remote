@@ -17,6 +17,8 @@ try {
         } elseif ($device.ConfigManagerErrorCode -ne 0) {
             $result.state = 'device-error'
             $result.detail = [string]$device.ConfigManagerErrorCode
+        } elseif ($device.Service -eq 'WinUSB') {
+            $result.state = 'direct'
         } elseif (-not $adapter) {
             $result.state = 'driver-missing'
         } else {

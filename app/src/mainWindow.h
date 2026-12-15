@@ -389,6 +389,8 @@ private:
      * @return true — можно начинать сейчас.
      */
     bool remoteReady(const std::function<void()>& retry);
+    /// @param manual Явный запрос настройки WinUSB из меню подключения.
+    void probeWithDriverSetup(bool manual = false);
 
     /**
      * @brief Окно прогресса операции с пультом.

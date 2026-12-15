@@ -14,6 +14,7 @@ TEST(WindowsUsbConnection, DistinguishesHardwareDriverAdapterAndAddressFailures)
     EXPECT_EQ(parseStatus(R"({"state":"no-address"})").state, State::NoAddress);
     EXPECT_EQ(parseStatus(R"({"state":"multiple"})").state, State::Multiple);
     EXPECT_EQ(parseStatus("invalid").state, State::Unknown);
+    EXPECT_EQ(parseStatus(R"({"state":"direct"})").state, State::Direct);
     const auto status = parseStatus(R"({"state":"ready","adapter":"Ethernet 2","address":"169.254.1.1","deviceId":"USB-ID"})");
     EXPECT_EQ(status.state, State::Ready);
     EXPECT_TRUE(describe(status).contains("Ethernet 2"));
@@ -40,6 +41,20 @@ QByteArray runScript(const QString& name, const QString& fixture, int& code) {
     }
     code = process.exitCode();
     return process.readAllStandardOutput();
+}
+
+TEST(WindowsUsbConnection, DirectUsbDoesNotNeedNetworkAdapter) {
+    const QString fixture = QString::fromLatin1(R"(
+function Get-CimInstance {
+    param([string]$ClassName)
+    if ($ClassName -eq 'Win32_PnPEntity') {
+        [pscustomobject]@{PNPDeviceID='USB\VID_046D&PID_C11F\TEST';ConfigManagerErrorCode=0;Service='WinUSB'}
+    }
+})");
+    int code = -1;
+    const auto status = parseStatus(runScript("usb-status.ps1", fixture, code));
+    EXPECT_EQ(code, 0);
+    EXPECT_EQ(status.state, State::Direct);
 }
 
 TEST(WindowsUsbConnection, ActualDiagnosticScriptFindsDisabledAndReadyAdapters) {

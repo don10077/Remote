@@ -139,15 +139,14 @@ QString HelpText::start() {
 }
 
 QString HelpText::connect() {
-    return para(tr("Remotes with a USB network (%1) connect by USB and show up as a network adapter. "
-                   "The program finds the remote at %2 by itself; the state is shown at the top right. "
+    return para(tr("Connect the remote (%1) by USB. With a network adapter the remote uses %2. "
+                   "The connection status is shown at the top right. "
                    "Its menu has “Test connection” and the other remote commands.")
                     .arg(labels::modelListForLink(LinkKind::UsbNet),
                          QString::fromLatin1(transport::kDefaultRemoteHost))) +
            heading(tr("Windows")) +
-           para(tr("You need the USB driver from Logitech Harmony Remote Software 7.8. Logitech's servers "
-                   "are closed; the installer is available in archives, for example on archive.org. You "
-                   "don't need to run the Logitech program itself.")) +
+           para(tr("Choose “Set up WinUSB…” in the connection menu and confirm the Windows prompt. "
+                   "No driver download is needed. The same menu allows rollback if Windows kept the previous driver.")) +
            heading(tr("Linux")) +
            para(tr("The remote waits for an address via DHCP. Choose “Set up USB connection…” once (the "
                    "administrator password is needed), then reconnect the remote. The setup needs dnsmasq, "

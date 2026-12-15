@@ -7,7 +7,7 @@ class QWidget;
 
 namespace harmony::app::windowsUsb {
 /// Состояние USBLAN пультов с USB-сетью независимо от выбранного профиля и TCP.
-enum class State { Absent, DriverMissing, Disabled, NoAddress, Ready, DeviceError, Multiple, Unknown };
+enum class State { Absent, Direct, DriverMissing, Disabled, NoAddress, Ready, DeviceError, Multiple, Unknown };
 struct Status {
     State state = State::Unknown;
     QString deviceId;
@@ -22,6 +22,9 @@ bool available();
 Status parseStatus(const QByteArray& json);
 /// @brief Читает PnP и параметры адаптера. Вызывать в рабочем потоке: ожидание до 8 секунд.
 Status inspect();
+/// @param parent Владелец диалогов. @param manual Разрешить повторную настройку и откат.
+/// @param done Проверка связи после настройки. @return Запущена смена драйвера.
+bool setupDriver(QWidget* parent, bool manual, std::function<void()> done);
 /// @param status Полученное состояние оборудования.
 /// @return Сообщение для интерфейса и журнала, включая имя адаптера и IP при наличии.
 QString describe(const Status& status);

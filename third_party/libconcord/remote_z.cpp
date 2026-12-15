@@ -27,6 +27,7 @@
 #include "usblan.h"
 #include "protocol_z.h"
 #include "z_hid_packet.h"
+#include "cre4a_finish_reply.h"
 #include "remote_z_learn/single.h"
 #include "remote_z_learn/start.h"
 #include "remote_z_learn/stop.h"
@@ -1742,46 +1743,19 @@ int CRemoteZ_HID::UpdateConfig(const uint32_t len, const uint8_t *wr,
     debug("FINISH_UPDATE");
     cmd[0] = 0x01;
     cmd[1] = 0x04;
-    /*
-     * OK, this is a bit weird. We will eventually get a response to the
-     * FINISH_UPDATE, but first we get an "empty" ack, do another funky-ack
-     * exchange, and then we'll get the real response to this FINISH_UPDATE.
-     */
-    if ((err = TCPSendAndCheck(COMMAND_FINISH_UPDATE, 2, cmd, true))) {
+    // Experimental: retain the first complete reply (observed on C-RE4A firmware 2.5).
+    if ((err = TCP_Write(TYPE_REQUEST, COMMAND_FINISH_UPDATE, 2, cmd))) return err;
+    if ((err = TCP_Read(status, rlen, rsp, true))) return err;
+    cb(LC_CB_STAGE_FINALIZE_UPDATE, cb_count++, 4, 6,
+       LC_CB_COUNTER_TYPE_STEPS, cb_arg, NULL);
+    err = cre4a_wait_finish_reply(rsp, rlen,
+        [&](bool acceptEmpty) { return TCP_Read(status, rlen, rsp, acceptEmpty); },
+        [&]() { return TCP_Ack(false, false); });
+    if (err) {
+        debug("FINISH_UPDATE rejected or incomplete: %d", err);
         return err;
     }
-    cb(LC_CB_STAGE_FINALIZE_UPDATE, cb_count++, 4, 6, LC_CB_COUNTER_TYPE_STEPS,
-       cb_arg, NULL);
-
-    /* Funky ACK exchange */
-    debug("FUNKY-ACK");
-    if ((err = TCP_Ack(false, false))) {
-        debug("Failed to send funky-ack");
-        return LC_ERROR_WRITE;
-    }
-
-    /* Read their empty ack */
-    if ((err = TCP_Read(status, rlen, rsp, true))) {
-        debug("Failed to read from remote");
-        return LC_ERROR_READ;
-    }
-    if (rsp[0] != TYPE_TCP_ACK) {
-        debug("Failed to read ack");
-        return LC_ERROR;
-    }
-
-    /* And then we should have the response we want. */
-    if ((err = TCP_Read(status, rlen, rsp))) {
-        debug("Failed to read from remote");
-        return LC_ERROR_READ;
-    }
-
-    /* make sure we got an ack */
-    if (rsp[0] != TYPE_TCP_ACK || rsp[3] != TYPE_RESPONSE ||
-        rsp[4] != COMMAND_FINISH_UPDATE) {
-        debug("Failed to read finish-update ack");
-        return LC_ERROR;
-    }
+    debug("FINISH_UPDATE complete response accepted");
     cb(LC_CB_STAGE_FINALIZE_UPDATE, cb_count++, 5, 6, LC_CB_COUNTER_TYPE_STEPS,
        cb_arg, NULL);
 

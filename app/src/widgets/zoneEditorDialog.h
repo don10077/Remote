@@ -103,15 +103,17 @@ public:
     };
 
     /**
-     * @brief Записать набор правок регионов одной записью файла (UI6 п. 5).
+     * @brief Применить набор точечных правок к черновику модели (UI6 п. 5, отложенная запись).
      *
      * Применяется командами истории `RegionCommand`: redo — правки `after`, undo — `before`.
-     * Правки ложатся на файл подряд (`zoneEditing::patchValue`), модель перечитывается.
+     * Файл не пишется: правки ложатся в память (`remote_` либо экран слоя), попадают в
+     * отложенные правки `pending_` и пишутся в `profile.json` при «Сохранить изменения»
+     * (вместе с правками зон). Значение, совпадающее с файлом, из `pending_`
+     * убирается, поэтому отмена всей команды не делает модель «грязной».
      * @param screenId Экран внутри `profile.json`; пусто — от корня (уровень пульта).
      * @param changes Правки по порядку.
-     * @param target Слой (Layer::key), который показать после записи; пусто — текущий.
      */
-    void applyRegionChanges(const QString& screenId, const QList<RegionChange>& changes, const QString& target);
+    void applyRegionChanges(const QString& screenId, const QList<RegionChange>& changes);
 
 signals:
     /// Файлы ресурсов записаны: их нужно перечитать.
@@ -141,7 +143,9 @@ private:
     enum class Align { Left, Right, Top, Bottom, CentreX, CentreY, Width, Height };
 
     /// Одно поле содержимого плитки (`V6c`): значение, подпись источника и кнопка «Сбросить».
+    enum class TileLevel { Zone, Screen, Remote };
     struct ContentField {
+        TileLevel level = TileLevel::Zone;
         QString key;                       ///< ключ схемы: content, iconPosition, iconSize, textLines, textAlign, textSize
         QComboBox* box = nullptr;          ///< список значений; пусто — число
         QDoubleSpinBox* number = nullptr;  ///< `iconSize`: доля меньшей стороны плитки
@@ -151,9 +155,6 @@ private:
         QWidget* row = nullptr;            ///< строка формы: прячется, когда выбрана не экранная ячейка
         bool anyScreenCell = false;        ///< видно и у подписи, а не только у плитки (`textSize`)
     };
-
-    /// Уровень группы «Плитки» (UI7, правило Р2): на какой уровень каскада пишет поле.
-    enum class TileLevel { Zone, Screen, Remote };
 
     /// Поле группы «Плитки» (UI7): поле значения (строка или список `imageFit`), подпись
     /// «откуда значение» и «Сбросить»; уровень задаёт вкладка.
@@ -206,10 +207,11 @@ private:
     [[nodiscard]] QList<zoneEditing::Issue> issuesOf(const Layer& layer) const;
     /// Строки зон для записи: неизменённые зоны — исходным текстом.
     [[nodiscard]] static QList<QByteArray> linesOf(const Layer& layer);
+    /// Есть несохранённые правки: изменённые слои зон или отложенные правки полей (`pending_`).
     [[nodiscard]] bool isDirty() const;
 
     void showLayer(int index, bool keepView = false);
-    /// Перерисовать подложку холста реальным видом экрана с несохранёнными правками зон.
+    /// Перерисовать подложку холста реальным видом экрана с несохранёнными правками зон и полей.
     void updateScreenBackdrop();
     void refreshAll();
     void refreshList();
@@ -277,24 +279,16 @@ private:
     void applyRadius(double value);
     /// Применить роль подложки `ScreenPanel` (band, oval, side) из списка.
     void applyPanelRole(int index);
-    /// Записать поле выбранной кнопки или плитки: заливка, рамка, цвет текста, картинка.
-    /// Пустое поле убирает ключ, значение снова приходит по каскаду (`V6g`).
-    void applyZoneField(const QString& key, QLineEdit* input);
-    /// Поля содержимого плитки (`V6c`): значение пишется в ячейку выбранного списка или числа.
-    void applyContentField(const QString& key);
-    /// «Сбросить» поле содержимого плитки: удалить ключ из ячейки, значение снова по каскаду.
-    void resetContentField(const QString& key);
-    /// Показать значение поля и уровень, откуда оно взято (ячейка, экран, пульт, дефолт).
+    /// Применить или сбросить поле на том уровне, где оно показано.
+    void applyContentField(const ContentField& field, bool reset = false);
+    /// Обновить общие параметры плиток и отдельные поля надписей.
     void refreshContentFields(const QJsonObject& zone);
-    /// Поле содержимого плитки по ключу схемы; nullptr — такого поля нет.
-    const ContentField* fieldFor(const QString& key) const;
     /// Строки группы «Плитки» (UI7) в форму `form`: «заливка/рамка/подпись/картинка/вписать
     /// картинку» с подписями источников и «Сбросить». Имена виджетов — `prefix` + ключ;
     /// уровень записи задаёт вкладка (правило Р2); строки добавляются в `fields`.
     void addTileStyleRows(QFormLayout* form, const QString& prefix, TileLevel level,
                           QList<TileStyleField>& fields);
-    /// Записать слово (`imageFit`, `label` ячейки) в выбранную ячейку слоя «Зоны» (UI7);
-    /// `imageFit` проверяется по списку значений схемы.
+    /// Подпись плитки или цвет боковой надписи.
     void applyZoneWord(const QString& key, const QString& value);
     /// Заполнить поля трёх групп «Плитки» и подписи источников (UI7): зовётся из refreshAll().
     void refreshTileStyles();
@@ -305,35 +299,55 @@ private:
     bool save();
     /// Обновить вкладку «Экраны»: список экранов модели и параметры открытого экрана.
     void refreshScreens();
+    /// Показать раздел вкладки «Экраны» (0 — Макет, 1 — Вид, 2 — Надписи, 3 — Плитки, 4 — Ячейка).
+    void showScreenSection(int index);
+    /// Кнопка раздела «Ячейка» видна, только пока на экране выделена ячейка; пропавший раздел закрывается.
+    void updateScreenSections();
+    /// У открытого экрана есть свои ключи вида плиток (`cell`: заливка, рамка, текст, картинка).
+    [[nodiscard]] bool hasOwnTileStyle() const;
+    /// Все ключи оформления, которые сбрасываются при переходе к общему виду.
+    QStringList tileStyleKeys() const;
+    /// Флажок «свой вид плиток на этом экране»: снятие убирает ключи `cell` экрана одной отменяемой записью.
+    void toggleOwnTiles(bool on);
+    /// Показать рядом нужные поля вида плиток и шапки/подвала: свои у экрана или общие пульта.
+    void refreshScopeGroups();
     /// Правка текста profile.json: текущий текст (в текущей схеме) → новый; nullopt — структура не распознана.
     using TextChange = std::function<std::optional<QByteArray>(const QByteArray&)>;
     /**
-     * @brief Сразу изменить profile.json и перечитать модель.
+     * @brief Записать структуру profile.json и перечитать модель (создание/удаление экрана).
      *
      * Несохранённые правки зон — сначала вопрос (сохранить, отбросить, отмена). Правка
      * применяется к тексту файла на диске в текущей схеме (remoteResources::currentSchema),
      * поэтому внешние изменения не теряются, а файл старой схемы записывается в новой.
+     * Отложенные правки полей (`pending_`) ложатся в текст перед структурной правкой
+     * и записываются вместе с ней: перечитывание модели после записи их не потеряет.
      * @param change Правка текста.
      * @param target Слой (Layer::key), который показать после перезагрузки; пусто — корпус.
      * @param keepDrafts Вернуть черновик нового экрана после перезагрузки.
-     * @param keepHistory Не очищать историю правок (записи регионов, UI6 п. 5).
+     * @param keepHistory Не очищать историю правок.
      * @return false — отменено или ошибка (показана).
      */
     bool modifyRemote(const TextChange& change, QString target, bool keepDrafts = true, bool keepHistory = false);
-    /**
-     * @brief Сразу записать одно значение profile.json (zoneEditing::patchValue).
-     * @param screenId Экран, внутри которого путь; пусто — от корня файла.
-     * @param keys Путь ключей, например `{"tiles", "color"}`.
-     * @param value Новое значение; `QJsonValue::Undefined` — удалить ключ.
-     * @param target Слой, который показать после перезагрузки.
-     * @return false — запись не удалась или отменена (ошибка показана).
-     */
-    bool writeField(const QString& screenId, const QStringList& keys, const QJsonValue& value, QString target);
-    /// Набор правок регионов подряд одним `modifyRemote`; false — отменено или ошибка.
-    bool writeRegionChanges(const QString& screenId, const QList<RegionChange>& changes, const QString& target);
-    /// Значение поля пульта: сразу в файл.
+    /// Отложенная точечная правка profile.json: экран (пусто — уровень пульта), путь ключей, значение.
+    struct PendingEdit {
+        QString screenId;
+        QStringList keys;
+        QJsonValue value; ///< `Undefined` — удалить ключ
+    };
+    /// Ключ строки `pending_`: правки разных путей не смешиваются, повторная запись заменяет прежнюю.
+    [[nodiscard]] static QString pendingKey(const QString& screenId, const QStringList& keys) {
+        QString key = screenId;
+        for (const QString& part : keys) {
+            key += QLatin1Char('\x1f');
+            key += part;
+        }
+        return key;
+    }
+    /// Значение пути ключей так, как его записал файл (для решения «править или убрать из pending_»).
+    [[nodiscard]] QJsonValue originalValueFor(const QString& screenId, const QStringList& keys) const;
+    /// Значение поля пульта: отложенная правка (в файл — при «Сохранить изменения»), отменяемая.
     void setRemoteField(const QStringList& keys, const QJsonValue& value);
-    /// Значение поля открытого экрана: у черновика — в памяти, иначе сразу в файл.
+    /// Значение поля открытого экрана: отложенная правка (у черновика — только в памяти), отменяемая.
     void setScreenField(const QStringList& keys, const QJsonValue& value);
     /**
      * @brief Правка поля региона пульта `display.regions.<band>` одной отменяемой записью (UI6).
@@ -497,6 +511,17 @@ private:
     QList<ServiceControls> serviceControls_; ///< служебные надписи: заголовок, номер страницы, часы, батарея
     QLabel* screenHint_ = nullptr;              ///< что из оформления экрана перекрыто картинками
     QList<QGroupBox*> screenGroups_;            ///< группы экрана: включены, пока на холсте экран (кроме «Экрана»)
+    // Вкладка «Экраны»: разделы-переключатель (вариант A, решение владельца 08.12.2026).
+    QList<QWidget*> screenPages_;               ///< страницы разделов: видна одна, по номеру кнопки
+    QList<QPushButton*> sectionButtons_;        ///< кнопки сегментов; последняя («Ячейка») — по выделению
+    int sectionIndex_ = 0;                      ///< открытый раздел
+    QGroupBox* screenRoleGroup_ = nullptr;      ///< «Экран»: тип и кнопки черновика, видна только у черновика
+    QGroupBox* screenTilesGroup_ = nullptr;     ///< вид плиток этого экрана (`cell` экрана)
+    QGroupBox* remoteTilesGroup_ = nullptr;     ///< вид плиток всех экранов (`tiles`)
+    QGroupBox* remoteHeaderGroup_ = nullptr;    ///< общая шапка пульта: видна, пока у экрана нет своей
+    QGroupBox* remoteFooterGroup_ = nullptr;    ///< общий подвал пульта: видна, пока у экрана нет своего
+    QCheckBox* ownTilesCheck_ = nullptr;        ///< «свой вид плиток на этом экране»
+    QSet<QString> ownTilesIntent_;              ///< экраны (Layer::key), где флажок поставлен, а ключей ещё нет
     // Вкладка «Пульт»: общие шапка и подвал пульта (`display.regions.header|footer`, UI6).
     QDoubleSpinBox* remoteHeaderHeightBox_ = nullptr;
     QLineEdit* remoteHeaderColorEdit_ = nullptr;
@@ -506,7 +531,11 @@ private:
     QLineEdit* remoteFooterColorEdit_ = nullptr;
     QLineEdit* remoteFooterImageEdit_ = nullptr;
     // Вкладка «Пульт»: поля profile.json, общие для пульта.
-    QJsonObject remote_;                        ///< описание открытой модели (readRemote)
+    QJsonObject remote_;                        ///< описание открытой модели (readRemote); черновик правок полей
+    QJsonObject baseRemote_;                    ///< тот же профиль так, как его записал файл: сверка отложенных правок
+    /// Отложенные точечные правки profile.json (поля «Пульт»/«Экраны»): путь → правка.
+    /// Пуст — несохранённых правок полей нет; пишется в файл при «Сохранить изменения».
+    QHash<QString, PendingEdit> pending_;
     std::optional<QJsonObject> liveScreen_;     ///< открытый экран с вводимым, ещё не записанным цветом
     std::optional<QJsonObject> liveTiles_;      ///< блок tiles с вводимым, ещё не записанным цветом
     QLineEdit* nameEdit_ = nullptr;             ///< name
@@ -519,7 +548,7 @@ private:
     QSpinBox* fontSizeBox_ = nullptr;           ///< fonts.size: один размер текста на весь пульт
     QCheckBox* fontBoldCheck_ = nullptr;        ///< fonts.weight: bold | normal
     QLabel* tilesHint_ = nullptr;               ///< на каких экранах цвет плиток не виден
-    bool writing_ = false;                      ///< идёт запись profile.json (повторный editingFinished не пишет)
+    bool writing_ = false;                      ///< идёт запись profile.json (структурная; повторный editingFinished не пишет)
     QListWidget* zoneList_ = nullptr;
     QLineEdit* idEdit_ = nullptr;
     QComboBox* kindBox_ = nullptr;
@@ -527,6 +556,7 @@ private:
     QDoubleSpinBox* yBox_ = nullptr;
     QDoubleSpinBox* wBox_ = nullptr;
     QDoubleSpinBox* hBox_ = nullptr;
+    QLabel* radiusLabel_ = nullptr;
     QDoubleSpinBox* radiusBox_ = nullptr;
     QComboBox* panelRoleBox_ = nullptr;         ///< role подложки ScreenPanel
     QFormLayout* buttonForm_ = nullptr;         ///< группа «Кнопка»: id, вид, действие
@@ -534,7 +564,7 @@ private:
     QFormLayout* contentForm_ = nullptr;        ///< группа «Содержимое ячейки»: поля содержимого
     QWidget* contentGroup_ = nullptr;           ///< группа содержимого: видна, когда видно хотя бы одно поле (UI3)
     QList<ContentField> contentFields_;
-    // Группа «Плитки» (UI7) на трёх вкладках: уровни записи задаёт вкладка (правило Р2).
+    // У плиток два уровня оформления. Свой цвет сохраняют боковые надписи.
     QList<TileStyleField> zoneTileFields_;    ///< «Зоны»: ключи ячейки `cells[]`
     QList<TileStyleField> screenTileFields_;  ///< «Экраны»: ключи `cell` экрана
     QList<TileStyleField> remoteTileFields_;  ///< «Пульт»: ключи `tiles`
@@ -545,12 +575,13 @@ private:
         QWidget* row = nullptr;
     };
     LabelField zoneLabel_;
+    QWidget* cellCaptionGroup_ = nullptr;
     QWidget* actionPanel_ = nullptr;
     QComboBox* actionBox_ = nullptr;
     QComboBox* commandBox_ = nullptr;
     QComboBox* targetBox_ = nullptr;
     QComboBox* buttonBox_ = nullptr;
-    QWidget* coloursGroup_ = nullptr;   ///< группа «Плитки» слоя «Зоны»: видна только у кнопки или плитки
+    QWidget* coloursGroup_ = nullptr;   ///< цвет боковой надписи
     QLabel* selectionHint_ = nullptr;
     QLabel* checkLabel_ = nullptr;
     QListWidget* checkList_ = nullptr;

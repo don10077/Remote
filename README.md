@@ -54,13 +54,18 @@ GPL-3.0-only without warranty. Writing changes the remote's configuration memory
 ## Get started with Harmony 900
 
 1. Download and install the package for your operating system from Releases.
-2. Connect the remote by USB. On Windows, install the USB network driver supplied with
-   Logitech Harmony Remote Software 7.8, then close Logitech's application.
+2. Connect the remote by USB. On Windows, confirm WinUSB setup for Harmony 900, 1000 or 1100.
 3. In Harmony, read the remote and save a backup as `.EZHex`.
 4. Edit your devices, activities and button assignments.
 5. Review configuration checks and the proposed changes before writing to the remote.
 
-Harmony 900 uses a USB network connection. The remote normally listens at
+On Windows 10/11, connect one Harmony 900, 1000 or 1100 during installation or
+when running Harmony (including the portable version). Confirm the WinUSB prompt.
+No separate driver download is required. Switching replaces the network driver
+and may prevent Logitech software from detecting the remote. Choose “Set up WinUSB…”
+in the connection menu to retry or roll back if Windows retained the previous driver.
+
+With the legacy Logitech USBLAN driver, Harmony 900 uses a USB network connection. The remote normally listens at
 `169.254.1.2`, TCP port `3074`. Connection settings are available in the application.
 
 The same USB network connection is used by every model with `connection.driver: usb-net`.
@@ -85,8 +90,7 @@ Harmony checks GitHub releases at startup and offers newer versions. This can be
 in Settings; **Help → Check for updates…** checks manually. An installed Windows copy
 downloads the installer, verifies its size and SHA-256, then asks Windows to start it.
 Unsaved changes are checked before Harmony closes, and the installer waits for it to exit.
-Portable copies and other operating systems open the release page instead. The driver
-is not bundled with program updates.
+Portable copies and other operating systems open the release page instead. Updates leave the driver unchanged.
 
 On Linux, use **Set up USB connection…** in the connection menu for the initial setup.
 The application installs the required USB network and HID access rules with administrator

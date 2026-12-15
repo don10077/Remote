@@ -236,7 +236,7 @@ if(HARMONY_BUILD_APP)
         FILES "${PROJECT_SOURCE_DIR}/packaging/windows/usb-status.ps1"
               "${PROJECT_SOURCE_DIR}/packaging/windows/usb-recover.ps1")
     if(WIN32)
-        target_link_libraries(harmony_gui_tests PRIVATE shell32)
+        target_link_libraries(harmony_gui_tests PRIVATE shell32 setupapi cfgmgr32)
     endif()
     harmony_set_warnings(harmony_gui_tests)
     add_test(NAME Gui.CommandDialog COMMAND "${CMAKE_COMMAND}"

@@ -55,6 +55,33 @@ std::string text(const QString& value) { return value.toStdString(); }
 
 } // namespace
 
+TEST(RemoteSchema, TilesShareOneStylePerScreenAndIgnoreLegacyOverrides) {
+    const auto remote = remoteWith({{"textSize", 12}, {"color", "#112233"}});
+    const auto screen = screenWith({{"textSize", 18}, {"color", "#445566"}, {"textWeight", "normal"},
+                                    {"textColor", "#ffffff"}, {"content", "text"}, {"radius", 3}});
+    const auto other = screenWith({{"textSize", 14}});
+    const QJsonObject first{{"kind", "ScreenSlot"}, {"id", "A"}, {"textSize", 30}, {"color", "#ff0000"},
+                            {"image", "old.png"}, {"textWeight", "bold"}, {"content", "icon"}, {"radius", 10}};
+    const QJsonObject second{{"kind", "ScreenSlot"}, {"id", "B"}, {"textColor", "#000000"}};
+    for (const auto& slot : {first, second}) {
+        const auto style = resolveCellStyle(slot, screen, remote);
+        EXPECT_EQ(style.textSize, 18);
+        EXPECT_FALSE(style.bold);
+        EXPECT_EQ(style.color, QColor("#445566"));
+        EXPECT_EQ(style.textColor, QColor("#ffffff"));
+        EXPECT_EQ(style.content, "text");
+        EXPECT_EQ(style.radius, 3);
+        EXPECT_TRUE(style.image.isEmpty());
+        EXPECT_EQ(styleLevel(slot, screen, remote, "textSize"), "screen");
+        EXPECT_EQ(resolveFont(slot, other, remote).size, 14);
+        EXPECT_EQ(resolveCellStyle(slot, other, remote).color, QColor("#112233"));
+        EXPECT_EQ(resolveFont(slot, {}, remote).size, 12);
+    }
+    const QJsonObject label{{"kind", "ScreenLabel"}, {"textSize", 20}};
+    EXPECT_EQ(resolveFont(label, screen, remote).size, 20);
+    EXPECT_FALSE(resolveFont(QJsonObject{{"kind", "ScreenLabel"}}, screen, remote).size.has_value());
+}
+
 TEST(RemoteSchema, FillColourIsTakenFromTheFirstLevelThatHasIt) {
     const auto cell = level("color", QString("#111111"));
     const auto screen = screenWith(level("color", QString("#222222")));

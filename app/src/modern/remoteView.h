@@ -87,6 +87,17 @@ public:
     void overrideScreen(const QJsonObject& screen);
     /// Подменить оформление плиток пульта (блок `tiles` profile.json) правками редактора.
     void overrideTiles(const QJsonObject& tileStyle) { tiles = tileStyle; }
+    /**
+     * @brief Подменить профиль пульта несохранёнными правками редактора зон.
+     *
+     * Правки полей («Пульт»/«Экраны») больше не пишутся в файл до «Сохранить изменения»,
+     * а снимок ресурсов видит старый профиль. Этот хук заменяет им черновик: Regions,
+     * стили плиток и оформление экранов берутся из него. Геометрия (фото, `display.rect`,
+     * зоны кнопок) в черновике не меняется и остаётся из файла.
+     * @param profile Профиль целиком (как `remote` в profile.json); пустой — ничего не делать.
+     * @note Вызывать после setRemoteProfile() и до overrideScreen()/overrideTiles().
+     */
+    void overrideProfile(const QJsonObject& profile);
 
     /** size of the source photo in pixels, all zones are relative to it */
     static constexpr int PHOTO_WIDTH = 400;

@@ -69,6 +69,7 @@ void ZoneCanvas::setRectIn(QJsonArray& zones, std::optional<QRectF>& screen, int
 // ── Данные ────────────────────────────────────────────────────────────────────
 
 void ZoneCanvas::setBackdrop(const QPixmap& pixmap, const QSizeF& photoSize) {
+    tileRadius_.reset();
     backdrop_ = pixmap;
     if (!photoSize.isEmpty()) photoSize_ = photoSize;
     update();
@@ -197,7 +198,10 @@ qreal ZoneCanvas::unitY() const { return zoom_ * frame_.height() / ref_.height()
 qreal ZoneCanvas::radiusOf(int item, const QRectF& widgetRect) const {
     if (item < 0) return 0;
     // Так же, как RemoteView: положительный — в единицах слоя, отрицательный — доля короткой стороны.
-    const qreal radius = zones_[item].toObject().value("radius").toDouble();
+    const auto zone = zones_[item].toObject();
+    const auto kind = zone.value("kind").toString("ScreenSlot");
+    const bool tile = kind == "ScreenSlot" || kind == "ScreenKey";
+    const qreal radius = tile && tileRadius_ ? *tileRadius_ : zone.value("radius").toDouble();
     if (radius < 0) return std::min(widgetRect.width(), widgetRect.height()) * -radius;
     return std::min(radius * unitX(), std::min(widgetRect.width(), widgetRect.height()) / 2);
 }

@@ -25,7 +25,7 @@ set "PRESET=win-release"
 set "BUILD_DIR=build\ucrt64\%PRESET%"
 set "DIST=dist\win"
 set "NSIS_PACKAGE=mingw-w64-ucrt-x86_64-nsis"
-set "PACKAGES=mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qt6-translations mingw-w64-ucrt-x86_64-gtest mingw-w64-ucrt-x86_64-pugixml mingw-w64-ucrt-x86_64-libzip mingw-w64-ucrt-x86_64-pkgconf"
+set "PACKAGES=mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qt6-translations mingw-w64-ucrt-x86_64-gtest mingw-w64-ucrt-x86_64-pugixml mingw-w64-ucrt-x86_64-libzip mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-pkgconf"
 
 set "UCRT=%MSYS2_ROOT%\ucrt64"
 set "PATH=%UCRT%\bin;%MSYS2_ROOT%\usr\bin;%PATH%"
@@ -42,6 +42,8 @@ if not exist "%MSYS2_ROOT%\usr\bin\pacman.exe" (
 rem --- 1. Проверка инструментов --------------------------------------------
 set "MISSING="
 if not exist "%UCRT%\include\zip.h" set "MISSING=1"
+if not exist "%UCRT%\lib\pkgconfig\libusb-1.0.pc" set "MISSING=1"
+if not exist "%UCRT%\bin\libusb-1.0.dll" set "MISSING=1"
 if not exist "%UCRT%\bin\pkg-config.exe" set "MISSING=1"
 if not exist "%UCRT%\bin\g++.exe"   set "MISSING=1"
 if not exist "%UCRT%\bin\clang++.exe" set "MISSING=1"

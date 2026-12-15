@@ -108,13 +108,15 @@ void ZoneEditorDialog::refreshProperties() {
     // видны в списке зон, дубль под списком убран.
     idEdit_->setEnabled(zone);
     kindBox_->setEnabled(zone);
-    radiusBox_->setEnabled(zone);
     geometryForm_->setRowVisible(panelRoleBox_, zone && zoneAt(item).value("kind") == "ScreenPanel");
     for (auto* box : {xBox_, yBox_, wBox_, hBox_}) box->setEnabled(one);
     {
         const QString kind = zone ? zoneAt(item).value("kind").toString("ScreenSlot") : QString();
-        coloursGroup_->setVisible(zone && !layer().body() &&
-            (kind == "ScreenKey" || kind == "ScreenSide" || kind == "ScreenSlot"));
+        coloursGroup_->setVisible(zone && !layer().body() && kind == "ScreenSide");
+        const bool tile = zone && !layer().body() && (kind == "ScreenSlot" || kind == "ScreenKey");
+        radiusBox_->setEnabled(zone && !tile);
+        radiusBox_->setVisible(!tile);
+        radiusLabel_->setVisible(!tile);
     }
 
     const QList<QObject*> widgets{idEdit_, kindBox_, panelRoleBox_, radiusBox_, xBox_, yBox_, wBox_, hBox_, actionBox_, commandBox_, targetBox_, buttonBox_};
@@ -207,9 +209,6 @@ void ZoneEditorDialog::refreshProperties() {
         const QString panelRole = z.value("role").toString();
         if (!panelRole.isEmpty() && panelRoleBox_->findData(panelRole) < 0) panelRoleBox_->addItem(panelRole, panelRole);
         panelRoleBox_->setCurrentIndex(panelRole.isEmpty() ? -1 : panelRoleBox_->findData(panelRole));
-        refreshContentFields(z);
-    } else {
-        refreshContentFields({});
     }
     // UI7: поля и подписи источников группы «Плитки» и строка «Подпись» — сюда же.
     refreshTileStyles();
@@ -238,6 +237,7 @@ void ZoneEditorDialog::refreshProperties() {
     }
 
     for (QObject* widget : widgets) widget->blockSignals(false);
+    updateScreenSections(); // раздел «Ячейка» вкладки «Экраны» виден, пока выделена ячейка экрана
 }
 
 void ZoneEditorDialog::refreshContext() {
@@ -346,6 +346,7 @@ void ZoneEditorDialog::applyRadius(double value) {
     if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
     const int item = selection.first();
     QJsonObject zone = zoneAt(item);
+    if (!layer().body() && (zone.value("kind").toString("ScreenSlot") == "ScreenSlot" || zone.value("kind") == "ScreenKey")) return;
     const qreal radius = zoneEditing::round2(value);
     if (zone.value(QStringLiteral("radius")).toDouble() == radius && zone.value(QStringLiteral("radius")).isDouble()) return;
     zone.insert(QStringLiteral("radius"), radius);
@@ -368,49 +369,7 @@ void ZoneEditorDialog::applyPanelRole(int index) {
     edit(tr("Change panel shape"), after);
 }
 
-void ZoneEditorDialog::applyZoneField(const QString& key, QLineEdit* input) {
-    const auto selection = canvas_->selection();
-    if (!hasLayer() || layer().body() || selection.size() != 1 || selection.first() < 0) return;
-    const int item = selection.first();
-    QJsonObject zone = zoneAt(item);
-    const QString kind = zone.value(QStringLiteral("kind")).toString(QStringLiteral("ScreenSlot"));
-    if (kind != QLatin1String("ScreenKey") && kind != QLatin1String("ScreenSide") && kind != QLatin1String("ScreenSlot")) return;
-    const QString colour = input->text().trimmed();
-    if (key == QLatin1String("image")) {
-        // Картинка проверяется тем же правилом, что и на вкладке «Экраны»: sprites/ или
-        // remotes/ и существующий файл (V6g).
-        const auto value = imageValue(input);
-        if (!value) {
-            input->setText(zone.value(key).toString());
-            return;
-        }
-        const QString picture = value->isUndefined() ? QString() : value->toString();
-        if (picture == zone.value(key).toString()) return;
-        if (picture.isEmpty()) zone.remove(key);
-        else zone.insert(key, picture);
-    } else {
-        if (!colour.isEmpty() && !QColor::isValidColorName(colour)) {
-            note(tr("Unknown colour. Use a name or #rrggbb."));
-            input->setText(zone.value(key).toString());
-            return;
-        }
-        if (colour == zone.value(key).toString()) return;
-        if (colour.isEmpty()) zone.remove(key);
-        else zone.insert(key, colour);
-    }
-    State after = layer().current;
-    after.zones[item] = zone;
-    edit(tr("Change button colour"), after);
-}
-
 // ── Содержимое плитки (`V6c`) ──────────────────────────────────────────────────
-
-const ZoneEditorDialog::ContentField* ZoneEditorDialog::fieldFor(const QString& key) const {
-    for (const auto& field : contentFields_) {
-        if (field.key == key) return &field;
-    }
-    return nullptr;
-}
 
 namespace {
 
@@ -425,22 +384,20 @@ bool isTileCell(const QJsonObject& zone, bool bodyLayer) {
 } // namespace
 
 void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
-    const Layer& l = layer();
-    const QJsonObject screenObject = l.screen;
-    const auto resolved = harmony::app::remoteSchema::resolveCellStyle(zone, screenObject, remote_);
-    const bool tile = isTileCell(zone, layer().body());
-    const bool screenCell = !layer().body() && !zone.isEmpty();
-    const auto caption = [tile](const QString& level) {
+    const QString kind = zone.value("kind").toString();
+    const bool label = !layer().body() && (kind == "ScreenLabel" || kind == "ScreenSide");
+    const auto caption = [label](const QString& level) {
         if (level == QLatin1String("cell")) return tr("from this cell");
         if (level == QLatin1String("screen")) return tr("from the screen");
         if (level == QLatin1String("tiles")) return tr("from the remote");
         if (level == QLatin1String("view group")) return tr("from the view group");
         if (level == QLatin1String("fonts")) return tr("from the font group");
         // У подписи без числа размер подбирается по высоте ячейки, у плитки — встроенная доля.
-        if (!tile) return tr("fitted to the cell");
+        if (label) return tr("fitted to the cell");
         return tr("default");
     };
-    const auto word = [&resolved](const QString& key) {
+    const auto word = [](const remoteSchema::CellStyle& resolved, const QString& key) {
+        if (key == "textWeight") return resolved.bold ? remoteSchema::kWeightBold : remoteSchema::kWeightNormal;
         if (key == QLatin1String("content")) return resolved.content;
         if (key == QLatin1String("iconPosition")) return resolved.iconPosition;
         if (key == QLatin1String("textLines")) return QString::number(resolved.textLines);
@@ -451,108 +408,77 @@ void ZoneEditorDialog::refreshContentFields(const QJsonObject& zone) {
         }
         return QString();
     };
-    // Размер текста (`V6f`): число данных, иначе правило доли для плитки, иначе подбор
-    // по высоте ячейки у подписи — то же число, с которого начинает рендер.
-    const QRectF rect = zoneEditing::rectOf(zone);
-    const int pixels = resolved.textSize.value_or(
-        tile ? resolved.textPixels(std::min(rect.width(), rect.height()))
-             : static_cast<int>(std::lround(rect.height() * harmony::app::remoteSchema::kLabelFitFactor)));
-    bool anyVisible = false;
+    const QJsonObject screen = layer().body() ? QJsonObject() : layer().screen;
+    const auto local = remoteSchema::resolveCellStyle(zone, screen, remote_);
+    const auto shared = remoteSchema::resolveCellStyle({}, screen, remote_);
+    const auto common = remoteSchema::resolveCellStyle({}, {}, remote_);
     for (const auto& field : contentFields_) {
-        const bool show = field.anyScreenCell ? screenCell : tile;
-        contentForm_->setRowVisible(field.row, show);
-        anyVisible = anyVisible || show;
-        const QString level = harmony::app::remoteSchema::styleLevel(zone, screenObject, remote_, field.key);
+        const bool individual = field.level == TileLevel::Zone;
+        if (individual) {
+            const bool show = label && (field.anyScreenCell || kind == "ScreenSide");
+            contentForm_->setRowVisible(field.row, show);
+            if (!show) continue;
+        }
+        const bool global = field.level == TileLevel::Remote;
+        const auto& resolved = individual ? local : global ? common : shared;
+        const QString level = remoteSchema::styleLevel(individual ? zone : QJsonObject(),
+                                                       global ? QJsonObject() : screen, remote_, field.key);
         field.source->setProperty("styleLevel", level);
-        field.source->setText(caption(level));
+        field.source->setText(!individual && level.isEmpty() ? tr("default") : caption(level));
         if (field.box) {
             field.box->blockSignals(true);
-            field.box->setCurrentIndex(field.box->findData(word(field.key)));
+            field.box->setCurrentIndex(field.box->findData(word(resolved, field.key)));
             field.box->blockSignals(false);
         } else if (field.number) {
             field.number->blockSignals(true);
-            field.number->setValue(resolved.iconSizeFor());
+            field.number->setValue(field.key == "radius" ? resolved.radius : resolved.iconSizeFor());
             field.number->blockSignals(false);
         } else if (field.pixels) {
             field.pixels->blockSignals(true);
-            field.pixels->setValue(std::clamp(pixels, harmony::app::remoteSchema::kTextSizeMin,
-                                              harmony::app::remoteSchema::kTextSizeMax));
+            const int fallback = individual ? static_cast<int>(std::lround(
+                zoneEditing::rectOf(zone).height() * remoteSchema::kLabelFitFactor)) : 0;
+            field.pixels->setValue(resolved.textSize.value_or(fallback));
             field.pixels->blockSignals(false);
         }
     }
-    // UI3: без видимых полей группа не висит пустой — на слое «Корпус» это всегда так.
-    contentGroup_->setVisible(anyVisible);
+    contentGroup_->setVisible(label);
 }
 
-void ZoneEditorDialog::applyContentField(const QString& key) {
-    const auto selection = canvas_->selection();
-    if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
-    const ContentField* field = fieldFor(key);
-    if (field == nullptr) return;
-    const int item = selection.first();
-    QJsonObject zone = zoneAt(item);
-    // `textSize` — общее поле подписи и плитки (`V6f`); остальные поля — только плитка.
-    const bool textSizeField = key == QLatin1String("textSize");
-    if (!isTileCell(zone, layer().body())
-        && !(textSizeField && !layer().body() && !zone.isEmpty()))
-        return;
-
-    QString value;
-    if (field->box) value = field->box->itemData(field->box->currentIndex()).toString();
-    else if (field->pixels) value = QString::number(field->pixels->value());
-    else value = QString::number(field->number->value(), 'f', 2);
-    if (value.isEmpty()) return;   // пустое значение — не значение (правило каскада)
-
-    const auto current = zone.value(key);
-    if (key == QLatin1String("textLines")) {
-        if (current.isDouble() && current.toInt() == value.toInt()) return;
-        zone.insert(key, value.toInt());
-    } else if (key == QLatin1String("iconSize")) {
-        const qreal number = zoneEditing::round2(value.toDouble());
-        if (current.isDouble() && current.toDouble() == number) return;
-        zone.insert(key, number);
-    } else if (textSizeField) {
-        const int number = value.toInt();
-        if (current.isDouble() && current.toInt() == number) return;
-        zone.insert(key, number);
-    } else {
-        if (current.toString() == value) return;
-        zone.insert(key, value);
+void ZoneEditorDialog::applyContentField(const ContentField& field, bool reset) {
+    if (writing_ || !hasLayer()) return;
+    const auto& key = field.key;
+    QJsonValue value(QJsonValue::Undefined);
+    if (!reset) {
+        if (field.box) {
+            if (field.box->currentIndex() < 0) return;
+            value = field.key == "textLines" ? QJsonValue(field.box->currentData().toInt())
+                                             : QJsonValue(field.box->currentData().toString());
+        } else if (field.number) {
+            value = zoneEditing::round2(field.number->value());
+        } else if (field.pixels->value() >= remoteSchema::kTextSizeMin) {
+            value = field.pixels->value();
+        }
     }
-    State after = layer().current;
-    after.zones[item] = zone;
-    edit(tr("Change tile content"), after, key + QStringLiteral(":") + QString::number(item));
-}
+    if (field.level == TileLevel::Screen) return setScreenField({"cell", key}, value);
+    if (field.level == TileLevel::Remote) return setRemoteField({"tiles", key}, value);
 
-void ZoneEditorDialog::resetContentField(const QString& key) {
     const auto selection = canvas_->selection();
-    if (!hasLayer() || selection.size() != 1 || selection.first() < 0) return;
+    if (layer().body() || selection.size() != 1 || selection.first() < 0) return;
     const int item = selection.first();
     QJsonObject zone = zoneAt(item);
-    const bool textSizeField = key == QLatin1String("textSize");
-    if ((!isTileCell(zone, layer().body())
-         && !(textSizeField && !layer().body() && !zone.isEmpty()))
-        || !zone.contains(key))
-        return;
-    zone.remove(key);
+    if (zone.value("kind") != "ScreenSide" && !(zone.value("kind") == "ScreenLabel" && key == "textSize")) return;
+    if (zone.value(key) == value) return;
+    zone.insert(key, value);
     State after = layer().current;
     after.zones[item] = zone;
-    edit(tr("Reset tile content"), after, key + QStringLiteral(":") + QString::number(item));
+    edit(reset ? tr("Reset tile content") : tr("Change tile content"), after, key + ":" + QString::number(item));
 }
 
 // ── Группа «Плитки» на трёх уровнях (UI7, правило Р2) ─────────────────────────
 
 void ZoneEditorDialog::addTileStyleRows(QFormLayout* form, const QString& prefix, TileLevel level,
                                         QList<TileStyleField>& fields) {
-    // Имена виджетов — префикс уровня + ключ: три экземпляра одной группы иначе не нашлись
-    // бы через findChild без двусмысленности. Уровни экрана и пульта: `screenTileColor`,
-    // `remoteTileColor` и т.п.; уровень «Зоны» сохраняет прежние имена (`zoneColor`,
-    // `zoneCellImage`, …), чтобы тесты и снимки UI3–UI5 не потеряли поля.
     const auto nameFor = [prefix](const QString& key) {
-        if (prefix == QLatin1String("zone")) {
-            const QString legacy = zoneEditorDetail::tileFieldName(key);
-            if (!legacy.isEmpty()) return legacy;
-        }
         if (key == QLatin1String("imageFit")) return prefix + QStringLiteral("Fit");
         QString upper = key;
         upper[0] = upper.at(0).toUpper();
@@ -565,14 +491,9 @@ void ZoneEditorDialog::addTileStyleRows(QFormLayout* form, const QString& prefix
         else if (level == TileLevel::Screen) setScreenField({QStringLiteral("cell"), key}, value);
         else setRemoteField({QStringLiteral("tiles"), key}, value);
     };
-    const auto apply = [this, write, zoneLevel](const TileStyleField& field) {
+    const auto apply = [this, write](const TileStyleField& field) {
         if (field.box != nullptr) {
             write(field.key, QJsonValue(field.box->currentData().toString()));
-            return;
-        }
-        // Уровень «Зоны» пишет через applyZoneField: там проверка цвета и картинки (V6g).
-        if (zoneLevel) {
-            applyZoneField(field.key, field.edit);
             return;
         }
         const auto value = field.key == QLatin1String("image") ? imageValue(field.edit) : colourValue(field.edit);
@@ -582,6 +503,7 @@ void ZoneEditorDialog::addTileStyleRows(QFormLayout* form, const QString& prefix
     // Строка поля: значение + «Pick…/Browse…» + подпись источника + «Сбросить» — как у
     // группы «Содержимое»: источник приглушён, «Сбросить» убирает ключ своего уровня.
     const auto addRow = [&](const QString& key, const QString& caption, const QString& tip, bool picture) {
+        if (zoneLevel && key != "textColor") return;
         TileStyleField field;
         field.key = key;
         field.level = level;
@@ -652,37 +574,17 @@ void ZoneEditorDialog::addTileStyleRows(QFormLayout* form, const QString& prefix
         field.reset->setToolTip(zoneLevel
             ? tr("Remove the key from this cell: the value then comes from the screen, the remote, or the default.")
             : tr("Remove the key from this level: the value then comes from the level above or the default."));
-        // Уровень «Зоны» меняет ячейку через историю правок (как applyZoneField), а не
-        // прямой записью: отмена возвращает прежнее значение.
-        if (zoneLevel) {
-            connect(field.reset, &QToolButton::clicked, this, [this, field] {
-                const auto selection = canvas_->selection();
-                if (selection.size() != 1 || selection.first() < 0) return;
-                QJsonObject zone = zoneAt(selection.first());
-                if (!zone.contains(field.key)) return;
-                zone.remove(field.key);
-                State after = layer().current;
-                after.zones[selection.first()] = zone;
-                edit(tr("Reset tile style"), after,
-                     field.key + QStringLiteral(":") + QString::number(selection.first()));
-            });
-        } else {
-            connect(field.reset, &QToolButton::clicked, this, [write, key] {
-                write(key, QJsonValue(QJsonValue::Undefined));
-            });
-        }
+        connect(field.reset, &QToolButton::clicked, this, [write, key] {
+            write(key, QJsonValue(QJsonValue::Undefined));
+        });
         rowLayout->addWidget(field.reset);
         form->addRow(caption, field.row);
         fields.append(field);
     };
     addRow(QStringLiteral("color"), tr("Fill colour:"),
-           zoneLevel ? tr("Fill colour of this button or tile, like #2a6fdb. Empty: the colour common to the screen.")
-                     : tr("Fill colour of the tiles, like #2a6fdb. Empty: the built-in colour."),
-           false);
+           tr("Fill colour of the tiles, like #2a6fdb. Empty: the built-in colour."), false);
     addRow(QStringLiteral("border"), tr("Border:"),
-           zoneLevel ? tr("Border colour of this tile, like #2a6fdb. Empty: the border common to the screen.")
-                     : tr("Border colour of the tiles, like #2a6fdb. Empty: the built-in border."),
-           false);
+           tr("Border colour of the tiles, like #2a6fdb. Empty: the built-in border."), false);
     addRow(QStringLiteral("textColor"), tr("Text colour:"),
            tr("Colour of the text on this button or tile. Empty: the colour common to the screen."), false);
     addRow(QStringLiteral("image"), tr("Tile picture:"),
@@ -702,9 +604,7 @@ void ZoneEditorDialog::applyZoneWord(const QString& key, const QString& value) {
     if (kind != QLatin1String("ScreenKey") && kind != QLatin1String("ScreenSide")
         && kind != QLatin1String("ScreenSlot"))
         return;
-    if (key == QLatin1String("imageFit")
-        && !harmony::app::remoteSchema::imageFits().contains(value))
-        return; // слово не из списка значений — не значение
+    if (key != "label" && !(key == "textColor" && kind == "ScreenSide")) return;
     if (value.isEmpty()) {
         if (!zone.contains(key)) return;
         zone.remove(key);
@@ -753,11 +653,13 @@ void ZoneEditorDialog::refreshTileStyles() {
             }
         }
     };
+    refreshContentFields(one ? zoneAt(selection.first()) : QJsonObject());
     refreshFields(zoneTileFields_, zone, zone, screenObject);
     refreshFields(screenTileFields_, screenObject.value(QStringLiteral("cell")).toObject(), {}, screenObject);
     refreshFields(remoteTileFields_, remote_.value(QStringLiteral("tiles")).toObject(), {}, {});
     // «Подпись» (UI7) — только слой экрана: физические кнопки текста не имеют.
-    zoneLabel_.row->setVisible(!layer().body());
+    cellCaptionGroup_->setVisible(!zone.isEmpty());
+    zoneLabel_.row->setVisible(!zone.isEmpty());
     zoneLabel_.edit->blockSignals(true);
     zoneLabel_.edit->setText(zone.value(QStringLiteral("label")).toString());
     zoneLabel_.edit->blockSignals(false);

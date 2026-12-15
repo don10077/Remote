@@ -20,7 +20,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QIcon>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 
 #include <algorithm>
@@ -31,6 +34,32 @@ namespace harmony::app {
 using namespace zoneEditorDetail;
 
 namespace {
+
+/// Миниатюра экрана для списка: тёмный экран и сетка плиток cols×rows.
+QIcon screenIcon(const QSize& grid) {
+    const QSize size(18, 26);
+    QPixmap pixmap(size);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(QStringLiteral("#0f141b")));
+    painter.drawRoundedRect(QRectF(0.5, 0.5, size.width() - 1, size.height() - 1), 3, 3);
+    painter.setBrush(QColor(QStringLiteral("#4f8bff")));
+    const int cols = std::clamp(grid.width(), 1, 12);
+    const int rows = std::clamp(grid.height(), 1, 12);
+    const QRectF area(3, 4, size.width() - 6, size.height() - 8);
+    constexpr qreal gap = 1.5;
+    const qreal width = (area.width() - gap * (cols - 1)) / cols;
+    const qreal height = (area.height() - gap * (rows - 1)) / rows;
+    for (int row = 0; row < rows; ++row)
+        for (int col = 0; col < cols; ++col)
+            painter.drawRoundedRect(QRectF(area.left() + col * (width + gap), area.top() + row * (height + gap),
+                                           std::max<qreal>(width, 1), std::max<qreal>(height, 1)),
+                                    1, 1);
+    painter.end();
+    return QIcon(pixmap);
+}
 
 /**
  * @brief Прямоугольник зоны номер `index` в раскладке cols×rows (по рядам, слева направо) внутри области `area`.
@@ -63,17 +92,23 @@ void ZoneEditorDialog::refreshScreens() {
         screenList_->clear();
         for (int i = 1; i < layers_.size(); ++i) {
             const Layer& l = layers_[i];
+            // Строка-карточка: миниатюра сетки плиток, название и число плиток.
+            const auto tiles = std::count_if(l.current.zones.begin(), l.current.zones.end(),
+                                             [](const QJsonValue& value) { return isSlot(value.toObject()); });
             auto* item = new QListWidgetItem(
+                screenIcon(slotGrid(l.current.zones)),
                 l.draft ? tr("New screen (not created yet)")
-                        : tr("%1 — zones: %2").arg(RemoteView::screenModeName(l.key)).arg(l.current.zones.size()),
+                        : tr("%1 · tiles: %2").arg(RemoteView::screenModeName(l.key)).arg(tiles),
                 screenList_);
             item->setToolTip(l.key);
         }
+        screenList_->setIconSize(QSize(18, 26));
         screenList_->setCurrentRow(onScreen ? current_ - 1 : -1); // на корпусе строка не выбрана: щелчок вернёт к экрану
         // Список ровно по числу экранов (не больше шести строк, дальше своя прокрутка).
+        // +4 на строку — зазор между карточками из modern.qss (margin-bottom у ::item).
         const int rowHeight = screenList_->count() > 0 ? screenList_->sizeHintForRow(0) : screenList_->fontMetrics().height() + 8;
         const int rows = std::clamp(static_cast<int>(screenList_->count()), 1, 6);
-        screenList_->setFixedHeight(rows * rowHeight + 2 * screenList_->frameWidth() + 4);
+        screenList_->setFixedHeight(rows * (rowHeight + 4) + 2 * screenList_->frameWidth() + 4);
     }
     // Настройки экрана доступны, пока на холсте экран, а не корпус.
     if (onScreen) {
@@ -121,6 +156,7 @@ void ZoneEditorDialog::refreshScreens() {
     if (auto* g = qobject_cast<AccordionGroup*>(findChild<QGroupBox*>(QStringLiteral("zoneFooterGroup"))))
         g->setExpanded(ownFooterCheck_->isChecked());
     refreshBandFields();
+    refreshScopeGroups(); // общие шапка/подвал/плитки прячутся, когда у экрана свои
     const bool draft = onScreen && layer().draft;
     bool hasDraft = false;
     for (const Layer& l : layers_) hasDraft = hasDraft || l.draft;
@@ -130,6 +166,7 @@ void ZoneEditorDialog::refreshScreens() {
     addScreenButton_->setEnabled(!hasDraft && roleBox_->count() > 0);
     roleBox_->setEnabled(draft);
     draftPanel_->setVisible(draft);
+    screenRoleGroup_->setVisible(draft); // тип и «Создать» нужны только новому экрану
     {
         QSignalBlocker blockRole(roleBox_);
         const int role = onScreen ? roleBox_->findData(layer().role) : -1;
@@ -216,6 +253,99 @@ void ZoneEditorDialog::refreshScreens() {
     // Служебные надписи — по открытому экрану: флажки и поля положения пересчитываются
     // при смене слоя (настройка по-экранно, решение владельца 08.12.2026).
     refreshServices();
+    updateScreenSections();
+}
+
+void ZoneEditorDialog::showScreenSection(int index) {
+    if (index < 0 || index >= screenPages_.size()) return;
+    sectionIndex_ = index;
+    for (int i = 0; i < screenPages_.size(); ++i) {
+        screenPages_[i]->setVisible(i == index);
+        QSignalBlocker block(sectionButtons_[i]);
+        sectionButtons_[i]->setChecked(i == index);
+    }
+}
+
+void ZoneEditorDialog::updateScreenSections() {
+    if (sectionButtons_.isEmpty() || canvas_ == nullptr) return;
+    // На вкладке «Ячейка» остались только индивидуальные подписи.
+    const auto selection = canvas_->selection();
+    const bool cell = hasLayer() && !layer().body() && selection.size() == 1 && selection.first() >= 0
+        && zoneAt(selection.first()).value("kind") != "ScreenPanel";
+    sectionButtons_.last()->setVisible(cell);
+    if (!cell && sectionIndex_ == static_cast<int>(sectionButtons_.size()) - 1) showScreenSection(0);
+}
+
+QStringList ZoneEditorDialog::tileStyleKeys() const {
+    QStringList keys;
+    for (const auto& field : screenTileFields_) keys.append(field.key);
+    for (const auto& field : contentFields_)
+        if (field.level == TileLevel::Screen) keys.append(field.key);
+    // Старые профили используют text как синоним textColor.
+    keys.append("text");
+    keys.append("shadow");
+    return keys;
+}
+
+bool ZoneEditorDialog::hasOwnTileStyle() const {
+    if (!hasLayer() || layer().body()) return false;
+    const auto cell = layer().screen.value("cell").toObject();
+    for (const auto& key : tileStyleKeys())
+        if (cell.contains(key)) return true;
+    return false;
+}
+
+void ZoneEditorDialog::toggleOwnTiles(bool on) {
+    if (writing_ || !hasLayer() || layer().body()) return;
+    const QString layerKey = layer().key;
+    if (on) {
+        // Постановка флажка ключей не создаёт: поля открываются, ключ появится при первой правке.
+        ownTilesIntent_.insert(layerKey);
+        refreshScopeGroups();
+        return;
+    }
+    ownTilesIntent_.remove(layerKey);
+    // Снятие флажка убирает свои ключи вида плиток: экран снова берёт общий вид пульта.
+    // Одна отменяемая запись на все ключи (как «Своя шапка», UI6).
+    const QJsonObject cell = layer().screen.value(QStringLiteral("cell")).toObject();
+    QList<RegionChange> before;
+    QList<RegionChange> after;
+    for (const auto& key : tileStyleKeys()) {
+        if (!cell.contains(key)) continue;
+        const QStringList keys{QStringLiteral("cell"), key};
+        before.append(RegionChange{keys, cell.value(key)});
+        after.append(RegionChange{keys, QJsonValue(QJsonValue::Undefined)});
+    }
+    if (before.isEmpty()) {
+        refreshScopeGroups();
+        return;
+    }
+    if (layer().draft) { // черновик живёт только в редакторе: файл не трогаем
+        for (const RegionChange& change : after) setScreenField(change.keys, change.value);
+        refreshScopeGroups();
+        return;
+    }
+    undo_.push(new RegionCommand(this, layer().layout, before, after, tr("Common tile look")));
+}
+
+void ZoneEditorDialog::refreshScopeGroups() {
+    // Окно ещё собирается: не все карточки созданы.
+    if (ownTilesCheck_ == nullptr || screenTilesGroup_ == nullptr || remoteTilesGroup_ == nullptr ||
+        remoteHeaderGroup_ == nullptr || remoteFooterGroup_ == nullptr || ownHeaderCheck_ == nullptr ||
+        ownFooterCheck_ == nullptr)
+        return;
+    // Как у области плиток: общее или своё. Показаны поля того уровня, который правится;
+    // общие шапка и подвал пульта видны, пока у экрана своих нет.
+    const bool onScreen = hasLayer() && !layer().body();
+    const bool own = onScreen && (hasOwnTileStyle() || ownTilesIntent_.contains(layer().key));
+    {
+        QSignalBlocker block(ownTilesCheck_);
+        ownTilesCheck_->setChecked(own);
+    }
+    screenTilesGroup_->setVisible(own);
+    remoteTilesGroup_->setVisible(!own);
+    remoteHeaderGroup_->setVisible(!(onScreen && ownHeaderCheck_->isChecked()));
+    remoteFooterGroup_->setVisible(!(onScreen && ownFooterCheck_->isChecked()));
 }
 
 void ZoneEditorDialog::applyGrid() {
@@ -484,8 +614,9 @@ void ZoneEditorDialog::refreshServices() {
         controls.y->setValue(rect.y());
         controls.w->setValue(rect.width());
         controls.h->setValue(rect.height());
-        // Чекбокс отмечен — поля строки активны; снят — неактивны (владелец 08.12.2026).
+        // Флажок отмечен — поля надписи активны и видны; снят — карточка остаётся одной строкой.
         controls.row->setEnabled(found);
+        controls.row->setVisible(found);
     }
     // Есть отмеченная надпись — раскрываем группу, чтобы её поля были на виду.
     if (auto* g = qobject_cast<AccordionGroup*>(findChild<QGroupBox*>(QStringLiteral("zoneServiceGroup"))))

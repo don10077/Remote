@@ -447,9 +447,9 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     radiusBox_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     radiusBox_->setToolTip(tr("0: square corners. Positive: radius in pixels. Negative: fraction of the shorter side (-0.5: circle)."));
     connect(radiusBox_, &QDoubleSpinBox::valueChanged, this, &ZoneEditorDialog::applyRadius);
-    auto* radiusLabel = new QLabel(tr("Radius:"), this);
-    radiusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    rectLayout->addWidget(radiusLabel, 2, 0);
+    radiusLabel_ = new QLabel(tr("Radius:"), this);
+    radiusLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    rectLayout->addWidget(radiusLabel_, 2, 0);
     rectLayout->addWidget(radiusBox_, 2, 1);
     rectLayout->setColumnStretch(1, 1);
     rectLayout->setColumnStretch(3, 1);
@@ -489,13 +489,10 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     zoneLabelLayout->addWidget(zoneLabelReset);
     // Строка «Подпись» добавляется к вкладке «Экраны» ниже (своя группа «Подпись ячейки»).
 
-    // «Плитки» (UI7): заливка, рамка, цвет текста, картинка и «вписать картинку» — один
-    // набор полей на трёх вкладках, уровень записи задаёт вкладка (правило Р2). У группы
-    // у каждого поля подпись «откуда значение» и «Сбросить». Видна только у кнопки или
-    // плитки: у подписи и подложки этих полей нет.
-    // На вкладке «Экраны» уже есть группа «Плитки» экрана; эта — про выбранную ячейку.
-    auto* tilesStyleGroup = new AccordionGroup(tr("Tile style"), this);
+    // Боковые надписи могут иметь свой цвет текста. Для плиток доступны только общие поля.
+    auto* tilesStyleGroup = new AccordionGroup(tr("Text colour:"), this);
     tilesStyleGroup->setObjectName("zoneColoursGroup");
+    tilesStyleGroup->setCard(tr("Selected cell"));
     coloursGroup_ = tilesStyleGroup;
     QFormLayout* const tilesStyleForm = tilesStyleGroup->form();
     addTileStyleRows(tilesStyleForm, QStringLiteral("zone"), TileLevel::Zone, zoneTileFields_);
@@ -504,101 +501,122 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     // когда не видно ни одного поля (UI3): на слое «Корпус» таких полей нет.
     auto* contentGroup = new AccordionGroup(tr("Cell content"), this);
     contentGroup->setObjectName("zoneContentGroup");
+    contentGroup->setCard(tr("Selected cell"));
     contentGroup_ = contentGroup;
     contentForm_ = contentGroup->form();
 
-    // Содержимое плитки (`V6c`, `zoneEditor:E7`): поле показывает значение по каскаду,
-    // «Сбросить» убирает ключ из ячейки, рядом — подпись, откуда значение взято.
-    // Вид поля: список значений, доля (`iconSize`) или размер текста в пикселях (`V6f`).
+    // Одинаковые поля на уровнях пульта и экрана. Ячейке оставляем только параметры надписи.
     enum class FieldKind { Choice, Fraction, Pixels };
-    const auto addContentField = [this](const QString& key, const QString& name, const QString& caption,
-                                        FieldKind kind, const QList<std::pair<QString, QString>>& options,
-                                        bool anyScreenCell = false) {
-        ContentField field;
-        field.key = key;
-        field.anyScreenCell = anyScreenCell;
-        field.row = new QWidget(this);
-        auto* rowLayout = new QHBoxLayout(field.row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        rowLayout->setSpacing(6);
-        // Все поля значения одной ширины: подписи источника стоят столбцом, строка не
-        // растягивает окно свойств, а список показывает выбранное значение целиком.
-        const auto fitEditor = [](QWidget* editor) { editor->setFixedWidth(120); };
-        if (kind == FieldKind::Choice) {
-            field.box = new QComboBox(this);
-            field.box->setObjectName(name);
-            for (const auto& [text, value] : options) field.box->addItem(text, value);
-            connect(field.box, qOverload<int>(&QComboBox::activated), this,
-                    [this, key] { applyContentField(key); });
-            fitEditor(field.box);
-            rowLayout->addWidget(field.box);
-        } else if (kind == FieldKind::Fraction) {
-            field.number = new QDoubleSpinBox(this);
-            field.number->setObjectName(name);
-            field.number->setDecimals(2);
-            field.number->setRange(0.10, 1.00);
-            field.number->setSingleStep(0.05);
-            field.number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            field.number->setToolTip(tr("Fraction of the shorter side of the tile."));
-            connect(field.number, &QDoubleSpinBox::valueChanged, this,
-                    [this, key] { applyContentField(key); });
-            fitEditor(field.number);
-            rowLayout->addWidget(field.number);
-        } else {
-            field.pixels = new QSpinBox(this);
-            field.pixels->setObjectName(name);
-            field.pixels->setRange(harmony::app::remoteSchema::kTextSizeMin,
-                                   harmony::app::remoteSchema::kTextSizeMax);
-            field.pixels->setSingleStep(1);
-            field.pixels->setSuffix(QStringLiteral(" px"));
-            field.pixels->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            field.pixels->setToolTip(tr("Text size in pixels for this cell."));
-            connect(field.pixels, &QSpinBox::valueChanged, this,
-                    [this, key] { applyContentField(key); });
-            fitEditor(field.pixels);
-            rowLayout->addWidget(field.pixels);
-        }
-        // Источник значения — пояснение приглушённой краской, а не второе поле: подпись
-        // не забирает ширину у формы и не выглядит как поле ввода.
-        field.source = new QLabel(this);
-        field.source->setObjectName(name + QStringLiteral("Source"));
-        field.source->setForegroundRole(QPalette::PlaceholderText);
-        field.source->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        field.source->setTextFormat(Qt::PlainText);
-        rowLayout->addWidget(field.source, 1);
-        field.reset = new QToolButton(this);
-        field.reset->setObjectName(name + QStringLiteral("Reset"));
-        field.reset->setText(tr("Reset"));
-        field.reset->setAutoRaise(true);
-        field.reset->setToolTip(tr("Remove the key from this cell: the value then comes from the screen, the remote, or the default."));
-        connect(field.reset, &QToolButton::clicked, this, [this, key] { resetContentField(key); });
-        rowLayout->addWidget(field.reset);
-        contentForm_->addRow(caption, field.row);
-        contentFields_.append(field);
+    const auto addContentRows = [this](QFormLayout* form, const QString& prefix, TileLevel level) {
+        const auto addContentField = [this, form, level, prefix](const QString& key, const QString& suffix, const QString& caption,
+                                            FieldKind kind, const QList<std::pair<QString, QString>>& options,
+                                            bool anyScreenCell = false) {
+            if (level == TileLevel::Zone && !anyScreenCell && key != "textAlign") return;
+            const QString name = prefix + suffix;
+            ContentField field;
+            field.level = level;
+            field.key = key;
+            field.anyScreenCell = anyScreenCell;
+            field.row = new QWidget(this);
+            auto* rowLayout = new QHBoxLayout(field.row);
+            rowLayout->setContentsMargins(0, 0, 0, 0);
+            rowLayout->setSpacing(6);
+            // Все поля значения одной ширины: подписи источника стоят столбцом, строка не
+            // растягивает окно свойств, а список показывает выбранное значение целиком.
+            const auto fitEditor = [](QWidget* editor) { editor->setFixedWidth(120); };
+            if (kind == FieldKind::Choice) {
+                field.box = new QComboBox(this);
+                field.box->setObjectName(name);
+                for (const auto& [text, value] : options) field.box->addItem(text, value);
+                connect(field.box, qOverload<int>(&QComboBox::activated), this,
+                        [this, field] { applyContentField(field); });
+                fitEditor(field.box);
+                rowLayout->addWidget(field.box);
+            } else if (kind == FieldKind::Fraction) {
+                field.number = new QDoubleSpinBox(this);
+                field.number->setObjectName(name);
+                field.number->setDecimals(2);
+                field.number->setRange(0.10, 1.00);
+                field.number->setSingleStep(0.05);
+                field.number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                field.number->setKeyboardTracking(false);
+                if (key == "radius") {
+                    field.number->setRange(-1, 999);
+                    field.number->setSingleStep(0.5);
+                    field.number->setToolTip(radiusBox_->toolTip());
+                } else {
+                    field.number->setToolTip(tr("Fraction of the shorter side of the tile."));
+                }
+                connect(field.number, &QDoubleSpinBox::valueChanged, this,
+                        [this, field] { applyContentField(field); });
+                fitEditor(field.number);
+                rowLayout->addWidget(field.number);
+            } else {
+                field.pixels = new QSpinBox(this);
+                field.pixels->setObjectName(name);
+                field.pixels->setRange(harmony::app::remoteSchema::kTextSizeMin,
+                                       harmony::app::remoteSchema::kTextSizeMax);
+                field.pixels->setKeyboardTracking(false);
+                if (level != TileLevel::Zone) {
+                    field.pixels->setMinimum(remoteSchema::kTextSizeMin - 1);
+                    field.pixels->setSpecialValueText(tr("auto"));
+                }
+                field.pixels->setSingleStep(1);
+                field.pixels->setSuffix(QStringLiteral(" px"));
+                field.pixels->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                field.pixels->setToolTip(tr("Text size:"));
+                connect(field.pixels, &QSpinBox::valueChanged, this,
+                        [this, field] { applyContentField(field); });
+                fitEditor(field.pixels);
+                rowLayout->addWidget(field.pixels);
+            }
+            // Источник значения — пояснение приглушённой краской, а не второе поле: подпись
+            // не забирает ширину у формы и не выглядит как поле ввода.
+            field.source = new QLabel(this);
+            field.source->setObjectName(name + QStringLiteral("Source"));
+            field.source->setForegroundRole(QPalette::PlaceholderText);
+            field.source->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            field.source->setTextFormat(Qt::PlainText);
+            rowLayout->addWidget(field.source, 1);
+            field.reset = new QToolButton(this);
+            field.reset->setObjectName(name + QStringLiteral("Reset"));
+            field.reset->setText(tr("Reset"));
+            field.reset->setAutoRaise(true);
+            field.reset->setToolTip(tr("Remove the key from this level: the value then comes from the level above or the default."));
+            connect(field.reset, &QToolButton::clicked, this, [this, field] { applyContentField(field, true); });
+            rowLayout->addWidget(field.reset);
+            form->addRow(caption, field.row);
+            contentFields_.append(field);
+        };
+        // Размер текста — общее поле подписи и плитки: у подписи числа нет ни на одном уровне,
+        // тогда показано то, что подбирает рендер по высоте ячейки (решение владельца 29.11).
+        addContentField(QStringLiteral("textSize"), QStringLiteral("TextSize"), tr("Text size:"),
+                        FieldKind::Pixels, {}, true);
+        addContentField("textWeight", "TextWeight", tr("Bold text"), FieldKind::Choice,
+                        {{tr("Yes"), remoteSchema::kWeightBold}, {tr("No"), remoteSchema::kWeightNormal}});
+        addContentField("radius", "Radius", tr("Radius:"), FieldKind::Fraction, {});
+        addContentField(QStringLiteral("content"), QStringLiteral("Content"), tr("Content:"),
+                        FieldKind::Choice,
+                        {{tr("Icon and text"), QStringLiteral("icon-text")},
+                         {tr("Only text"), QStringLiteral("text")},
+                         {tr("Only icon"), QStringLiteral("icon")}});
+        addContentField(QStringLiteral("iconPosition"), QStringLiteral("IconPosition"), tr("Icon position:"),
+                        FieldKind::Choice,
+                        {{tr("Above the text"), QStringLiteral("top")},
+                         {tr("Left of the text"), QStringLiteral("left")}});
+        addContentField(QStringLiteral("textLines"), QStringLiteral("TextLines"), tr("Lines:"),
+                        FieldKind::Choice,
+                        {{tr("1 line"), QStringLiteral("1")}, {tr("2 lines"), QStringLiteral("2")}});
+        addContentField(QStringLiteral("iconSize"), QStringLiteral("IconSize"), tr("Icon size:"),
+                        FieldKind::Fraction, {});
+        addContentField(QStringLiteral("textAlign"), QStringLiteral("TextAlign"), tr("Text align:"),
+                        FieldKind::Choice,
+                        {{tr("Center"), QStringLiteral("center")},
+                         {tr("Left"), QStringLiteral("left")},
+                         {tr("Right"), QStringLiteral("right")}});
+
     };
-    // Размер текста — общее поле подписи и плитки: у подписи числа нет ни на одном уровне,
-    // тогда показано то, что подбирает рендер по высоте ячейки (решение владельца 29.11).
-    addContentField(QStringLiteral("textSize"), QStringLiteral("zoneTextSize"), tr("Text size:"),
-                    FieldKind::Pixels, {}, true);
-    addContentField(QStringLiteral("content"), QStringLiteral("zoneContent"), tr("Content:"),
-                    FieldKind::Choice,
-                    {{tr("Icon and text"), QStringLiteral("icon-text")},
-                     {tr("Only text"), QStringLiteral("text")},
-                     {tr("Only icon"), QStringLiteral("icon")}});
-    addContentField(QStringLiteral("iconPosition"), QStringLiteral("zoneIconPosition"), tr("Icon position:"),
-                    FieldKind::Choice,
-                    {{tr("Above the text"), QStringLiteral("top")},
-                     {tr("Left of the text"), QStringLiteral("left")}});
-    addContentField(QStringLiteral("textLines"), QStringLiteral("zoneTextLines"), tr("Lines:"),
-                    FieldKind::Choice,
-                    {{tr("1 line"), QStringLiteral("1")}, {tr("2 lines"), QStringLiteral("2")}});
-    addContentField(QStringLiteral("iconSize"), QStringLiteral("zoneIconSize"), tr("Icon size:"),
-                    FieldKind::Fraction, {});
-    addContentField(QStringLiteral("textAlign"), QStringLiteral("zoneTextAlign"), tr("Text align:"),
-                    FieldKind::Choice,
-                    {{tr("Center"), QStringLiteral("center")},
-                     {tr("Left"), QStringLiteral("left")},
-                     {tr("Right"), QStringLiteral("right")}});
+    addContentRows(contentForm_, QStringLiteral("zone"), TileLevel::Zone);
 
     actionPanel_ = new QWidget(this);
     auto* actions = new QFormLayout(actionPanel_);
@@ -678,22 +696,78 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     listButtons->addStretch(1);
     screensLayout->addLayout(listButtons);
 
+    // «Экран»: тип и кнопки «Создать/Отмена» черновика. У существующего экрана править тут
+    // нечего, поэтому группа видна только у черновика (refreshScreens()).
+    const QString thisScreenScope = tr("This screen");
+    const QString allScreensScope = tr("All screens");
+    auto* screenRoleGroup = new AccordionGroup(tr("New screen"), this);
+    screenRoleGroup->setObjectName("zoneScreenGroup");
+    screenRoleGroup->setCard(thisScreenScope);
+    screenRoleGroup_ = screenRoleGroup;
+    screensLayout->addWidget(screenRoleGroup);
+    QFormLayout* const screenForm = screenRoleGroup->form();
+
+    // Разделы вкладки (вариант A, решение владельца 08.12.2026): список экранов вверху, под ним
+    // сегменты «Макет / Вид / Надписи / Плитки»; открыт один раздел, длинной прокрутки нет.
+    // «Ячейка» — исключения для выделенной на холсте ячейки; кнопка видна, только пока она выделена.
+    auto* sectionBar = new QWidget(this);
+    sectionBar->setObjectName("zoneSections");
+    sectionBar->setAttribute(Qt::WA_StyledBackground, true);
+    auto* sectionRow = new QHBoxLayout(sectionBar);
+    sectionRow->setContentsMargins(3, 3, 3, 3);
+    sectionRow->setSpacing(2);
+    screensLayout->addWidget(sectionBar);
+    const QStringList sectionTitles = {tr("Layout"), tr("Look"), tr("Labels"), tr("Tiles"), tr("Cell")};
+    for (int i = 0; i < sectionTitles.size(); ++i) {
+        auto* button = new QPushButton(sectionTitles[i], sectionBar);
+        button->setObjectName(QStringLiteral("zoneSection%1").arg(i));
+        button->setProperty("segment", true);
+        button->setCheckable(true);
+        button->setAutoExclusive(true); // кнопки одного родителя: отмечена одна
+        button->setFocusPolicy(Qt::TabFocus);
+        connect(button, &QPushButton::clicked, this, [this, i] { showScreenSection(i); });
+        sectionRow->addWidget(button, 1);
+        sectionButtons_.append(button);
+        auto* page = new QWidget(this);
+        page->setObjectName(QStringLiteral("zoneSectionPage%1").arg(i));
+        auto* pageBox = new QVBoxLayout(page);
+        pageBox->setContentsMargins(0, 0, 0, 0);
+        pageBox->setSpacing(10);
+        screensLayout->addWidget(page);
+        screenPages_.append(page);
+    }
+    sectionButtons_.last()->hide();
+    const auto pageLayout = [this](int page) { return static_cast<QVBoxLayout*>(screenPages_[page]->layout()); };
+
     // Настройки открытого экрана доступны, только когда на холсте экран, а не корпус (UI5):
-    // форма разбита на группбоксы; все группы, кроме «Экрана», отключаются целиком — в Qt
-    // отключённый родитель отключает и детей, поэтому «Экран» остаётся включённым, а его поле
-    // (роль черновика) включается поштучно в refreshScreens().
-    const auto addScreenGroup = [this, &screensLayout](const QString& title, const char* name) {
+    // группы-карточки отключаются целиком — в Qt отключённый родитель отключает и детей.
+    // Метка в заголовке карточки — на что действует правка: «этот экран» или «все экраны».
+    const auto addScreenGroup = [this, &pageLayout](int page, const QString& title, const char* name,
+                                                    const QString& scope = QString(), bool all = false) {
         auto* box = new AccordionGroup(title, this);
         box->setObjectName(QLatin1String(name));
-        screensLayout->addWidget(box);
+        box->setCard(scope, all);
+        pageLayout(page)->addWidget(box);
         return std::pair{box, box->form()};
     };
-    const auto [screenGroup, screenForm] = addScreenGroup(tr("Screen"), "zoneScreenGroup");
-    const auto [tilesAreaGroup, tilesAreaForm] = addScreenGroup(tr("Tile area"), "zoneTilesAreaGroup");
-    const auto [tilesGroup, tilesForm] = addScreenGroup(tr("Tiles"), "zoneTilesGroup");
-    const auto [backgroundGroup, backgroundForm] = addScreenGroup(tr("Background"), "zoneBackgroundGroup");
-    const auto [headerGroup, headerForm] = addScreenGroup(tr("Header"), "zoneHeaderGroup");
-    const auto [footerGroup, footerForm] = addScreenGroup(tr("Footer"), "zoneFooterGroup");
+    const auto [tilesAreaGroup, tilesAreaForm] = addScreenGroup(0, tr("Tile area"), "zoneTilesAreaGroup", thisScreenScope);
+    const auto [backgroundGroup, backgroundForm] = addScreenGroup(1, tr("Background"), "zoneBackgroundGroup", thisScreenScope);
+    const auto [headerGroup, headerForm] = addScreenGroup(1, tr("Header"), "zoneHeaderGroup");
+    const auto [footerGroup, footerForm] = addScreenGroup(1, tr("Footer"), "zoneFooterGroup");
+    // Вид плиток: флажок «свой на этом экране» и под ним поля — либо экрана (`cell`), либо
+    // общие пульта (`tiles`), как у области плиток: общее или своё (решение владельца 08.12.2026).
+    const auto [tilesModeGroup, tilesModeForm] = addScreenGroup(3, tr("Tile look"), "zoneTilesModeGroup");
+    const auto [tilesGroup, tilesForm] = addScreenGroup(3, tr("Tiles of this screen"), "zoneTilesGroup", thisScreenScope);
+    screenTilesGroup_ = tilesGroup;
+    ownTilesCheck_ = new QCheckBox(tr("Own tile look on this screen"), this);
+    ownTilesCheck_->setObjectName("zoneOwnTiles");
+    ownTilesCheck_->setToolTip(tr("Enable to style all tiles on this screen together. Disable to use the common tile settings."));
+    connect(ownTilesCheck_, &QCheckBox::toggled, this, &ZoneEditorDialog::toggleOwnTiles);
+    // Флажок один в заголовке карточки (как «Своя шапка»): карточка остаётся строкой.
+    tilesModeGroup->setShowTitle(false);
+    tilesModeGroup->setHeaderWidget(ownTilesCheck_);
+    tilesModeGroup->setExpanded(false);
+    Q_UNUSED(tilesModeForm)
     // Одна надпись на строку (решение владельца 08.12.2026): подпись группы не дублирует
     // чекбокс «Своя шапка/подвал на этом экране» — в заголовке остаётся только чекбокс.
     headerGroup->setShowTitle(false);
@@ -747,6 +821,10 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
                                  "narrower because of side panels."));
     connect(ownAreaCheck_, &QCheckBox::toggled, this, &ZoneEditorDialog::setOwnArea);
     tilesAreaForm->addRow(ownAreaCheck_);
+    auto* ownAreaHint = new QLabel(tr("Off: the area is common to all screens of the remote."), this);
+    ownAreaHint->setObjectName("pageMeta");
+    ownAreaHint->setWordWrap(true);
+    tilesAreaForm->addRow(ownAreaHint);
 
     // Поле цвета: строка ввода и кнопка выбора; правка применяется по завершении ввода.
     // Ввод цвета сразу виден на экране (live), в файл он пишется по завершении ввода (apply).
@@ -872,6 +950,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     connect(ownHeaderCheck_, &QCheckBox::toggled, this, [this, headerGroup](bool on) {
         toggleOwnBand(true, on);
         headerGroup->setExpanded(on);
+        refreshScopeGroups();
     });
     // Галочка в заголовке группы: видна без раскрытия (решение владельца 08.12.2026).
     headerGroup->setHeaderWidget(ownHeaderCheck_);
@@ -887,6 +966,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     connect(ownFooterCheck_, &QCheckBox::toggled, this, [this, footerGroup](bool on) {
         toggleOwnBand(false, on);
         footerGroup->setExpanded(on);
+        refreshScopeGroups();
     });
     footerGroup->setHeaderWidget(ownFooterCheck_);
     heightRow(footerHeightBox_, "zoneFooterHeight", QStringLiteral("footer"));
@@ -914,24 +994,32 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     // по-экранно; без карточки — между разделами линия-разделитель (qss). Чекбокс стоит
     // ПЕРЕД подписью: отмечен — поля строки активны, снят — поля неактивны. Цвет текста
     // (panel.text) красит надписи этого экрана и боковые ячейки.
-    const auto [serviceGroup, serviceForm] = addScreenGroup(tr("Service labels"), "zoneServiceGroup");
-    Q_UNUSED(serviceGroup)
+    // Вариант A (08.12.2026): у каждой надписи своя карточка — флажок с названием в заголовке,
+    // под ним положение и размер шрифта; выключенная надпись остаётся одной строкой. Общий цвет
+    // текста и «Применить ко всем» — отдельной карточкой после четырёх надписей (zoneServiceGroup).
+    QList<QGroupBox*> labelCards;
+    QList<QFormLayout*> labelForms;
+    for (int i = 0; i < serviceItems().size(); ++i) {
+        const ServiceItem& item = serviceItems()[i];
+        auto* card = new AccordionGroup(tr(item.title), this);
+        card->setObjectName(QStringLiteral("zoneService") + item.ids.first() + QStringLiteral("Group"));
+        card->setCard(thisScreenScope);
+        card->setShowTitle(false); // название — текст флажка в заголовке, без дубля
+        pageLayout(2)->addWidget(card);
+        labelCards.append(card);
+        labelForms.append(card->form());
+    }
+    const auto [serviceGroup, serviceForm] = addScreenGroup(2, tr("All labels"), "zoneServiceGroup", thisScreenScope);
     for (int i = 0; i < serviceItems().size(); ++i) {
         const ServiceItem& item = serviceItems()[i];
         ServiceControls controls;
-        // Подпись строки: чекбокс перед именем надписи (владелец 08.12.2026).
-        auto* caption = new QWidget(this);
-        auto* captionLayout = new QHBoxLayout(caption);
-        captionLayout->setContentsMargins(0, 0, 0, 0);
-        captionLayout->setSpacing(6);
-        controls.check = new QCheckBox(this);
+        QFormLayout* const labelForm = labelForms[i];
+        // Флажок с названием в заголовке карточки: отмечен — надпись на экране, поля активны.
+        controls.check = new QCheckBox(tr(item.title), this);
         controls.check->setObjectName(QStringLiteral("zoneService") + item.ids.first());
         controls.check->setToolTip(tr("The label is added to this screen; unchecking removes it from this screen only."));
         connect(controls.check, &QCheckBox::toggled, this, [this, i](bool on) { setServiceScreen(i, on); });
-        captionLayout->addWidget(controls.check);
-        auto* name = new QLabel(tr(item.title), caption);
-        captionLayout->addWidget(name);
-        captionLayout->addStretch(1);
+        static_cast<AccordionGroup*>(labelCards[i])->setHeaderWidget(controls.check);
         // Поля строки: положение X/Y/W/H и размер шрифта (`textSize` ячейки, 0 — авто;
         // каскад resolveFont главнее общего `fonts` пульта). До отметки чекбокса — неактивны.
         auto* placeRow = new QWidget(this);
@@ -997,7 +1085,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
         placeLayout->setColumnStretch(1, 1);
         placeLayout->setColumnStretch(3, 1);
         placeRow->setEnabled(false); // refreshServices включает при отмеченном чекбоксе
-        serviceForm->addRow(caption, placeRow);
+        labelForm->addRow(placeRow);
         controls.row = placeRow;
         serviceControls_.append(controls);
     }
@@ -1017,8 +1105,9 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     connect(applyAllButton, &QPushButton::clicked, this, &ZoneEditorDialog::applyServicesToAll);
     serviceForm->addRow(applyAllButton);
     // «Плитки» экрана (UI7): ключи `cell` открытого экрана — экран перекрывает пульт
-    // (каскад `cell` ячейки → `cell` экрана → `tiles`); поля с источником и «Сбросить».
+    // Каскад для всех плиток: `cell` экрана → `tiles` пульта.
     addTileStyleRows(tilesForm, QStringLiteral("screenTile"), TileLevel::Screen, screenTileFields_);
+    addContentRows(tilesForm, QStringLiteral("screenTile"), TileLevel::Screen);
     const auto [panelColourRow, panelColourPick] = colourRow(panelColorEdit_, "zonePanelColor", nullptr,
         screenColour(panelColorEdit_, {QStringLiteral("panel"), QStringLiteral("color")}),
         screenLive({QStringLiteral("panel"), QStringLiteral("color")}));
@@ -1031,22 +1120,25 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
         setScreenField({QStringLiteral("centerLastRow")}, on ? QJsonValue(true) : QJsonValue(QJsonValue::Undefined));
     });
     tilesAreaForm->addRow(centerLastRowCheck_);
+    // Что из оформления перекрыто картинками — пояснение сверху раздела «Вид».
     screenHint_ = new QLabel(this);
     screenHint_->setObjectName("pageMeta");
     screenHint_->setWordWrap(true);
-    screenForm->addRow(screenHint_);
+    pageLayout(1)->insertWidget(0, screenHint_);
 
-    // Стиль и содержимое выбранной ячейки экрана (перенесено с вкладки «Зоны», владелец
-    // 08.12.2026: вкладка «Зоны» — только кнопки, положение и проверка; стилика — здесь).
-    screensLayout->addWidget(coloursGroup_);
-    screensLayout->addWidget(contentGroup);
+    // У плитки индивидуальна только подпись.
+    pageLayout(4)->addWidget(coloursGroup_);
+    pageLayout(4)->addWidget(contentGroup);
     auto* cellCaptionGroup = new AccordionGroup(tr("Cell caption"), this);
+    cellCaptionGroup_ = cellCaptionGroup;
     cellCaptionGroup->setObjectName("zoneCellCaptionGroup");
+    cellCaptionGroup->setCard(tr("Selected cell"));
     cellCaptionGroup->form()->addRow(tr("Caption:"), zoneLabel_.row);
-    screensLayout->addWidget(cellCaptionGroup);
+    pageLayout(4)->addWidget(cellCaptionGroup);
     // Группы отключаются на корпусе целиком (UI5); поле роли черновика внутри «Экрана»
     // включается поштучно в refreshScreens() — в этот список оно не входит.
-    screenGroups_ = {tilesAreaGroup, tilesGroup, backgroundGroup, headerGroup, footerGroup, serviceGroup};
+    screenGroups_ = {tilesAreaGroup, tilesModeGroup, tilesGroup, backgroundGroup, headerGroup, footerGroup, serviceGroup};
+    for (QGroupBox* card : labelCards) screenGroups_.append(card);
     // UI6: поля «своей» шапки/подвала включаются только при поставленном флажке группы.
     ownHeaderFields_ = {headerHeightBox_, headerColorEdit_, headerColour.second, headerImageEdit_, headerImageBrowse};
     ownFooterFields_ = {footerHeightBox_, footerColorEdit_, footerColour.second, footerImageEdit_, footerImageBrowse};
@@ -1065,6 +1157,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     draftPanel_->hide();
     screenForm->addRow(draftPanel_);
     screensLayout->addStretch(1); // свободное место внизу вкладки, а не в списке экранов
+    showScreenSection(0);         // открыт «Макет»
 
     // Вкладка «Пульт»: поля profile.json, общие для всего пульта. Каждое поле сразу пишется в файл.
     auto* remotePage = new QWidget(this);
@@ -1072,12 +1165,17 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     remoteLayout->setContentsMargins(0, 12, 0, 0);
     remoteLayout->setSpacing(10);
     addTabPage(remotePage, tr("Parameters"));
-    auto* remoteForm = new QFormLayout;
-    remoteForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    remoteForm->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    remoteForm->setHorizontalSpacing(8);
-    remoteForm->setVerticalSpacing(6);
-    remoteLayout->addLayout(remoteForm);
+    // Две карточки (вариант A, 08.12.2026): «Пульт» — имя, подключение, касание; «Текст и листание» —
+    // способ листания и шрифт. Метка «все экраны»: поля общие для всего пульта.
+    auto* remoteCard = new AccordionGroup(tr("Remote"), this);
+    remoteCard->setObjectName("zoneRemoteCard");
+    remoteCard->setCard(tr("All screens"), true);
+    remoteLayout->addWidget(remoteCard);
+    auto* displayCard = new AccordionGroup(tr("Text and paging"), this);
+    displayCard->setObjectName("zoneDisplayCard");
+    displayCard->setCard(tr("All screens"), true);
+    remoteLayout->addWidget(displayCard);
+    QFormLayout* remoteForm = remoteCard->form();
     nameEdit_ = new QLineEdit(this);
     nameEdit_->setObjectName("zoneRemoteName");
     connect(nameEdit_, &QLineEdit::editingFinished, this, [this] {
@@ -1107,6 +1205,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     remoteForm->addRow(touchCheck_);
     // П. 1.5 (владелец 08.12.2026): способ листания экрана и направление. Значение пишется
     // в `display.navigation`; предпросмотр редактора статичен, поле остаётся для программы.
+    remoteForm = displayCard->form(); // дальше — вторая карточка
     navModeBox_ = new QComboBox(this);
     navModeBox_->setObjectName("zoneNavMode");
     navModeBox_->addItem(tr("By pages"), QStringLiteral("pages"));
@@ -1161,13 +1260,16 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     // заголовок уточнён, чтобы не сливаться с «Плитками» открытого экрана.
     auto* remoteTilesGroup = new AccordionGroup(tr("Tiles of all screens"), this);
     remoteTilesGroup->setObjectName("zoneRemoteTilesGroup");
+    remoteTilesGroup->setCard(allScreensScope, true);
+    remoteTilesGroup_ = remoteTilesGroup;
     QFormLayout* const remoteTilesForm = remoteTilesGroup->form();
     addTileStyleRows(remoteTilesForm, QStringLiteral("remoteTile"), TileLevel::Remote, remoteTileFields_);
-    screensLayout->insertWidget(screensLayout->count() - 1, remoteTilesGroup);
+    addContentRows(remoteTilesForm, QStringLiteral("remoteTile"), TileLevel::Remote);
+    pageLayout(3)->addWidget(remoteTilesGroup);
     tilesHint_ = new QLabel(this);
     tilesHint_->setObjectName("pageMeta");
     tilesHint_->setWordWrap(true);
-    screensLayout->insertWidget(screensLayout->count() - 1, tilesHint_);
+    pageLayout(3)->addWidget(tilesHint_);
 
     // UI6: общие шапка и подвал всего пульта — `display.regions.header|footer`. Правка
     // отменяется (RegionCommand); высота 0 и меньше убирает регион целиком.
@@ -1200,13 +1302,18 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     };
     // Шапка и подвал — экранные настройки (владелец 08.12.2026): перенесены с вкладки
     // «Параметры» на «Экраны», над свободным местом внизу вкладки.
-    const auto addRemoteBandGroup = [this, &screensLayout](const QString& title, const char* name) {
+    // Общая карточка стоит сразу под «своей» карточкой того же региона на странице «Вид»
+    // и видна, пока у экрана своей шапки/подвала нет (refreshScopeGroups()).
+    const auto addRemoteBandGroup = [this, &pageLayout](QWidget* anchor, const QString& title, const char* name) {
         auto* box = new AccordionGroup(title, this);
         box->setObjectName(QLatin1String(name));
-        screensLayout->insertWidget(screensLayout->count() - 1, box);
+        box->setCard(tr("All screens"), true);
+        QVBoxLayout* page = pageLayout(1);
+        page->insertWidget(page->indexOf(anchor) + 1, box);
         return std::pair{box, box->form()};
     };
-    const auto [remoteHeaderGroup, remoteHeaderForm] = addRemoteBandGroup(tr("Header"), "zoneRemoteHeaderGroup");
+    const auto [remoteHeaderGroup, remoteHeaderForm] = addRemoteBandGroup(headerGroup, tr("Header"), "zoneRemoteHeaderGroup");
+    remoteHeaderGroup_ = remoteHeaderGroup;
     remoteHeaderHeightBox_ = remoteBandHeight("zoneRemoteHeaderHeight", QStringLiteral("header"));
     remoteHeaderForm->addRow(tr("Height:"), remoteHeaderHeightBox_);
     const auto [remoteHeaderColourRow, remoteHeaderColourPick] =
@@ -1228,7 +1335,8 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     Q_UNUSED(remoteHeaderColourPick)
     Q_UNUSED(remoteHeaderImageBrowse)
 
-    const auto [remoteFooterGroup, remoteFooterForm] = addRemoteBandGroup(tr("Footer"), "zoneRemoteFooterGroup");
+    const auto [remoteFooterGroup, remoteFooterForm] = addRemoteBandGroup(footerGroup, tr("Footer"), "zoneRemoteFooterGroup");
+    remoteFooterGroup_ = remoteFooterGroup;
     remoteFooterHeightBox_ = remoteBandHeight("zoneRemoteFooterHeight", QStringLiteral("footer"));
     remoteFooterForm->addRow(tr("Height:"), remoteFooterHeightBox_);
     const auto [remoteFooterColourRow, remoteFooterColourPick] =
@@ -1247,10 +1355,8 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     // модели создаёт первое сохранение (решение владельца 02.12), поэтому действия «создать
     // заготовку» в редакторе нет.
     auto* profileGroup = new AccordionGroup(tr("Profile file"), this);
-    // Скрывать не нужно (владелец 08.12.2026: «место позволяет»): группа всегда
-    // раскрыта, щелчок по заголовку её не сворачивает.
-    profileGroup->setClickExpands(false);
-    profileGroup->setExpanded(true);
+    // Скрывать не нужно (владелец 08.12.2026: «место позволяет»): карточка всегда раскрыта.
+    profileGroup->setCard();
     QFormLayout* const profileForm = profileGroup->form();
     sampleBox_ = new QComboBox(this);
     sampleBox_->setObjectName("zoneSampleSource");
@@ -1288,17 +1394,17 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     auto* checkLayout = new QVBoxLayout(checkPage);
     checkLayout->setContentsMargins(0, 12, 0, 0);
     checkLayout->setSpacing(6);
+    // Каждый список — своя карточка: название, итоговая строка («замечаний нет») и список.
     const auto addCheckSection = [this, checkLayout](const QString& title, QLabel** label, QListWidget** list) {
-        auto* caption = new QLabel(title, this);
-        QFont captionFont = caption->font();
-        captionFont.setBold(true);
-        caption->setFont(captionFont);
-        checkLayout->addWidget(caption);
+        auto* card = new AccordionGroup(title, this);
+        card->setCard();
+        checkLayout->addWidget(card);
         *label = new QLabel(this);
         (*label)->setWordWrap(true);
-        checkLayout->addWidget(*label);
+        card->form()->addRow(*label);
         *list = new QListWidget(this);
-        checkLayout->addWidget(*list, 1);
+        (*list)->setMinimumHeight(120);
+        card->form()->addRow(*list);
         connect(*list, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
             const int zone = item->data(Qt::UserRole).toInt();
             if (zone >= 0) { canvas_->setSelection({zone}); canvas_->reveal(zone); }
@@ -1306,6 +1412,7 @@ ZoneEditorDialog::ZoneEditorDialog(const QString& model, QWidget* parent) : QDia
     };
     addCheckSection(tr("Body"), &checkLabel_, &checkList_);
     addCheckSection(tr("Screens"), &screenCheckLabel_, &screenCheckList_);
+    checkLayout->addStretch(1);
     // Позиция 2: «Проверка» между «Экранами» и «Параметрами».
     addTabPage(checkPage, tr("Check"), 2);
 
@@ -1465,6 +1572,8 @@ bool ZoneEditorDialog::loadModel(const QString& model, bool keepHistory) {
         body.current = body.original;
         model_ = model;
         remote_ = QJsonObject();
+        baseRemote_ = QJsonObject();
+        pending_.clear();
         liveScreen_.reset();
         liveTiles_.reset();
         modelName_ = model;
@@ -1583,6 +1692,10 @@ bool ZoneEditorDialog::loadModel(const QString& model, bool keepHistory) {
     if (model != model_) stopAutoZones(); // распознавалось фото прежней модели
     model_ = model;
     remote_ = remote;
+    // Файл прочитан заново: отложенные правки полей в него уже записаны (сохранение или
+    // структурная правка), сверять их больше не с чем.
+    baseRemote_ = remote;
+    pending_.clear();
     liveScreen_.reset();
     liveTiles_.reset();
     modelName_ = remote.value(QStringLiteral("name")).toString().trimmed();
@@ -1667,6 +1780,9 @@ QList<QByteArray> ZoneEditorDialog::linesOf(const Layer& l) {
 }
 
 bool ZoneEditorDialog::isDirty() const {
+    // Отложенные правки полей («Пульт»/«Экраны») — тоже несохранённые изменения:
+    // кнопка «Сохранить изменения» и вопрос при откате учитывают и их.
+    if (!pending_.isEmpty()) return true;
     for (const Layer& l : layers_)
         if (!l.draft && !(l.current == l.original)) return true;
     return false;
@@ -1720,6 +1836,27 @@ void ZoneEditorDialog::updateScreenBackdrop() {
     preview.setActivities(activities);
     preview.setDevices(devices);
     preview.setSoftButtons(tr("Commands"), commands);
+    // Несохранённые правки полей («Пульт»/«Экраны») видны сразу: снимок ресурсов ещё старый,
+    // поэтому рендеру передаётся черновик — remote_ с экраном открытого слоя. Правки зон
+    // и черновик экрана обрабатывает overrideScreen() ниже (он вызывается позже и важнее).
+    const bool pendingHere = std::any_of(pending_.cbegin(), pending_.cend(),
+                                         [this](const PendingEdit& edit) {
+                                             return edit.screenId.isEmpty() || edit.screenId == layer().layout;
+                                         });
+    if (pendingHere) {
+        QJsonObject draft = remote_;
+        QJsonArray screens = draft.value(QStringLiteral("screens")).toArray();
+        for (int i = 0; i < screens.size(); ++i) {
+            if (screens[i].toObject().value(QStringLiteral("id")).toString() != layer().layout) continue;
+            QJsonObject screen = liveScreen_.value_or(layer().screen);
+            screen.insert(QStringLiteral("id"), layer().layout);
+            screen.insert(QStringLiteral("ref"), QJsonArray{l.ref.width(), l.ref.height()});
+            screen.insert(QStringLiteral("cells"), l.current.zones);
+            screens[i] = screen;
+        }
+        draft.insert(QStringLiteral("screens"), screens);
+        preview.overrideProfile(draft);
+    }
     // Несохранённые правки зон сразу видны на экране; черновик рисуется целиком из своего объекта экрана.
     if (l.draft || liveScreen_ || !(l.current.zones == l.original.zones)) {
         QJsonObject screen = liveScreen_.value_or(l.screen);
@@ -1741,6 +1878,7 @@ void ZoneEditorDialog::updateScreenBackdrop() {
         screen.fill(background);
     }
     canvas_->setBackdrop(screen, size);
+    canvas_->setTileRadius(remoteSchema::resolveCellStyle({}, l.screen, remote_).radius);
 }
 
 void ZoneEditorDialog::refreshAll() {
