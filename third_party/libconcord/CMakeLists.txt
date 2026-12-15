@@ -4,8 +4,18 @@ add_library(harmony_zip INTERFACE)
 # Необязательный пользовательский USB-канал (libusb) для usbnet-пультов (900/1000/1100):
 # нужен, когда на Windows пульт привязан к WinUSB, а не к драйверу Logitech USBLAN.
 # Без libusb проект собирается как раньше — только TCP-путь.
+# Для универсальной сборки macOS канал не включаем: libusb из Homebrew только native
+# (arm64), x86_64-срез не слинкуется (прогон CI 49517944520, джоба macOS).
+# Решение должно совпадать с transport/CMakeLists.txt.
 find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
+set(HARMONY_SKIP_LIBUSB OFF)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    list(LENGTH CMAKE_OSX_ARCHITECTURES HARMONY_OSX_ARCH_COUNT)
+    if(HARMONY_OSX_ARCH_COUNT GREATER 1)
+        set(HARMONY_SKIP_LIBUSB ON)
+    endif()
+endif()
+if(PkgConfig_FOUND AND NOT HARMONY_SKIP_LIBUSB)
     pkg_check_modules(CONCORD_LIBUSB IMPORTED_TARGET GLOBAL libusb-1.0)
 endif()
 if(APPLE)
@@ -52,6 +62,13 @@ target_compile_definitions(harmony_concord PRIVATE WANT_HIDAPI=1)
 # Clang (и AppleClang) ругается на смесь override и его отсутствия в чужих классах; код не правим.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(harmony_concord PRIVATE -Wno-inconsistent-missing-override)
+endif()
+# GCC 13 ошибочно сообщает -Wstringop-overflow про копирование vector<unsigned char>
+# в remote_z::Stop::get() (remote_z.cpp:702, прогон CI 49517944520 и локальный
+# контейнер tools/ci-repro.sh). harmony_concord не цель с -Werror, так что это
+# только шум в логе сборки Linux; GCC 14+ предупреждение не даёт.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(harmony_concord PRIVATE -Wno-stringop-overflow)
 endif()
 target_include_directories(harmony_concord SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(harmony_concord PRIVATE hidapi::hidapi harmony_zip)

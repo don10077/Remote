@@ -9,12 +9,17 @@ rem  Что делает:
 rem    1. находит MSYS2 и добавляет его в PATH только для этого запуска;
 rem    2. если чего-то не хватает (компилятор, CMake, Ninja, Qt 6, GoogleTest) -
 rem       обновляет MSYS2 (pacman -Syu) и ставит недостающие пакеты;
-rem    3. настраивает отдельную сборку UCRT64 (пресет release, как в CI);
-rem    4. обновляет переводы (tools\updateTranslations.py);
-rem    5. собирает Release и прогоняет тесты;
-rem    6. кладёт harmony.exe со всеми DLL в dist\win - оттуда он запускается
+rem    3. проверяет ядро с -Werror (пресет core-only + тесты, аналог джобы CI
+rem       «Core (GCC, -Werror)»);
+rem    4. настраивает отдельную сборку UCRT64 (пресет release, как в CI);
+rem    5. обновляет переводы (tools\updateTranslations.py);
+rem    6. собирает Release и прогоняет тесты;
+rem    7. прогоняет точное воспроизведение CI в Docker (ubuntu 24.04 + g++ 13,
+rem       tools\ci-repro.sh; 10-20 минут). Пропускается, если Docker не запущен,
+rem       или с параметром nodocker (build.cmd nodocker);
+rem    8. кладёт harmony.exe со всеми DLL в dist\win - оттуда он запускается
 rem       без MSYS2 и его можно копировать на другой компьютер;
-rem    7. с параметром installer (build.cmd installer) ещё и собирает установщик
+rem    9. с параметром installer (build.cmd installer) ещё и собирает установщик
 rem       dist\Harmony-<версия>-setup.exe (NSIS ставится через pacman сам).
 rem
 rem  Путь к MSYS2 можно переопределить переменной окружения MSYS2_ROOT.
@@ -86,6 +91,18 @@ if errorlevel 1 goto :fail
 %PYTHON% tools\checkCiQt.py
 if errorlevel 1 goto :fail
 
+rem --- Проверка ядра с -Werror (аналог джобы CI «Core (GCC, -Werror)») ------
+rem Пресет core-only: ядро, CLI и тесты без Qt, предупреждения как ошибки.
+rem Отдельная инкрементальная сборка: повторные запуски быстрые, а ошибки
+rem компиляции ядра видны до долгой сборки приложения.
+echo --- Проверка core-only (-Werror) ---
+"%UCRT%\bin\cmake.exe" --preset core-only -B "build\ucrt64\core-only" -DCMAKE_C_COMPILER="%UCRT%/bin/gcc.exe" -DCMAKE_CXX_COMPILER="%UCRT%/bin/g++.exe" -DCMAKE_MAKE_PROGRAM="%UCRT%/bin/ninja.exe"
+if errorlevel 1 goto :fail
+"%UCRT%\bin\cmake.exe" --build "build\ucrt64\core-only"
+if errorlevel 1 goto :fail
+"%UCRT%\bin\ctest.exe" --test-dir "build\ucrt64\core-only" --output-on-failure --no-tests=error
+if errorlevel 1 goto :fail
+
 rem --- 3. Настройка UCRT64 ------------------------------------------------
 rem Отдельный каталог не смешивает новую сборку с прежней MinGW64.
 rem Явные пути также учитывают MSYS2_ROOT без правки локальных пресетов.
@@ -117,6 +134,30 @@ if errorlevel 1 goto :fail
 echo --- Тесты ---
 "%UCRT%\bin\ctest.exe" --test-dir "%BUILD_DIR%" --output-on-failure --no-tests=error
 if errorlevel 1 goto :fail
+
+rem --- Проверка CI в Docker (tools\ci-repro.sh) ------------------------------
+rem Точная среда CI: ubuntu 24.04, g++ 13 и системный pugixml 1.14 - то, чего
+rem нет в MSYS2. Ловит ошибки сборки, невидимые локальной проверкой (пример:
+rem присваивание std::string pugi::xml_attribute, прогон CI 49517944520).
+rem Занимает 10-20 минут. Пропускается, если Docker не найден или не запущен,
+rem либо с параметром nodocker (build.cmd nodocker).
+set "SKIP_DOCKER=0"
+if /i "%~1"=="nodocker" set "SKIP_DOCKER=1"
+if "%SKIP_DOCKER%"=="1" goto :docker_done
+where docker >nul 2>&1
+if errorlevel 1 (
+    echo [пропуск] Docker не найден в PATH - проверка CI в контейнере пропущена.
+    goto :docker_done
+)
+docker info >nul 2>&1
+if errorlevel 1 (
+    echo [пропуск] Docker не запущен - проверка CI в контейнере пропущена.
+    goto :docker_done
+)
+echo --- Проверка CI в Docker (10-20 минут) ---
+docker run --rm -v "%CD%:/src" -w /src ubuntu:24.04 bash /src/tools/ci-repro.sh
+if errorlevel 1 goto :fail
+:docker_done
 
 rem --- 6. Раскладка в dist -------------------------------------------------
 echo --- Копирование в %DIST% ---

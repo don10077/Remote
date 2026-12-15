@@ -293,7 +293,7 @@ void appendActionStep(pugi::xml_node parent, const model::ActionStep& step) {
     for (const auto& [name, value] : step.parameters) {
         pugi::xml_node parameter = operation.append_child("Parameter");
         parameter.append_attribute("name") = name.c_str();
-        parameter.text() = value;
+        parameter.text() = value.c_str();
     }
 }
 

@@ -30,7 +30,7 @@ void decodeNode(pugi::xml_node parent, const nlohmann::json& data, int depth = 0
     }
     for (const auto& attr : data.at("attributes")) {
         if (!attr.is_array() || attr.size() != 2) throw std::runtime_error("invalid attributes");
-        node.append_attribute(attr.at(0).get<std::string>().c_str()) = attr.at(1).get<std::string>();
+        node.append_attribute(attr.at(0).get<std::string>().c_str()) = attr.at(1).get<std::string>().c_str();
     }
     for (const auto& child : data.at("children")) decodeNode(node, child, depth + 1);
 }

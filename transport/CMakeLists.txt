@@ -32,8 +32,18 @@ endif()
 
 # Прямой USB-канал (libusb) — необязательный: нужен, когда на Windows пульт привязан к
 # WinUSB и сетевого драйвера USBLAN нет. Без libusb собирается только TCP-путь.
+# Для универсальной сборки macOS канал не включаем: libusb из Homebrew только native
+# (arm64), x86_64-срез не слинкуется (прогон CI 49517944520, джоба macOS); прямой
+# USB-канал — сценарий Windows. Решение должно совпадать с third_party/libconcord.
 find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
+set(HARMONY_SKIP_LIBUSB OFF)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    list(LENGTH CMAKE_OSX_ARCHITECTURES HARMONY_OSX_ARCH_COUNT)
+    if(HARMONY_OSX_ARCH_COUNT GREATER 1)
+        set(HARMONY_SKIP_LIBUSB ON)
+    endif()
+endif()
+if(PkgConfig_FOUND AND NOT HARMONY_SKIP_LIBUSB)
     pkg_check_modules(TRANSPORT_LIBUSB IMPORTED_TARGET GLOBAL libusb-1.0)
 endif()
 if(TRANSPORT_LIBUSB_FOUND)

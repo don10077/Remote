@@ -341,7 +341,12 @@ SsirSequence sequenceFromSignal(const ir::IrSignal& signal) {
     sequence.carrierOnNs = sequence.carrierPeriodNs / 2;
     auto variant = variantFromSignal(signal);
     if (!variant.words.empty()) {
-        variant.words.insert(variant.words.end(), {0x0001, 0x0000});
+        // Конец сегмента: mark 1 мкс и нулевое слово (см. firstFrameSignal()).
+        // Два push_back вместо insert(end(), {...}): GCC 13 на -O3 ошибочно
+        // сообщает -Warray-bounds про vector::insert с initializer_list;
+        // в GCC 14 предупреждение исчезает (прогон CI 49517944520, джоба Linux).
+        variant.words.push_back(static_cast<std::uint16_t>(0x0001));
+        variant.words.push_back(static_cast<std::uint16_t>(0x0000));
     }
     sequence.variants.push_back(std::move(variant));
     return sequence;
